@@ -1,0 +1,59 @@
+{
+  "profile": "room",
+  "description": "One sealed client room: no web, no git, no connectors; reads that room plus the open brain; the registry and rates files are denied.",
+  "started": "pieces/clients/<room> (or the sealed path)",
+  "reads": [
+    "{room}",
+    "brain/facts",
+    "brain/lenses",
+    "brain/lessons",
+    "brain/memory",
+    "brain/maps"
+  ],
+  "writes": [
+    "{room}/records/**",
+    "{room}/inputs/summaries/**",
+    "{room}/options/**",
+    "{room}/deliverables/**"
+  ],
+  "tools": [
+    "Read",
+    "Edit",
+    "Write",
+    "Bash"
+  ],
+  "commands": [
+    "ctx",
+    "engctl new-id",
+    "engctl validate"
+  ],
+  "deny_commands": [
+    "cat",
+    "grep",
+    "sed",
+    "head",
+    "tail",
+    "ls",
+    "git",
+    "claude",
+    "codex",
+    "launchctl",
+    "osascript",
+    "open",
+    "security",
+    "gh auth",
+    "ssh",
+    "mail",
+    "sendmail",
+    "mutt",
+    "mailx"
+  ],
+  "web": "none",
+  "connectors": "none",
+  "sealed": "room",
+  "b_prime_allowed": [],
+  "control_plane_writes": "deny",
+  "env": {
+    "telemetry": "off"
+  }
+}

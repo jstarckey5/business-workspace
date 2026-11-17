@@ -1,0 +1,42 @@
+{
+  "profile": "admin",
+  "description": "Control-plane changes in a dedicated clone with no rooms and no pieces; the other operator approves.",
+  "started": "a dedicated clone or worktree with no rooms and no pieces",
+  "reads": [
+    "control plane"
+  ],
+  "writes": [
+    "control plane"
+  ],
+  "tools": [
+    "Read",
+    "Edit",
+    "Write",
+    "Bash",
+    "Glob",
+    "Grep"
+  ],
+  "commands": [],
+  "deny_commands": [
+    "osascript",
+    "open",
+    "security",
+    "gh auth",
+    "ssh",
+    "claude",
+    "codex",
+    "launchctl",
+    "mail",
+    "sendmail",
+    "mutt",
+    "mailx"
+  ],
+  "web": "none",
+  "connectors": "none",
+  "sealed": "deny",
+  "b_prime_allowed": [],
+  "control_plane_writes": "allow",
+  "env": {
+    "telemetry": "off"
+  }
+}

@@ -1,0 +1,293 @@
+"""Spec 02a PR1: neutral policy schema, six profiles, the ONE generated deny list (W18)."""
+import json
+import re
+import unittest
+from pathlib import Path
+
+from tests import support
+import schemacheck
+from bwlib import jsonio, policy
+
+PROFILES = ("free", "research", "crm", "drafting", "room", "admin")
+ROOT = support.ROOT
+
+
+def env(tmp, rooms=("rm_0001", "rm_0002"), room=None, sealed_outside=False):
+    tmp = Path(tmp)
+    root = tmp / "work space" / "business-workspace"
+    sealed = (tmp / "sealed outside" / "clients") if sealed_outside else root / "pieces" / "clients"
+    pieces = [
+        {"id": "pc_clients", "kind": "sealed-repo", "path": "pieces/clients", "repo": "bw-clients", "seal": True},
+        {"id": "pc_business", "kind": "open", "path": "pieces/business", "repo": "bw-business", "seal": False,
+         "b_prime": ["**"]},
+        {"id": "pc_outreach", "kind": "open", "path": "pieces/outreach", "repo": "bw-outreach", "seal": False,
+         "b_prime": ["drafts/**", "prospect-research/**", "send-log/**", "context/cards/**", "board/**"]},
+    ]
+    return policy.Env(root=root, home=tmp / "home dir", sealed=sealed, config_dir=tmp / "bw config",
+                      state_dir=tmp / "bw state", pieces=pieces, rooms=list(rooms), room=room)
+
+
+class SchemaTests(unittest.TestCase):
+    def schema(self):
+        return jsonio.load_json(ROOT / "machinery" / "schemas" / "policy.schema.json")
+
+    def test_six_profile_files_exist_and_validate(self):
+        for name in PROFILES:
+            data = jsonio.load_json(ROOT / "brain" / "policy" / ("%s.yaml" % name))
+            self.assertEqual(schemacheck.validate(data, self.schema()), [], name)
+            self.assertEqual(data["profile"], name)
+
+    def test_only_the_six_profiles_exist(self):
+        found = sorted(p.stem for p in (ROOT / "brain" / "policy").glob("*.yaml"))
+        self.assertEqual(found, sorted(PROFILES))
+
+    def test_schema_rejects_unknown_fields_and_bad_values(self):
+        good = jsonio.load_json(ROOT / "brain" / "policy" / "free.yaml")
+        for mutate in (lambda d: d.update(extra=1), lambda d: d.update(profile="other"),
+                       lambda d: d.update(web="maybe"), lambda d: d.pop("tools"),
+                       lambda d: d.update(connectors="some")):
+            d = json.loads(json.dumps(good))
+            mutate(d)
+            self.assertTrue(schemacheck.validate(d, self.schema()))
+
+    def test_commands_never_allow_shell_interpreters(self):
+        for name in PROFILES:
+            data = jsonio.load_json(ROOT / "brain" / "policy" / ("%s.yaml" % name))
+            for c in data["commands"]:
+                self.assertNotRegex(c, r"\b(bash|sh|zsh|python3?|node|perl|ruby)\b.*-c", name)
+                self.assertNotIn("bash -c", c)
+
+    def test_connectors_none_everywhere_and_web_only_for_free_and_research(self):
+        for name in PROFILES:
+            data = jsonio.load_json(ROOT / "brain" / "policy" / ("%s.yaml" % name))
+            self.assertEqual(data["connectors"], "none", name)
+            self.assertEqual(data["web"] != "none", name in ("free", "research"), name)
+
+    def test_blueprint_room_example_matches_the_room_profile(self):
+        d = jsonio.load_json(ROOT / "brain" / "policy" / "room.yaml")
+        for needle in ("cat", "grep", "sed", "head", "tail", "ls", "git", "claude", "codex", "launchctl"):
+            self.assertIn(needle, d["deny_commands"])
+        self.assertEqual(d["web"], "none")
+        self.assertIn("ctx", d["commands"])
+
+
+class DenyListTests(support.TempCase):
+    def wall(self, name, **kw):
+        e = env(self.tmp, **kw)
+        return policy.generate(policy.load_profile(ROOT, name), e), e
+
+    def test_every_path_is_absolute_and_normalised(self):
+        for name in PROFILES:
+            w, _ = self.wall(name, room="rm_0001" if name == "room" else None)
+            for lst in (w.deny_read, w.allow_read, w.deny_write, w.allow_write):
+                for p in lst:
+                    self.assertTrue(p.startswith("/"), (name, p))
+                    self.assertNotIn("/../", p)
+                    self.assertFalse(p.endswith("/") and p != "/", p)
+
+    def test_free_denies_sealed_credentials_state_and_every_bprime_set(self):
+        w, e = self.wall("free")
+        want = [e.sealed, e.sealed / ".git", e.home / ".claude", e.home / ".codex", e.home / ".config" / "gh",
+                e.home / ".ssh", e.home / "Library" / "Keychains", e.config_dir, e.state_dir,
+                e.root / "pieces" / "business", e.root / "pieces" / "outreach" / "drafts",
+                e.root / "pieces" / "outreach" / "prospect-research", e.root / "pieces" / "outreach" / "send-log",
+                e.root / "pieces" / "outreach" / "context" / "cards", e.root / "pieces" / "outreach" / "board"]
+        for p in want:
+            self.assertIn(str(p), w.deny_read, p)
+
+    def test_free_can_still_read_open_non_bprime_files(self):
+        w, e = self.wall("free")
+        self.assertNotIn(str(e.root / "pieces" / "outreach"), w.deny_read)
+        self.assertNotIn(str(e.root), w.deny_read)
+        self.assertNotIn(str(e.root / "brain"), w.deny_read)
+
+    def test_crm_may_read_its_bprime_but_not_outreach_bprime_or_sealed(self):
+        w, e = self.wall("crm")
+        self.assertNotIn(str(e.root / "pieces" / "business"), w.deny_read)
+        self.assertIn(str(e.root / "pieces" / "outreach" / "drafts"), w.deny_read)
+        self.assertIn(str(e.sealed), w.deny_read)
+
+    def test_drafting_may_read_outreach_and_crm_bprime(self):
+        w, e = self.wall("drafting")
+        self.assertNotIn(str(e.root / "pieces" / "business"), w.deny_read)
+        self.assertNotIn(str(e.root / "pieces" / "outreach" / "drafts"), w.deny_read)
+        self.assertIn(str(e.sealed), w.deny_read)
+
+    def test_every_profile_denies_credentials_agent_state_and_machine_dirs(self):
+        for name in PROFILES:
+            w, e = self.wall(name, room="rm_0001" if name == "room" else None)
+            for p in (e.home / ".claude", e.home / ".codex", e.home / ".config" / "gh", e.home / ".ssh",
+                      e.home / "Library" / "Keychains", e.config_dir, e.state_dir):
+                self.assertIn(str(p), w.deny_read, (name, p))
+
+    def test_room_profile_parent_deny_with_own_room_allow(self):
+        w, e = self.wall("room", room="rm_0001")
+        self.assertIn(str(e.sealed), w.deny_read)
+        self.assertEqual(w.allow_read[:1], [str(e.sealed / "rm_0001")])
+        for p in (e.sealed / "registry", e.sealed / "rates.yaml"):
+            self.assertIn(str(p), w.deny_read)
+        self.assertIn(str(e.root / "pieces" / "business"), w.deny_read)
+        # the Read TOOL cannot use a parent deny with an allow exception: other rooms are denied one by one
+        self.assertIn(str(e.sealed / "rm_0002"), w.tool_read_denies)
+        self.assertNotIn(str(e.sealed / "rm_0001"), w.tool_read_denies)
+        self.assertNotIn(str(e.sealed), w.tool_read_denies)
+
+    def test_room_profile_requires_a_valid_opaque_room_id(self):
+        e = env(self.tmp)
+        prof = policy.load_profile(ROOT, "room")
+        for bad in (None, "", "acme", "../rm_0001", "rm_0001/../rm_0002", "rm_00"):
+            e2 = env(self.tmp, room=bad)
+            with self.assertRaises(policy.PolicyError, msg=repr(bad)):
+                policy.generate(prof, e2)
+        with self.assertRaises(policy.PolicyError):
+            policy.generate(prof, env(self.tmp, room="rm_9999"))  # not among the existing rooms
+
+    def test_non_room_profiles_refuse_a_room_argument(self):
+        with self.assertRaises(policy.PolicyError):
+            policy.generate(policy.load_profile(ROOT, "free"), env(self.tmp, room="rm_0001"))
+
+    def test_write_denies_cover_control_plane_human_act_records_and_git_internals(self):
+        w, e = self.wall("free")
+        r = e.root
+        for p in (r / "AGENTS.md", r / "CLAUDE.md", r / "brain" / "policy", r / "brain" / "skills", r / "machinery",
+                  r / "registry", r / ".claude", r / ".codex", r / ".agents", r / ".githooks", r / ".gitattributes",
+                  r / "setup.sh", r / "design" / "standing-orders.txt", r / ".git" / "refs", r / ".git" / "objects",
+                  r / ".git" / "packed-refs",
+                  r / "pieces" / "business" / "consent", r / "pieces" / "outreach" / "send-log",
+                  r / "pieces" / "business" / "approvals", r / "pieces" / "outreach" / "runs",
+                  r / "pieces" / "outreach" / "client-events"):
+            self.assertIn(str(p), w.deny_write, p)
+
+    def test_generated_control_files_in_every_repo_include_the_other_agents_names(self):
+        w, e = self.wall("free")
+        for piece in ("business", "outreach"):
+            base = e.root / "pieces" / piece
+            for n in ("AGENTS.md", "CLAUDE.md", ".claude", ".codex", ".agents", ".githooks", ".gitattributes"):
+                self.assertIn(str(base / n), w.deny_write, (piece, n))
+            for n in (".git/refs", ".git/objects", ".git/packed-refs"):
+                self.assertIn(str(base / n), w.deny_write, (piece, n))
+
+    def test_sealed_repo_is_write_denied_for_every_profile_except_room_which_is_confined(self):
+        for name in ("free", "crm", "drafting", "research", "admin"):
+            w, e = self.wall(name)
+            self.assertIn(str(e.sealed), w.deny_write, name)
+        w, e = self.wall("room", room="rm_0001")
+        self.assertNotIn(str(e.sealed), w.deny_write)
+        for n in ("approvals", "client-events", "runs"):
+            self.assertIn(str(e.sealed / "rm_0001" / n), w.deny_write)
+        for n in (".claude", ".codex", ".agents", "AGENTS.md", "CLAUDE.md"):
+            self.assertIn(str(e.sealed / "rm_0001" / n), w.deny_write)
+        self.assertEqual(w.allow_write, [str(e.sealed / "rm_0001")])
+
+    def test_admin_may_write_the_control_plane_but_not_human_act_records(self):
+        w, e = self.wall("admin")
+        self.assertNotIn(str(e.root / "machinery"), w.deny_write)
+        self.assertNotIn(str(e.root / "AGENTS.md"), w.deny_write)
+        self.assertIn(str(e.root / ".git" / "refs"), w.deny_write)
+        self.assertIn(str(e.root / "pieces" / "business" / "consent"), w.deny_write)
+
+    def test_sealed_location_outside_the_tree_is_handled(self):
+        w, e = self.wall("free", sealed_outside=True)
+        self.assertIn(str(e.sealed), w.deny_read)
+        self.assertIn(str(e.sealed / ".git"), w.deny_read)
+        self.assertNotIn(str(e.root / "pieces" / "clients"), w.deny_read)
+
+    def test_paths_with_spaces_and_quotes_are_preserved_verbatim(self):
+        e = env(self.tmp)
+        e = policy.Env(**{**e.__dict__, "home": self.tmp / "ho'me \"x\" dir"})
+        w = policy.generate(policy.load_profile(ROOT, "free"), e)
+        self.assertIn(str(e.home / ".ssh"), w.deny_read)
+
+    def test_unsupported_bprime_glob_fails_closed(self):
+        e = env(self.tmp)
+        e.pieces[2]["b_prime"] = ["drafts/*/x"]
+        with self.assertRaises(policy.PolicyError):
+            policy.generate(policy.load_profile(ROOT, "free"), e)
+
+    def test_piece_path_escaping_the_root_is_refused(self):
+        e = env(self.tmp)
+        e.pieces[1]["path"] = "../elsewhere"
+        with self.assertRaises(policy.PolicyError):
+            policy.generate(policy.load_profile(ROOT, "free"), e)
+        e = env(self.tmp)
+        e.pieces[1]["path"] = "/abs/path"
+        with self.assertRaises(policy.PolicyError):
+            policy.generate(policy.load_profile(ROOT, "free"), e)
+
+    def test_deterministic_sorted_and_deduplicated(self):
+        a, _ = self.wall("free")
+        b, _ = self.wall("free")
+        self.assertEqual(a, b)
+        for lst in (a.deny_read, a.deny_write):
+            self.assertEqual(lst, sorted(set(lst)))
+
+    def test_every_entry_has_a_category(self):
+        for name in PROFILES:
+            w, _ = self.wall(name, room="rm_0001" if name == "room" else None)
+            for p in w.deny_read + w.deny_write:
+                self.assertIn(p, w.categories, (name, p))
+
+
+class RulesTests(support.TempCase):
+    def test_edit_and_read_rules_use_double_slash_absolute_form_for_file_and_tree(self):
+        w = policy.generate(policy.load_profile(ROOT, "free"), env(self.tmp))
+        e = env(self.tmp)
+        rules = policy.permission_denies(w)
+        agents = str(e.root / "AGENTS.md")
+        self.assertIn("Edit(/%s)" % agents, rules)
+        self.assertIn("Edit(/%s/**)" % agents, rules)
+        self.assertIn("Read(/%s/**)" % e.sealed, rules)
+        self.assertTrue(all(r.startswith(("Edit(//", "Read(//", "Bash(")) for r in rules))
+
+    def test_bash_allow_rules_are_quoted_absolute_and_deny_rules_are_bare_names(self):
+        e = env(self.tmp)
+        w = policy.generate(policy.load_profile(ROOT, "room") , policy.Env(**{**e.__dict__, "room": "rm_0001"}))
+        allow = policy.bash_allow_rules(w)
+        self.assertEqual(allow, ['Bash("%s":*)' % (e.root / "machinery" / "bin" / "ctx"),
+                                 'Bash("%s":*)' % (e.root / "machinery" / "bin" / "engctl")])
+        deny = policy.bash_deny_rules(w)
+        self.assertIn("Bash(cat:*)", deny)
+        self.assertIn("Bash(git:*)", deny)
+        for r in deny:
+            self.assertNotIn("/", r)  # bare names: unaffected by the space problem
+
+    def test_deny_command_with_a_subcommand_becomes_a_prefix_rule(self):
+        w = policy.generate(policy.load_profile(ROOT, "free"), env(self.tmp))
+        self.assertIn("Bash(gh auth:*)", policy.bash_deny_rules(w))
+
+    def test_no_profile_depends_on_a_bash_rule_alone_for_the_sealed_repo(self):
+        for name in PROFILES:
+            w = policy.generate(policy.load_profile(ROOT, name), env(self.tmp, room="rm_0001" if name == "room" else None))
+            self.assertTrue(w.deny_read, name)  # OS-level deny list exists for every profile
+
+
+class W18Tests(support.TempCase):
+    """The one deny list must not drift from what DESIGN 2.3, spec 02a and formats.md say it contains."""
+
+    def test_categories_are_the_documented_ones(self):
+        documented = policy.CATEGORY_DOCS
+        for name in PROFILES:
+            w = policy.generate(policy.load_profile(ROOT, name), env(self.tmp, room="rm_0001" if name == "room" else None))
+            for p, cat in w.categories.items():
+                self.assertIn(cat.split(":")[0], documented, (name, p, cat))
+
+    def test_design_and_spec_text_mention_every_deny_read_category(self):
+        design = (ROOT / "design" / "DESIGN.md").read_text().split("### 2.3")[1].split("### 2.4")[0]
+        spec = (ROOT / "specs" / "02a-policy-claude-root.md").read_text()
+        for needle in ("~/.claude", "~/.codex", "~/.config/gh", "~/.ssh", "Keychains", "sealed repo", "B'",
+                       "per-machine config and state"):
+            self.assertIn(needle if needle != "per-machine config and state" else "config and state", design + spec, needle)
+        self.assertEqual(policy.check_docs(ROOT), [])
+
+    def test_check_docs_catches_a_removed_item(self):
+        fake = self.tmp / "r"
+        (fake / "design").mkdir(parents=True)
+        (fake / "specs").mkdir(parents=True)
+        (fake / "design" / "DESIGN.md").write_text("### 2.3\nnothing\n### 2.4\n")
+        (fake / "specs" / "02a-policy-claude-root.md").write_text("nothing")
+        (fake / "specs" / "formats.md").write_text("nothing")
+        self.assertTrue(policy.check_docs(fake))
+
+
+if __name__ == "__main__":
+    unittest.main()

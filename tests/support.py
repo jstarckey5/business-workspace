@@ -19,7 +19,7 @@ def clean_env(tmp, extra=None):
     """An environment that cannot read the owner's real git or bw config."""
     tmp = Path(tmp)
     home = tmp / "home dir"
-    home.mkdir(exist_ok=True)
+    home.mkdir(parents=True, exist_ok=True)
     env = {
         "HOME": str(home),
         "PATH": "/usr/bin:/bin",

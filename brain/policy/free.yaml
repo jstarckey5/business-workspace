@@ -1,0 +1,47 @@
+{
+  "profile": "free",
+  "description": "Free work at the workspace root: frictionless, web allowed, but sealed repo, B' and credentials are unreadable at the OS layer.",
+  "started": "workspace root via `eng open --free`",
+  "reads": [
+    "main repo",
+    "open pieces' non-B' files"
+  ],
+  "writes": [
+    "main repo outside the control plane",
+    "open pieces outside B' and human-act records"
+  ],
+  "tools": [
+    "Read",
+    "Edit",
+    "Write",
+    "Bash",
+    "Glob",
+    "Grep",
+    "WebSearch",
+    "WebFetch",
+    "Agent"
+  ],
+  "commands": [],
+  "deny_commands": [
+    "osascript",
+    "open",
+    "security",
+    "gh auth",
+    "ssh",
+    "claude",
+    "codex",
+    "launchctl",
+    "mail",
+    "sendmail",
+    "mutt",
+    "mailx"
+  ],
+  "web": "yes",
+  "connectors": "none",
+  "sealed": "deny",
+  "b_prime_allowed": [],
+  "control_plane_writes": "deny",
+  "env": {
+    "telemetry": "off"
+  }
+}

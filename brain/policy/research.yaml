@@ -1,0 +1,34 @@
+{
+  "profile": "research",
+  "description": "Web research in an empty directory from a typed brief; reads nothing in the tree.",
+  "started": "an empty directory, headless or web-only",
+  "reads": [],
+  "writes": [],
+  "tools": [
+    "WebSearch",
+    "WebFetch"
+  ],
+  "commands": [],
+  "deny_commands": [
+    "osascript",
+    "open",
+    "security",
+    "gh auth",
+    "ssh",
+    "claude",
+    "codex",
+    "launchctl",
+    "mail",
+    "sendmail",
+    "mutt",
+    "mailx"
+  ],
+  "web": "allowlist",
+  "connectors": "none",
+  "sealed": "deny",
+  "b_prime_allowed": [],
+  "control_plane_writes": "deny",
+  "env": {
+    "telemetry": "off"
+  }
+}

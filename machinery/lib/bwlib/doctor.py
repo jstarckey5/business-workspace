@@ -6,7 +6,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import agentsmd, paths, pieces, runner, tools, vendorsums
+from . import agentsmd, paths, pieces, policy, runner, tools, vendorsums
 
 GIT_FALLBACK = "/usr/bin/git"
 
@@ -215,6 +215,11 @@ def run(root=None, skip_tests=False, online=False):
         rep.fail(p, "edit AGENTS.md / CLAUDE.md within the budgets")
     if not (runner.check_budgets(root) + agentsmd.check_agents_md(root)):
         rep.ok("AGENTS.md and CLAUDE.md are within budget and match the standing orders")
+    wp = policy.check_docs(root)
+    for p in wp:
+        rep.fail(p, "make DESIGN 2.3, spec 02a and the generator agree (W18)")
+    if not wp:
+        rep.ok("the deny-list prose matches the generator's categories (W18)")
     if not skip_tests:
         run_unit_tests(rep, root)
     print(rep.text())
