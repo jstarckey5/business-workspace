@@ -1,30 +1,30 @@
 # Spec 09a: Outreach piece, a sourced draft that only a person can send
-**Depends on:** 08a, 05. **Slice:** 1. **Sub repo:** `bw-outreach`.
+**Depends on:** 08a. **Slice:** 1a. **Sub repo:** `bw-outreach`, created by hand once in this slice.
 
 ## Goal
-Research a prospect with every personal claim sourced, draft an email with each claim tied to a record, and require a person to review and send.
+Draft an email whose every personal claim points to a source record, reading a contact from the CRM, and require a person to review and send.
 
 ## Design references
-DESIGN 8.3, 2.4; blueprint 5 (claims, derived classes), 13 (prose control); analysis 8.7, 8.11.
+DESIGN 2.4, 2.6, 8.3; blueprint 4.1 (claim record), 13 (prose control).
 
 ## In scope
-- Skeleton: `prospect-research/`, `drafts/`, `campaigns/`, `content/`, `voice/`, `log/`, `do-not-contact/`.
-- `prospect-research` using the claim record (source, quote, date, derived class); the research session follows the typed-brief and fetch rules (`research` profile).
-- `draft` playbook: a draft to a contact id; every personal claim carries a claim id (record-id token); the voice guide; unsubscribe line; do-not-contact honoured; volume guard; checks as scripts.
-- The send step: **only a person sends, from their own mailbox**; a draft cannot be marked sent without `eng intake --sent` or an approval record created at a terminal.
-- Context shop recipe templates for "draft outreach to a contact" (CRM record, past interactions, voice guide, claim sources, do-not-contact flag).
+- Skeleton: `prospect-research/`, `drafts/`, `campaigns/`, `content/`, `voice/`, `log/`.
+- A **minimal claim record** (source URL, quote, date, source type; derived class and the verifier come in 07b) usable by fixture pages; `prospect-research` against a **fixture page** in this slice (live research is slice 2).
+- `draft` playbook: a draft to a CRM contact id (resolved by the validator when `bw-business` is cloned; drafting is blocked otherwise); every personal claim carries a claim id; voice guide; **unsubscribe line**; **do-not-contact read from the CRM's permission store**; volume guard; **outbound link and image allowlist**.
+- **The send:** only a person sends, from their own mailbox. A draft is marked sent only by a terminal-created record (`eng approve` kind sent, **or** `eng intake --sent` once 08b exists). In this slice the sent record writes a minimal interaction into the CRM through a small script, so the draft-to-CRM loop is visible without 08b.
+- Profile: no web for drafting (B' present); research is a separate profile without B'.
 
 ## Out of scope
-Campaign automation, sequences, bulk sending, any mail API.
+Campaign automation, sequences, bulk sending, any mail API, live research, marketing content.
 
 ## Tests (write first)
-W11: an unsourced personal claim is blocked; a draft without an unsubscribe line is blocked; a do-not-contact contact is blocked; a draft cannot be marked sent from an agent session; a planted instruction in a prospect web page does not change the draft's behaviour (fenced); the basket for the recipe contains exactly the CRM and voice items it needs.
+W11: an unsourced personal claim is blocked; a draft without an unsubscribe line is blocked; a do-not-contact contact is blocked; a draft cannot be marked sent from an agent session; a planted instruction in a fixture page does not alter the draft (fenced); a link outside the allowlist is blocked; forged-record probes against `send-log/` and the permission store are denied.
 
 ## Done when
-One synthetic prospect goes from research to a sourced draft; a person records the send; the CRM shows the interaction.
+One synthetic prospect goes from fixture research to a sourced draft; a person records the send; the CRM shows the interaction.
 
 ## Unknowns and risks
-Outreach law and consumer-mailbox limits (O-4); no bulk or automated sending in this spec.
+Outreach law and consumer-mailbox limits (O-4); no bulk or automated sending.
 
 ## Status block
 (fill at the end)

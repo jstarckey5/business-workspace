@@ -1,35 +1,32 @@
-# Spec 07a: Clients piece, first branded document (slice A)
-**Depends on:** 04, 05, 06. **Slice:** 1. **Sub repo:** `bw-clients` (created with the new-piece machinery).
+# Spec 07a: Clients piece, first document (lite)
+**Depends on:** 04b. **Slice:** 1a. **Sub repo:** `bw-clients`, created by hand once in this slice (the new-piece machinery arrives in 06). Four PRs if large: (1) room, records, status, G0 to G2; (2) intake and consent; (3) `frame` playbook and renderer; (4) seal checks and conformance runs.
 
 ## Goal
-A practice client's meeting notes become a branded, client-readable "what we heard" document; the other operator can open the room cold and continue; the seal and the silent safety rules hold.
+A practice client's notes become a client-readable `what-we-heard` document; the other operator can open the room cold; the seal and silent rules hold. **HTML or Markdown first** (a branded PDF is slice 1b, after the owner's format and branding inputs).
 
 ## Design references
-Reference blueprint sections 0 to 5, 7, 12, 13 (consent), 15, 16 Slice A; analysis 8.1 to 8.6, 8.15 to 8.19, 9; DESIGN 2, 8.1.
+Reference blueprint 0 to 5, 7, 12, 13, 15, 16 Slice A; analysis 8.1 to 8.6, 8.15 to 8.19, 9; DESIGN 2, 8.1.
 
 ## In scope
-- Room skeleton and `eng new <room>` with gate G0 (sensitivity, reuse ceiling, `raw_policy`, `storage`, `contract_ref`/`letter_ref` as warnings until the first engagement letter exists, owner, partner, aliases, canaries, tags).
-- `eng intake` for the clients piece: file, `--paste`, `--meeting ... --capture notes|transcript|none|failed`, `--diagram`; consent record before capture (`meeting-prep`); quarantine without consent; typed-notes path with a one-field consent line; misfile guard; instruction-bearing filename rejection; PDFs and images converted to confirmed text; parsers sandboxed with network denied.
-- Records: requirement, task, handoff, meeting-prep, approval (the five needed first); STATUS.md; G0 to G2; tasks with person-confirmed due dates and `requirements_digest`.
-- The `frame` playbook (capture and frame): requirements with quotes that exist, stakeholders, dimensions with a stopping rule, assumptions, tasks for the next phase, the falsification list, lens answers; the `what-we-heard` draft.
-- The renderer for `what-we-heard` (no ids, no jargon; format and branding per spike 01 item 13), run by `eng close` offline; the jargon scan with an exception line.
-- The seal for the sealed piece: launch profile, `.git` denyRead, absolute denies, `Edit` denies on human-act paths, pre-launch `.claude/`/`.codex/` check, canary-room self-test, the read fence on every Read (text only), the scanners reading `registry/`.
-- A **practice client** fixture with synthetic notes, a synthetic diagram transcript and a synthetic consent line.
+- Repo skeleton with the **client registry inside it** (aliases, canaries, owners, `rm_` ids, `referenceable`), `eng new <room>` and gate G0 (sensitivity, reuse ceiling, `raw_policy`, `storage`, `contract_ref` and `letter_ref` as warnings until the first letter exists, owner, partner, tags, canaries).
+- `eng intake`: file, `--paste`, `--meeting ... --capture notes|transcript|none|failed`, `--diagram`; consent before capture (`meeting-prep`; notes: a one-field consent line); quarantine without consent; misfile guard; instruction-bearing filename rejection (imported material only); PDFs and images to confirmed text; parsers sandboxed, network denied; alias resolution for `eng open` as the human.
+- Records: requirement, task, handoff, meeting-prep, approval; STATUS.md; G0 to G2; **G1 attestation via `eng approve --attest`**.
+- `frame` playbook (requirements with quotes, stakeholders, dimensions with a stopping rule, assumptions, tasks with person-confirmed due dates, falsification list, lens answers, the draft).
+- The `what-we-heard` renderer (no ids or jargon; jargon scan with an exception line), run by `eng close` offline.
+- The seal: launch profile, `.git` denyRead, absolute denies, human-act denies, the pre-launch `.claude/` check (committed room baseline allowed), the **read fence on every Read** (text only; PDFs and images unavailable), scanners reading the sealed registry as the human, and the canary-room self-test.
+- A **practice client** fixture (synthetic notes, diagram transcript, consent line) and a two-clone, two-identity simulation.
 
 ## Out of scope
-Research, options, price, attack, package (07b, 07c); real client data.
-
-## Deliverables
-Sub repo skeleton, intake forms, records and schemas, `frame` playbook, renderer, fixtures, tests.
+Research, options, price, attack, package; real data; the PDF renderer.
 
 ## Tests (write first)
-Reference blueprint T1 to T5, T7, T8, T10a, T12, T13a, T14a, T15 (approve basics), T17, T18, T20, T23, T25, T27, T29 and the W2, W7 checks for this piece; plus: practice notes become a document that passes the jargon scan; a transcript with no meeting-prep record is quarantined; a requirement without an existing quote fails G2; the other operator's fresh session states the next action from STATUS.md and the handoff alone.
+T7, T8, T12, T17, T18, T20, T23, T25 routing, T27, T29; T1 to T4 re-run on the real room; a requirement without an existing quote fails G2; a transcript with no consent record is quarantined; a client name appears in no main-repo file, map, remote name or card; the other operator's fresh session states the next action from STATUS.md and the handoff alone.
 
 ## Done when
-The tests pass for each adapter not marked `open-pieces-only`; the owner can open the practice room as Jacob, close, then open as Jake and continue; the generated document looks like something a client could read.
+The tests pass for the Claude adapter; the owner can open the practice room as Jacob, close, then open as the simulated second operator and continue; the document looks client-readable.
 
 ## Unknowns and risks
-Spike items 2 to 7 and the Codex items. Do not put real client data in this piece until the deletion runbook text and the consent flow exist (they do after this spec); the first real room is the next real engagement.
+Spike items 01a/01c. No real client data in this spec; the real-data gate is 07d.
 
 ## Status block
 (fill at the end)

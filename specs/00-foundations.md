@@ -1,40 +1,34 @@
-# Spec 00: Foundations and conventions
-**Depends on:** none. **Slice:** 1.
+# Spec 00: Foundations, decisions, `setup.sh`, scans
+**Depends on:** none. **Slice:** 1a.
 
 ## Goal
-A clean, tested skeleton the rest builds on: repo layout, conventions, the test runner, the pre-commit scan, and the first ADRs.
+A clean, tested skeleton: layout, conventions, test runner with tiers, the pre-commit scan, `setup.sh`, and the day-one decisions recorded.
 
 ## Design references
-`design/DESIGN.md` sections 0, 1, 1.1; reference blueprint sections 1, 14.3 (toolchain), 16.
+DESIGN 1, 1.1, 3.1, 4.2, 9; PLAN 2, 3, 6; reference blueprint 14.3.
 
 ## In scope
-- Initialise the main repo layout exactly as DESIGN section 1.1 (empty folders carry a `README.md` stating their purpose and what must never go there).
-- `AGENTS.md` (the two standing orders verbatim, a one-line piece map, the skeleton of the context-shopping rule from DESIGN 6.6, output rules, escalation) and `CLAUDE.md` containing only `@AGENTS.md`. Keep it near 120 lines.
-- `.gitignore` (hides `pieces/*`, results, ledgers, caches) and `.gitattributes` (`merge=union` for append-only logs), both committed in the base.
-- A test runner (one command runs everything; fast unit tests and slower integration tests separated) with a fixtures directory containing only synthetic data.
-- Pre-commit hook: secret scan, forbidden-filename scan (`CLAUDE.md`/`AGENTS.md`/`.claude/` inside fixtures or pieces), identifier scan stub (reads `registry/`), file-size budget.
-- ADR template and ADR 0001: language and interpreter choice (one interpreter by absolute path; a vendored loader; JSON records or YAML via a `SafeLoader`-based duplicate-rejecting loader).
-- The per-machine tool-versions file (outside the repo) and a `doctor` stub that checks it.
+- **Decision list (ADR 0001, amendable by spec 01a):** one Python interpreter (record the absolute path and version; prefer one that reads TOML in the standard library) and a **vendored** pure-Python loader; a vendored minimal schema validator (type, required, enum, pattern) instead of an external package; a small TOML writer for Codex config; the `eng` entry as a generated wrapper that calls the pinned interpreter by absolute path (no PATH lookup); `unittest` plus a small runner with three tiers (unit; integration; agent-driven); the renderer toolchain (HTML via standard-library templating now; PDF later via the installed Chrome headless); mail `.eml` and calendar `.ics` parsers from the standard library.
+- Repo layout per DESIGN 1.1 (empty folders carry a `README.md` saying what they hold and what must never go there). `AGENTS.md` with the standing orders (compared byte for byte to `design/standing-orders.txt`), a one-line piece map, the shopping rule skeleton; `CLAUDE.md` = `@AGENTS.md`.
+- `.gitignore` and `.gitattributes` (`merge=union` for append-only logs), committed in the base.
+- **Pre-commit scan:** secrets; forbidden filenames (`CLAUDE.md`, `AGENTS.md`, `.claude/`, `.codex/`, `.agents/`) **only in imported material, `inputs/`, `research/` and fixtures**, with a path-specific allow for the template-identical generated per-piece and per-room files; identifier scan stub; size budget. Hooks path is set per clone by `setup.sh`, **quoted** (the folder name contains a space).
+- **`setup.sh`** (idempotent): verifies `gh api user --jq .login` equals `jstarckey5`; clones the sub repos you may see over HTTPS using the active account (never `gh auth switch` or `setup-git`); disables hooks during clone; generates per-machine local settings with absolute denies; runs the pre-launch directory check; writes the per-machine tool-versions file and the expected collaborator count (1 until the owner shares).
+- A `doctor` stub that checks the tool-versions file and the marker-per-hook proof.
 
 ## Out of scope
-Any piece content, `eng` verbs, agents' adapters.
+Piece content, `eng` verbs beyond the stub, adapters.
 
 ## Deliverables
-Repo skeleton, `AGENTS.md`, `CLAUDE.md`, `.gitignore`, `.gitattributes`, `machinery/vendor/`, `machinery/bin/` stubs, `docs/adr/0001-*.md`, the test runner and its README, the pre-commit hook and installer.
+Skeleton, `AGENTS.md`, `CLAUDE.md`, ignore files, `machinery/vendor/`, test runner and README, pre-commit hook and installer, `setup.sh`, `docs/adr/0001-*.md`.
 
 ## Tests (write first)
-1. A planted secret in a staged file is blocked; a clean file passes.
-2. A staged file named `CLAUDE.md` inside `pieces/` or a fixture is blocked.
-3. `AGENTS.md` contains the standing-order block byte-for-byte and is within the line budget.
-4. The loader rejects a duplicate key and refuses a `!!python/object/apply` tag (never executes it).
-5. The test runner exits non-zero when any test fails and zero otherwise.
-6. Running setup twice changes nothing (idempotent).
+Planted secret blocked; forbidden filename blocked in `inputs/` and fixtures and **allowed** for the template-identical generated per-piece files; `AGENTS.md` equals the standing-orders file byte for byte and is within 120 lines and 9,000 characters (first W13 check); the loader rejects a duplicate key and refuses a `!!python/object/apply` tag without executing it; the runner exits non-zero on failure; `setup.sh` twice changes nothing; `setup.sh` refuses to run when `gh` reports another account; every generated command and path is quoted (a test runs the hook with a path containing a space).
 
 ## Done when
-All six tests pass; ADR 0001 written; the layout matches DESIGN 1.1; the owner can run one command to see all tests pass.
+All pass; ADR 0001 written; the owner runs one command and sees all unit tests pass.
 
 ## Unknowns and risks
-Which interpreter to pin (ADR). Keep the vendored loader tiny.
+The interpreter choice (re-checked by spike 01a). Keep vendored code tiny.
 
 ## Status block
-(fill at the end: done / tests passed N of N / not verified / surprises / design changes proposed)
+(fill at the end)
