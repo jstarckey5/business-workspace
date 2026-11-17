@@ -11,7 +11,7 @@ import secrets
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import claude_adapter, jsonio, pin, policy, prelaunch, sessions, tools
+from . import claude_adapter, jsonio, pin, policy, prelaunch, sessions, tmpguard, tools
 
 ENV_ALLOW = ("PATH", "HOME", "USER", "LOGNAME", "SHELL", "TERM", "COLORTERM", "LANG", "TMPDIR")
 PROMPTS = {"free": "Free session at the workspace root.", "research": "Research session from a typed brief.",
@@ -76,7 +76,10 @@ def build_plan(root, profile, room, cfg, config_dir, state_dir, environ, proc_ta
     if profile == "room":
         if dev:
             raise LaunchError("dev mode cannot open a sealed room. Next: finish the control-plane edit, review it and run `eng admin repin`")
-        interp = (cfg.get("python") or {}).get("sha256") or ""
+        try:
+            interp = pin.interpreter_sha(cfg)
+        except pin.PinError as e:
+            raise LaunchError(str(e)) from None
         bad = pin.verify(root, env.pieces, config_dir, interp)
         if bad:
             raise LaunchError(" ".join(bad))
@@ -86,7 +89,7 @@ def build_plan(root, profile, room, cfg, config_dir, state_dir, environ, proc_ta
 
     # agent gate: Claude only, and only for synthetic rooms until 02c writes sealed-ok and the gate (07d) is done
     if profile == "room" and add_registry_check:
-        reg = env.sealed / "registry" / "rooms" / ("%s.json" % room)
+        reg = env.sealed / "registry" / "rooms" / ("%s.yaml" % room)
         try:
             synthetic = jsonio.load_json(reg).get("synthetic") is True
         except (OSError, ValueError):
@@ -148,14 +151,23 @@ def build_plan(root, profile, room, cfg, config_dir, state_dir, environ, proc_ta
     notes = []
     if "ANTHROPIC_API_KEY" in environ:
         notes.append("ANTHROPIC_API_KEY was dropped from the session environment (credentials never ride in env)")
-    return Plan(argv=argv, env=clean_env(environ), cwd=start, files=files, profile=profile, room=room, session_id=sid,
+    tmp = session_dir / "tmp"   # Claude's own temp tree moves here (spike s07); the shell's TMPDIR cannot be moved
+    dirs.append(tmp)
+    env_out = clean_env(environ)
+    env_out["CLAUDE_CODE_TMPDIR"] = str(tmp)
+    return Plan(argv=argv, env=env_out, cwd=start, files=files, profile=profile, room=room, session_id=sid,
                 web=wall.web != "none", notes=notes, dirs=dirs)
 
 
-def exec_plan(plan, state_dir, execve=os.execve):
+def exec_plan(plan, state_dir, execve=os.execve, tmp_dirs=None, proc_table=sessions.ps_table):
+    tmp_dirs = tmpguard.claude_tmp_dirs() if tmp_dirs is None else tmp_dirs
+    if plan.profile in tmpguard.WEB_CAPABLE:
+        tmpguard.purge_if_dirty(state_dir, tmp_dirs)          # a sealed/B' session may have left data there
+    elif plan.profile in tmpguard.SEALED_OR_BPRIME:
+        tmpguard.mark_dirty(state_dir)
     old = os.umask(0o077)
     try:
-        for d in [plan.files[0].path.parent] + list(plan.dirs):
+        for d in ([plan.files[0].path.parent] if plan.files else []) + list(plan.dirs):
             Path(d).mkdir(parents=True, exist_ok=True)
             os.chmod(d, 0o700)
         for f in plan.files:
@@ -164,9 +176,14 @@ def exec_plan(plan, state_dir, execve=os.execve):
                 fh.write(f.text)
     finally:
         os.umask(old)
+    with sessions.locked(state_dir):
+        try:                                  # re-check under the lock: the plan may be seconds old
+            sessions.check_conflict(state_dir, plan.profile, proc_table)
+        except sessions.ConflictError as e:
+            raise LaunchError(str(e)) from None
+        sessions.register(state_dir, plan.profile, plan.web, os.getpid(), sessions.start_of(os.getpid()), plan.cwd,
+                          sid=plan.session_id)
     os.chdir(str(plan.cwd))
-    sessions.register(state_dir, plan.profile, plan.web, os.getpid(), sessions.start_of(os.getpid()), plan.cwd,
-                      sid=plan.session_id)
     try:
         execve(plan.argv[0], plan.argv, plan.env)
     except OSError:
@@ -186,4 +203,9 @@ def launch(root, profile, room, cfg, config_dir, state_dir, environ, pieces_env=
         import sys
         print("launch refused: %s" % e, file=sys.stderr)
         raise SystemExit(3)
-    exec_plan(plan, state_dir)
+    try:
+        exec_plan(plan, state_dir, proc_table=proc_table)
+    except LaunchError as e:
+        import sys
+        print("launch refused: %s" % e, file=sys.stderr)
+        raise SystemExit(3)

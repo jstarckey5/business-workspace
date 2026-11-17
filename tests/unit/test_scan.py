@@ -84,6 +84,40 @@ class SecretScanTests(unittest.TestCase):
         self.assertEqual(scan.scan_secrets("f.bin", data), [])
 
 
+class ReviewFixScanTests(unittest.TestCase):
+    """Cold review m1 and m2."""
+
+    def test_m2_more_secret_shapes(self):
+        frags = {
+            "secret-api-key": ["sk-" + "ant-" + "api03-abcdefghijklmnopqrstuvwxyz", "sk-" + "proj-" + "abcdefghijklmnopqrstuvwx1234",
+                               "xox" + "b-" + "1234567890-abcdefghij", "sk_" + "live_" + "abcdefghijklmnop1234",
+                               "AIza" + "SyA1234567890abcdefghijklmnopqrstuv",
+                               "eyJ" + "hbGciOiJIUzI1NiJ9." + "eyJ" + "zdWIiOiIxMjM0NTY3ODkwIn0." + "abcdefghijklmnop"],
+            "secret-bearer": ["Authorization: Bearer " + "abcdefghijklmnopqrstuvwx12345"],
+            "secret-url-password": ["postgres" + "://admin:" + "s3cretpw99@db.invalid/app"],
+        }
+        for rule, samples in frags.items():
+            for sample in samples:
+                f = scan.scan_secrets("x.txt", ("line\n%s\n" % sample).encode())
+                self.assertEqual([(x.rule, x.line) for x in f], [(rule, 2)], sample[:12])
+                self.assertNotIn(sample[-8:], scan.format_findings(f))
+
+    def test_m2_a_long_line_is_scanned_in_linear_time_and_still_finds_a_secret(self):
+        import time
+        big = "token" * 20000                      # 100 KB, the shape that made the old regex quadratic
+        t0 = time.time()
+        self.assertEqual(scan.scan_secrets("x", (big + "\n").encode()), [])
+        self.assertLess(time.time() - t0, 3.0)
+        hidden = ("a" * 90000) + fake_ghp() + ("b" * 90000)
+        f = scan.scan_secrets("x", hidden.encode())
+        self.assertEqual([(x.rule, x.line) for x in f], [("secret-github-token", 1)])
+
+    def test_m1_case_and_unicode_folded_names_and_extra_instruction_files(self):
+        for p in ("inputs/AGENT\u017f.md", "inputs/Agents.MD", "inputs/CLAUDE.local.md", "inputs/AGENTS.override.md",
+                  "inputs/claude.md.", "INPUTS/.CLAUDE/x", "fixtures/\uff21GENTS.md"):
+            self.assertEqual([f.rule for f in scan.check_forbidden_name(p, b"x", [])], ["forbidden-filename"], p)
+
+
 class ForbiddenNameTests(unittest.TestCase):
     def names(self, path, data=b"x", allow=()):
         return [f.rule for f in scan.check_forbidden_name(path, data, allow)]

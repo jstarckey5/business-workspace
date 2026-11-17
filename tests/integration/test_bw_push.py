@@ -170,6 +170,46 @@ class RefusalTests(PushCase):
         for bad in ("--force", "-f", "../x", "a..b", "HEAD", "spec/x y"):
             self.assertNotEqual(self.push(bad).returncode, 0, bad)
 
+    def test_m1_a_second_push_url_in_config_is_refused(self):
+        other = self.tmp / "other remote" / "evil.git"
+        support.git(self.tmp, "init", "-q", "--bare", "-b", "main", str(other), env=self.env)
+        support.git(self.repo, "config", "--local", "--add", "remote.origin.pushurl", str(self.bare), env=self.env)
+        support.git(self.repo, "config", "--local", "--add", "remote.origin.pushurl", str(other), env=self.env)
+        r = self.push()
+        self.assertRefused(r, "push URL")
+        self.assertIsNone(self.remote_has("spec/00-x"))
+        refs = support.git(self.tmp, "--git-dir", str(other), "for-each-ref", env=self.env).stdout
+        self.assertEqual(refs.strip(), "")
+
+    def test_m1_git_config_env_injection_cannot_add_a_push_target(self):
+        other = self.tmp / "other remote" / "evil.git"
+        support.git(self.tmp, "init", "-q", "--bare", "-b", "main", str(other), env=self.env)
+        env = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "remote.origin.pushurl", "GIT_CONFIG_VALUE_0": str(other),
+               "GIT_CONFIG_PARAMETERS": "'remote.origin.pushurl=%s'" % other}
+        r = self.push(env=env)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.remote_has("spec/00-x"), self.head())
+        refs = support.git(self.tmp, "--git-dir", str(other), "for-each-ref", env=self.env).stdout
+        self.assertEqual(refs.strip(), "")  # nothing reached the injected target
+
+    def test_m2_https_pushes_use_ghs_credential_helper_only(self):
+        # a git spy records its arguments and swallows `push` (nothing goes to the network)
+        wrapper = self.tmp / "git spy"
+        log = self.tmp / "git-args.txt"
+        wrapper.write_text('#!/bin/bash\nprintf "%s\\n" "$@" >> "' + str(log) + '"\nfor a in "$@"; do [ "$a" = push ] && exit 0; done\nexec ' + support.GIT + ' "$@"\n')
+        wrapper.chmod(0o755)
+        data = json.loads((self.cfg / "tools.json").read_text())
+        data["git"] = {"path": str(wrapper)}
+        data.pop("push_url_rewrite_ok", None)
+        (self.cfg / "tools.json").write_text(json.dumps(data))
+        support.git(self.repo, "config", "--local", "--unset-all", "url.%s.insteadof" % self.bare, env=self.env, check=False)
+        support.git(self.repo, "config", "--local", "--remove-section", "url.%s" % self.bare, env=self.env, check=False)
+        self.assertEqual(self.push().returncode, 0)
+        args = log.read_text().splitlines()
+        self.assertIn("credential.helper=", args)
+        self.assertTrue(any(a.startswith("credential.helper=!") and "auth git-credential" in a for a in args), args)
+        self.assertIn("push", args)
+
     def test_refuses_extra_arguments_never_forces(self):
         self.assertRefused(self.push("spec/00-x", "--force"))
         self.assertRefused(self.push("--force-with-lease"))

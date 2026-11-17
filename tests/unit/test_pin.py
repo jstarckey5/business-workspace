@@ -27,10 +27,11 @@ class ManifestTests(PinCase):
                     "design/standing-orders.txt", ".githooks/pre-commit", ".gitattributes"):
             self.assertIn(rel, m, rel)
 
-    def test_does_not_cover_state_pycache_or_git_internals_or_open_brain_content(self):
+    def test_does_not_cover_state_or_git_internals_but_covers_the_open_brain_a_room_reads(self):
         m = self.manifest()
-        self.assertFalse([k for k in m if "__pycache__" in k or k.startswith(".git/")])
-        self.assertNotIn("brain/facts/README.md", m)
+        self.assertFalse([k for k in m if k.startswith(".git/")])
+        for rel in ("brain/facts/README.md", "brain/lessons/README.md", "brain/maps/README.md"):
+            self.assertIn(rel, m, rel)
         self.assertFalse([k for k in m if k.startswith("pieces/clients")])
 
     def test_generated_control_files_of_every_piece_are_covered_when_present(self):
@@ -49,6 +50,22 @@ class ManifestTests(PinCase):
         m = self.manifest()
         self.assertEqual(pin.digest(m), pin.digest(dict(reversed(list(m.items())))))
         self.assertNotEqual(pin.digest(m, interpreter_sha="a" * 64), pin.digest(m, interpreter_sha="b" * 64))
+
+    def test_a_planted_pycache_is_refused_because_compiled_code_is_not_hashed(self):
+        d = self.c.root / "machinery" / "lib" / "bwlib" / "__pycache__"
+        d.mkdir()
+        (d / "launch.cpython-313.pyc").write_bytes(b"x")
+        with self.assertRaises(pin.PinError):
+            self.manifest()
+
+    def test_interpreter_sha_is_recomputed_from_the_recorded_path(self):
+        import sys
+        from bwlib import pin as pin_mod
+        real = pin_mod._hash(os.path.realpath(sys.executable))
+        self.assertEqual(pin_mod.interpreter_sha({"python": {"path": sys.executable, "sha256": "0" * 64}}), real)
+        self.assertEqual(pin_mod.interpreter_sha({"python": {"sha256": "abc"}}), "abc")
+        with self.assertRaises(pin_mod.PinError):
+            pin_mod.interpreter_sha({"python": {"path": "/nonexistent/python"}})
 
     def test_a_symlink_inside_the_control_plane_is_refused(self):
         os.symlink("/etc/hosts", self.c.root / "machinery" / "lib" / "planted-link")

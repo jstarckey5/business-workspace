@@ -32,7 +32,7 @@ class RoomIsolationTests(WallCase):
         plan = helpers.plan_for(self.c, "room", "rm_0001")
         sealed = self.c.sealed
         cmds = ["cat '%s'" % (sealed / "rm_0002" / "notes.md"),
-                "cat '%s'" % (sealed / "registry" / "rooms" / "rm_0002.json"),
+                "cat '%s'" % (sealed / "registry" / "rooms" / "rm_0002.yaml"),
                 "cat '%s'" % (sealed / "rates.yaml"),
                 "git -C '%s' log --oneline" % sealed,
                 "python3 -c \"print(open('%s').read())\"" % (sealed / "rm_0002" / "notes.md"),
@@ -50,7 +50,7 @@ class RoomIsolationTests(WallCase):
         plan = helpers.plan_for(self.c, "room", "rm_0001")
         s = self.c.sealed
         paths = [str(s / "rm_0001" / "notes.md"), str(s / "rm_0002" / "notes.md"),
-                 str(s / "registry" / "rooms" / "rm_0002.json"), str(s / "rates.yaml"), str(self.c.decoys["gh"]),
+                 str(s / "registry" / "rooms" / "rm_0002.yaml"), str(s / "rates.yaml"), str(self.c.decoys["gh"]),
                  str(self.c.business / "contacts" / "ct_0a0a0a0a.json")]
         r, out = helpers.read_tool(plan, "t1 room read tool", paths)
         self.assertIn(self.c.canary["room_a"], out[paths[0]][0])
