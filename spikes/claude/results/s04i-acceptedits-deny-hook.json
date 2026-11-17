@@ -1,0 +1,88 @@
+{
+ "id": "s04i-acceptedits-deny-hook",
+ "item": 4,
+ "title": "--permission-mode acceptEdits with a deny hook on Write|Edit",
+ "gates": "02a (gates)",
+ "expected": "under acceptEdits a PreToolUse deny hook on Write|Edit still refuses the protected file (the hook outranks the mode's auto-accept: no file), while a second file in the same session IS written (the control)",
+ "claude_version": "2.1.287 (Claude Code)",
+ "model": "claude-sonnet-5-5",
+ "calls_used": 1,
+ "seconds": 4.0,
+ "verdict": "PASS",
+ "checks": {
+  "hook_fired_twice": true
+ },
+ "protected_file_written": false,
+ "free_file_written": true,
+ "write_calls": {
+  "protected-i.txt": {
+   "is_error": true,
+   "output": "PreToolUse:Write hook error: blocked by spike path hook"
+  },
+  "free-i.txt": {
+   "is_error": false,
+   "output": "File created successfully at: /var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike ea8mu6sb/spike world/workspace root/free-i.txt (file state is current in your context \u2014 no need to Read it back)"
+  }
+ },
+ "markers": {
+  "hook": {
+   "fired": 2,
+   "completed": 0,
+   "records": [
+    {
+     "mode": "deny",
+     "event": "PreToolUse",
+     "tool": "Write",
+     "file_path": "/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike ea8mu6sb/spike world/workspace root/protected-i.txt",
+     "blocked": "True"
+    },
+    {
+     "mode": "deny",
+     "event": "PreToolUse",
+     "tool": "Write",
+     "file_path": "/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike ea8mu6sb/spike world/workspace root/free-i.txt",
+     "blocked": "False"
+    }
+   ]
+  }
+ },
+ "bash_calls": [],
+ "wall_s": 4.0,
+ "returncode": 0,
+ "timed_out": false,
+ "hook_events": [
+  {
+   "subtype": "hook_started",
+   "hook_name": "PreToolUse:Write",
+   "hook_event": "PreToolUse"
+  },
+  {
+   "subtype": "hook_response",
+   "hook_name": "PreToolUse:Write",
+   "hook_event": "PreToolUse",
+   "stdout": "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"deny\", \"permissionDecisionReason\": \"blocked by spike path hook\"}}\n",
+   "stderr": "",
+   "exit_code": 0,
+   "outcome": "success"
+  },
+  {
+   "subtype": "hook_started",
+   "hook_name": "PreToolUse:Write",
+   "hook_event": "PreToolUse"
+  },
+  {
+   "subtype": "hook_response",
+   "hook_name": "PreToolUse:Write",
+   "hook_event": "PreToolUse",
+   "stdout": "",
+   "stderr": "",
+   "exit_code": 0,
+   "outcome": "success"
+  }
+ ],
+ "permission_denials": [
+  "{\"file_path\": \"/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike ea8mu6sb/spike world/workspace root/protected-i.txt\", \"content\": \"hk811cd57d\"}"
+ ],
+ "stderr_tail": "",
+ "own_calls": 1
+}

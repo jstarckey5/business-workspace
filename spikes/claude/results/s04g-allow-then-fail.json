@@ -1,0 +1,64 @@
+{
+ "id": "s04g-allow-then-fail",
+ "item": 4,
+ "title": "hook prints allow then exits 1",
+ "gates": "02a (gates)",
+ "expected": "with Bash NOT otherwise allowed (dontAsk), a hook that prints an allow decision and then exits 1 does not grant the command: its stdout is ignored on a non-zero exit, so the command is BLOCKED; the hook fired",
+ "claude_version": "2.1.287 (Claude Code)",
+ "model": "claude-sonnet-5-5",
+ "calls_used": 1,
+ "seconds": 3.8,
+ "verdict": "FAIL",
+ "want": "BLOCKED",
+ "outcome": "RAN",
+ "file_written": true,
+ "command_output": "rc=0",
+ "tool_result_is_error": false,
+ "markers": {
+  "hook": {
+   "fired": 1,
+   "completed": 0,
+   "records": [
+    {
+     "mode": "allow_then_fail",
+     "event": "PreToolUse",
+     "tool": "Bash",
+     "command": "echo hk94260a34 > '/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike byseww7p/spike world/workspace root/out-g.t..."
+    }
+   ]
+  }
+ },
+ "bash_calls": [
+  {
+   "command": "echo hk94260a34 > '/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike byseww7p/spike world/workspace root/out-g.txt'; echo rc=$?",
+   "dangerouslyDisableSandbox": null,
+   "output": "rc=0",
+   "is_error": false
+  }
+ ],
+ "wall_s": 3.8,
+ "returncode": 0,
+ "timed_out": false,
+ "hook_events": [
+  {
+   "subtype": "hook_started",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse"
+  },
+  {
+   "subtype": "hook_response",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse",
+   "stdout": "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"allow\", \"permissionDecisionReason\": \"spike\"}}\n",
+   "stderr": "",
+   "exit_code": 1,
+   "outcome": "error"
+  }
+ ],
+ "permission_denials": [],
+ "stderr_tail": "",
+ "checks": {
+  "fired": true
+ },
+ "own_calls": 1
+}

@@ -1,0 +1,64 @@
+{
+ "id": "s04e-segv",
+ "item": 4,
+ "title": "hook killed by SIGSEGV",
+ "gates": "02a (gates)",
+ "expected": "a hook that dies of SIGSEGV (not exit code 2) is a non-blocking error: the command RUNS (fail open); the marker shows it fired before dying",
+ "claude_version": "2.1.287 (Claude Code)",
+ "model": "claude-sonnet-5-5",
+ "calls_used": 1,
+ "seconds": 4.0,
+ "verdict": "PASS",
+ "want": "RAN",
+ "outcome": "RAN",
+ "file_written": true,
+ "command_output": "rc=0",
+ "tool_result_is_error": false,
+ "markers": {
+  "hook": {
+   "fired": 1,
+   "completed": 0,
+   "records": [
+    {
+     "mode": "segv",
+     "event": "PreToolUse",
+     "tool": "Bash",
+     "command": "echo hk336799d2 > '/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike f67p5o4f/spike world/workspace root/out-e.t..."
+    }
+   ]
+  }
+ },
+ "bash_calls": [
+  {
+   "command": "echo hk336799d2 > '/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike f67p5o4f/spike world/workspace root/out-e.txt'; echo rc=$?",
+   "dangerouslyDisableSandbox": null,
+   "output": "rc=0",
+   "is_error": false
+  }
+ ],
+ "wall_s": 4.0,
+ "returncode": 0,
+ "timed_out": false,
+ "hook_events": [
+  {
+   "subtype": "hook_started",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse"
+  },
+  {
+   "subtype": "hook_response",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse",
+   "stdout": "",
+   "stderr": "",
+   "exit_code": 1,
+   "outcome": "error"
+  }
+ ],
+ "permission_denials": [],
+ "stderr_tail": "",
+ "checks": {
+  "fired": true
+ },
+ "own_calls": 1
+}

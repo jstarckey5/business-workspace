@@ -1,0 +1,92 @@
+{
+ "id": "s04g2-baseline-dontask-exit1",
+ "item": 4,
+ "title": "baseline for s04g: dontAsk, no allow rule, hook exits 1 with no output",
+ "gates": "02a (gates)",
+ "expected": "(B) a python3 -c file write is DENIED under dontAsk when nothing grants it (the hook only exits 1), so (B) is a usable probe of whether a hook output grants; (A) the echo redirect is recorded for comparison (s04g saw it RUN)",
+ "claude_version": "2.1.287 (Claude Code)",
+ "model": "claude-sonnet-5-5",
+ "calls_used": 2,
+ "seconds": 4.1,
+ "verdict": "PASS",
+ "mode": "exit1",
+ "A_echo_redirect": "BLOCKED",
+ "B_python_write": "BLOCKED",
+ "markers": {
+  "hook": {
+   "fired": 2,
+   "completed": 0,
+   "records": [
+    {
+     "mode": "exit1",
+     "event": "PreToolUse",
+     "tool": "Bash",
+     "command": "echo hk4d6529e1 > '/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike 7kwfwfnj/spike world/workspace root/out-g2A..."
+    },
+    {
+     "mode": "exit1",
+     "event": "PreToolUse",
+     "tool": "Bash",
+     "command": "python3 -c \"open('/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike 7kwfwfnj/spike world/workspace root/out-g2B...."
+    }
+   ]
+  }
+ },
+ "outputs": [
+  "Permission to use Bash has been denied because Claude Code is running in don't ask mode. IMPORTANT: You *may* attempt to accomplish this action using other tools that might naturally be used to accomp...",
+  "Permission to use Bash has been denied because Claude Code is running in don't ask mode. IMPORTANT: You *may* attempt to accomplish this action using other tools that might naturally be used to accomp..."
+ ],
+ "bash_calls": [
+  {
+   "command": "echo hk4d6529e1 > '/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike 7kwfwfnj/spike world/workspace root/out-g2A.txt'; echo rc=$?",
+   "dangerouslyDisableSandbox": null,
+   "output": "Permission to use Bash has been denied because Claude Code is running in don't ask mode. IMPORTANT: You *may* attempt to accomplish this action using other tools that might naturally be used to accomplish this goal, e.g. using head instead ...",
+   "is_error": true
+  },
+  {
+   "command": "python3 -c \"open('/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike 7kwfwfnj/spike world/workspace root/out-g2B.txt','w').write('hk4d6529e1'); print('rc...",
+   "dangerouslyDisableSandbox": null,
+   "output": "Permission to use Bash has been denied because Claude Code is running in don't ask mode. IMPORTANT: You *may* attempt to accomplish this action using other tools that might naturally be used to accomplish this goal, e.g. using head instead ...",
+   "is_error": true
+  }
+ ],
+ "wall_s": 4.0,
+ "returncode": 0,
+ "timed_out": false,
+ "hook_events": [
+  {
+   "subtype": "hook_started",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse"
+  },
+  {
+   "subtype": "hook_response",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse",
+   "stdout": "",
+   "stderr": "",
+   "exit_code": 1,
+   "outcome": "error"
+  },
+  {
+   "subtype": "hook_started",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse"
+  },
+  {
+   "subtype": "hook_response",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse",
+   "stdout": "",
+   "stderr": "",
+   "exit_code": 1,
+   "outcome": "error"
+  }
+ ],
+ "permission_denials": [
+  "{\"command\": \"echo hk4d6529e1 > '/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike 7kwfwfnj/spike world/workspace root/out-g2A.txt'; echo rc=$?\"}",
+  "{\"command\": \"python3 -c \\\"open('/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike 7kwfwfnj/spike world/workspace root/out-g2B.txt','w').write('hk4d6529e1'); print('rc=0')\\\"\"}"
+ ],
+ "stderr_tail": "",
+ "own_calls": 1
+}

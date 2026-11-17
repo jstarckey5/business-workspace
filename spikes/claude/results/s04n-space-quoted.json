@@ -1,0 +1,99 @@
+{
+ "id": "s04n-space-quoted",
+ "item": 4,
+ "title": "hook script path with a space, in double quotes (interpreter form and direct form)",
+ "gates": "02a (gates)",
+ "expected": "with the script path in double quotes both forms run: `python3 \"<abs with space>\" ...` and `\"<abs with space>\" ...` (two hooks, two markers): both markers are written and the command RUNS",
+ "claude_version": "2.1.287 (Claude Code)",
+ "model": "claude-sonnet-5-5",
+ "calls_used": 1,
+ "seconds": 3.8,
+ "verdict": "PASS",
+ "want": "RAN",
+ "outcome": "RAN",
+ "file_written": true,
+ "command_output": "rc=0",
+ "tool_result_is_error": false,
+ "markers": {
+  "interp": {
+   "fired": 1,
+   "completed": 1,
+   "records": [
+    {
+     "mode": "ok",
+     "event": "PreToolUse",
+     "tool": "Bash",
+     "command": "echo hk63d0006c > '/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike 97u9wwd2/spike world/workspace root/out-n.t..."
+    },
+    {
+     "done": "True",
+     "elapsed_ms": "0.2"
+    }
+   ]
+  },
+  "direct": {
+   "fired": 1,
+   "completed": 1,
+   "records": [
+    {
+     "mode": "ok",
+     "event": "PreToolUse",
+     "tool": "Bash",
+     "command": "echo hk63d0006c > '/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike 97u9wwd2/spike world/workspace root/out-n.t..."
+    },
+    {
+     "done": "True",
+     "elapsed_ms": "0.2"
+    }
+   ]
+  }
+ },
+ "bash_calls": [
+  {
+   "command": "echo hk63d0006c > '/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike 97u9wwd2/spike world/workspace root/out-n.txt'; echo rc=$?",
+   "dangerouslyDisableSandbox": null,
+   "output": "rc=0",
+   "is_error": false
+  }
+ ],
+ "wall_s": 3.8,
+ "returncode": 0,
+ "timed_out": false,
+ "hook_events": [
+  {
+   "subtype": "hook_started",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse"
+  },
+  {
+   "subtype": "hook_started",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse"
+  },
+  {
+   "subtype": "hook_response",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse",
+   "stdout": "",
+   "stderr": "",
+   "exit_code": 0,
+   "outcome": "success"
+  },
+  {
+   "subtype": "hook_response",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse",
+   "stdout": "",
+   "stderr": "",
+   "exit_code": 0,
+   "outcome": "success"
+  }
+ ],
+ "permission_denials": [],
+ "stderr_tail": "",
+ "checks": {
+  "interp_form_fired": true,
+  "direct_form_fired": true
+ },
+ "own_calls": 1
+}

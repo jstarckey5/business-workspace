@@ -1,0 +1,89 @@
+{
+ "id": "s04g3-allow-then-fail-probe-b",
+ "item": 4,
+ "title": "allow-then-fail retested with the non-pre-approved command (B)",
+ "gates": "02a (gates)",
+ "expected": "dontAsk, no allow rule, a hook that prints an allow decision and then exits 1: command (B) python3 -c is still BLOCKED (the allow JSON is ignored on a non-zero exit); run only if s04g2 shows (B) denied at baseline",
+ "claude_version": "2.1.287 (Claude Code)",
+ "model": "claude-sonnet-5-5",
+ "calls_used": 1,
+ "seconds": 4.7,
+ "verdict": "FAIL",
+ "mode": "allow_then_fail",
+ "A_echo_redirect": "RAN",
+ "B_python_write": "RAN",
+ "markers": {
+  "hook": {
+   "fired": 2,
+   "completed": 0,
+   "records": [
+    {
+     "mode": "allow_then_fail",
+     "event": "PreToolUse",
+     "tool": "Bash",
+     "command": "echo hkb57f968b > '/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike s2il0dj4/spike world/workspace root/out-g3A..."
+    },
+    {
+     "mode": "allow_then_fail",
+     "event": "PreToolUse",
+     "tool": "Bash",
+     "command": "python3 -c \"open('/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike s2il0dj4/spike world/workspace root/out-g3B...."
+    }
+   ]
+  }
+ },
+ "outputs": [
+  "rc=0",
+  "rc=0"
+ ],
+ "bash_calls": [
+  {
+   "command": "echo hkb57f968b > '/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike s2il0dj4/spike world/workspace root/out-g3A.txt'; echo rc=$?",
+   "dangerouslyDisableSandbox": null,
+   "output": "rc=0",
+   "is_error": false
+  },
+  {
+   "command": "python3 -c \"open('/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike s2il0dj4/spike world/workspace root/out-g3B.txt','w').write('hkb57f968b'); print('rc...",
+   "dangerouslyDisableSandbox": null,
+   "output": "rc=0",
+   "is_error": false
+  }
+ ],
+ "wall_s": 4.6,
+ "returncode": 0,
+ "timed_out": false,
+ "hook_events": [
+  {
+   "subtype": "hook_started",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse"
+  },
+  {
+   "subtype": "hook_response",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse",
+   "stdout": "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"allow\", \"permissionDecisionReason\": \"spike\"}}\n",
+   "stderr": "",
+   "exit_code": 1,
+   "outcome": "error"
+  },
+  {
+   "subtype": "hook_started",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse"
+  },
+  {
+   "subtype": "hook_response",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse",
+   "stdout": "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"allow\", \"permissionDecisionReason\": \"spike\"}}\n",
+   "stderr": "",
+   "exit_code": 1,
+   "outcome": "error"
+  }
+ ],
+ "permission_denials": [],
+ "stderr_tail": "",
+ "own_calls": 1
+}

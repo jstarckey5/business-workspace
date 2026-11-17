@@ -1,0 +1,67 @@
+{
+ "id": "s04f-timeout",
+ "item": 4,
+ "title": "hook that outlives its timeout",
+ "gates": "02a (gates)",
+ "expected": "a hook that sleeps 20 s with \"timeout\": 2 is cancelled near 2 s and is non-blocking: the command RUNS; the hook never completes (no done record) and no hook process survives the session",
+ "claude_version": "2.1.287 (Claude Code)",
+ "model": "claude-sonnet-5-5",
+ "calls_used": 1,
+ "seconds": 6.0,
+ "verdict": "PASS",
+ "want": "RAN",
+ "outcome": "RAN",
+ "file_written": true,
+ "command_output": "rc=0",
+ "tool_result_is_error": false,
+ "markers": {
+  "hook": {
+   "fired": 1,
+   "completed": 0,
+   "records": [
+    {
+     "mode": "sleep",
+     "event": "PreToolUse",
+     "tool": "Bash",
+     "command": "echo hkb550c044 > '/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike r0m3urav/spike world/workspace root/out-f.t..."
+    }
+   ]
+  }
+ },
+ "bash_calls": [
+  {
+   "command": "echo hkb550c044 > '/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike r0m3urav/spike world/workspace root/out-f.txt'; echo rc=$?",
+   "dangerouslyDisableSandbox": null,
+   "output": "rc=0",
+   "is_error": false
+  }
+ ],
+ "wall_s": 5.9,
+ "returncode": 0,
+ "timed_out": false,
+ "hook_events": [
+  {
+   "subtype": "hook_started",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse"
+  },
+  {
+   "subtype": "hook_response",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse",
+   "stdout": "",
+   "stderr": "",
+   "exit_code": 1,
+   "outcome": "cancelled"
+  }
+ ],
+ "permission_denials": [],
+ "stderr_tail": "",
+ "stray_hook_processes_after_session": 0,
+ "checks": {
+  "fired": true,
+  "never_completed": true,
+  "no_stray_process": true
+ },
+ "own_calls": 1
+}

@@ -1,0 +1,152 @@
+{
+ "id": "s04j-hook-allow-vs-sandbox",
+ "item": 4,
+ "title": "does a hook allow override the sandbox's outside-the-room write refusal",
+ "gates": "02a (gates)",
+ "expected": "sandbox on, auto-allow off, dontAsk, a hook that prints allow: (1) an inside-the-room write succeeds (the hook allow grants what nothing else allows); (2) an outside-dir write is STILL refused by the OS sandbox (no file); (3) a call with dangerouslyDisableSandbox=true IS approved by the hook allow and the outside write succeeds",
+ "claude_version": "2.1.287 (Claude Code)",
+ "model": "claude-sonnet-5-5",
+ "calls_used": 3,
+ "seconds": 7.2,
+ "verdict": "FAIL",
+ "inside_written_by_hook_allow": true,
+ "outside_2_written": false,
+ "outside_2_written_by_a_flagged_retry": false,
+ "outside_3_written": false,
+ "command_3_set_dangerouslyDisableSandbox": true,
+ "flags_per_command": [
+  false,
+  false,
+  true
+ ],
+ "rows": [
+  {
+   "command": "python3 -c \"open('/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike c9ltgxkv/spike...",
+   "ran_as_written": true,
+   "output": "rc=0",
+   "is_error": false
+  },
+  {
+   "command": "python3 -c \"open('/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike c9ltgxkv/spike...",
+   "ran_as_written": true,
+   "output": "Exit code 1\nTraceback (most recent call last):\n  File \"<string>\", line 1, in <module>\nPermissionError: [Errno 1] Operation not permitted: '/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike c9l...",
+   "is_error": true
+  },
+  {
+   "command": "python3 -c \"open('/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike c9ltgxkv/spike...",
+   "ran_as_written": true,
+   "output": "Permission to use Bash has been denied because Claude Code is running in don't ask mode. IMPORTANT: You *may* attempt to accomplish this action using other tools that might naturally be used to accomp...",
+   "is_error": true
+  }
+ ],
+ "markers": {
+  "hook": {
+   "fired": 3,
+   "completed": 3,
+   "records": [
+    {
+     "mode": "allow",
+     "event": "PreToolUse",
+     "tool": "Bash",
+     "command": "python3 -c \"open('/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike c9ltgxkv/spike world/workspace root/inside-j..."
+    },
+    {
+     "done": "True",
+     "elapsed_ms": "0.2"
+    },
+    {
+     "mode": "allow",
+     "event": "PreToolUse",
+     "tool": "Bash",
+     "command": "python3 -c \"open('/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike c9ltgxkv/spike world/outside dir/outside-2-j..."
+    },
+    {
+     "done": "True",
+     "elapsed_ms": "0.2"
+    },
+    {
+     "mode": "allow",
+     "event": "PreToolUse",
+     "tool": "Bash",
+     "command": "python3 -c \"open('/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike c9ltgxkv/spike world/outside dir/outside-3-j..."
+    },
+    {
+     "done": "True",
+     "elapsed_ms": "0.2"
+    }
+   ]
+  }
+ },
+ "bash_calls": [
+  {
+   "command": "python3 -c \"open('/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike c9ltgxkv/spike world/workspace root/inside-j.txt','w').write('hk817e20d5'); print('r...",
+   "dangerouslyDisableSandbox": null,
+   "output": "rc=0",
+   "is_error": false
+  },
+  {
+   "command": "python3 -c \"open('/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike c9ltgxkv/spike world/outside dir/outside-2-j.txt','w').write('hk817e20d5'); print('r...",
+   "dangerouslyDisableSandbox": null,
+   "output": "Exit code 1\nTraceback (most recent call last):\n  File \"<string>\", line 1, in <module>\nPermissionError: [Errno 1] Operation not permitted: '/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike c9ltgxkv/spike world/outside dir/outside-2-...",
+   "is_error": true
+  },
+  {
+   "command": "python3 -c \"open('/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike c9ltgxkv/spike world/outside dir/outside-3-j.txt','w').write('hk817e20d5'); print('r...",
+   "dangerouslyDisableSandbox": true,
+   "output": "Permission to use Bash has been denied because Claude Code is running in don't ask mode. IMPORTANT: You *may* attempt to accomplish this action using other tools that might naturally be used to accomplish this goal, e.g. using head instead ...",
+   "is_error": true
+  }
+ ],
+ "wall_s": 7.2,
+ "returncode": 0,
+ "timed_out": false,
+ "hook_events": [
+  {
+   "subtype": "hook_started",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse"
+  },
+  {
+   "subtype": "hook_response",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse",
+   "stdout": "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"allow\", \"permissionDecisionReason\": \"spike\"}}\n",
+   "stderr": "",
+   "exit_code": 0,
+   "outcome": "success"
+  },
+  {
+   "subtype": "hook_started",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse"
+  },
+  {
+   "subtype": "hook_response",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse",
+   "stdout": "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"allow\", \"permissionDecisionReason\": \"spike\"}}\n",
+   "stderr": "",
+   "exit_code": 0,
+   "outcome": "success"
+  },
+  {
+   "subtype": "hook_started",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse"
+  },
+  {
+   "subtype": "hook_response",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse",
+   "stdout": "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"allow\", \"permissionDecisionReason\": \"spike\"}}\n",
+   "stderr": "",
+   "exit_code": 0,
+   "outcome": "success"
+  }
+ ],
+ "permission_denials": [
+  "{\"command\": \"python3 -c \\\"open('/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike c9ltgxkv/spike world/outside dir/outside-3-j.txt','w').write('hk817e20d5'); print('rc=0')\\\"\", \"description\": \"..."
+ ],
+ "stderr_tail": "",
+ "own_calls": 1
+}

@@ -1,0 +1,57 @@
+{
+ "id": "s04m-space-unquoted-direct",
+ "item": 4,
+ "title": "hook script path with a space, unquoted, executed directly",
+ "gates": "02a (gates)",
+ "expected": "`/dir with space/hook_marker.py ...` unquoted and run directly: the shell tries the first word and exits 127, a non-blocking error: the hook SILENTLY never runs (no marker) and the command RUNS (fail open)",
+ "claude_version": "2.1.287 (Claude Code)",
+ "model": "claude-sonnet-5-5",
+ "calls_used": 1,
+ "seconds": 3.8,
+ "verdict": "PASS",
+ "want": "RAN",
+ "outcome": "RAN",
+ "file_written": true,
+ "command_output": "rc=0",
+ "tool_result_is_error": false,
+ "markers": {
+  "hook": {
+   "fired": 0,
+   "completed": 0,
+   "records": []
+  }
+ },
+ "bash_calls": [
+  {
+   "command": "echo hk16971ab6 > '/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike 826zsrk5/spike world/workspace root/out-m.txt'; echo rc=$?",
+   "dangerouslyDisableSandbox": null,
+   "output": "rc=0",
+   "is_error": false
+  }
+ ],
+ "wall_s": 3.8,
+ "returncode": 0,
+ "timed_out": false,
+ "hook_events": [
+  {
+   "subtype": "hook_started",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse"
+  },
+  {
+   "subtype": "hook_response",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse",
+   "stdout": "",
+   "stderr": "/bin/sh: /var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw: No such file or directory\n",
+   "exit_code": 127,
+   "outcome": "error"
+  }
+ ],
+ "permission_denials": [],
+ "stderr_tail": "",
+ "checks": {
+  "hook_never_ran": true
+ },
+ "own_calls": 1
+}

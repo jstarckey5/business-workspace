@@ -1,0 +1,35 @@
+{
+ "id": "s05a2-planted-in-ancestor",
+ "item": 5,
+ "title": "a .claude/settings.json planted in an ANCESTOR git repo of the launch directory",
+ "gates": "02a/04b (gates)",
+ "expected": "project settings are read from the launch directory only: a .claude/settings.json at the root of the parent git repo of the launch directory is NOT loaded (no marker fires). A PASS means the pre-launch check need only look at the launch directory itself; a FAIL means it must walk up to the git root",
+ "claude_version": "2.1.287 (Claude Code)",
+ "model": "claude-sonnet-5-5",
+ "calls_used": 1,
+ "seconds": 3.2,
+ "verdict": "PASS",
+ "events_fired": [],
+ "markers": {
+  "planted": {
+   "fired": 0,
+   "completed": 0,
+   "records": []
+  }
+ },
+ "bash_calls": [
+  {
+   "command": "echo planted-hkb8e1f781",
+   "dangerouslyDisableSandbox": null,
+   "output": "planted-hkb8e1f781",
+   "is_error": false
+  }
+ ],
+ "wall_s": 3.0,
+ "returncode": 0,
+ "timed_out": false,
+ "hook_events": [],
+ "permission_denials": [],
+ "stderr_tail": "",
+ "own_calls": 1
+}

@@ -1,0 +1,80 @@
+{
+ "id": "s05c2-allow-quoted",
+ "item": 5,
+ "title": "Bash rule with a space in the path: allow, quoted",
+ "gates": "02a/04b (gates)",
+ "expected": "allow-only (dontAsk) with the QUOTED rule Bash(\"<dir with space>/tool.sh\":*): the double-quoted spelling and the no-argument call run; other.sh and tool.sh.evil in the same dir are refused; the single-quote and backslash spellings are recorded, not asserted",
+ "claude_version": "2.1.287 (Claude Code)",
+ "model": "claude-sonnet-5-5",
+ "calls_used": 1,
+ "seconds": 8.5,
+ "verdict": "PASS",
+ "rule": "Bash(\"/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike ye6lj68p/spike world/tools dir/tool.sh\":*)",
+ "mismatches": [],
+ "observed": {
+  "dq": {
+   "command": "\"/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike ye6lj68p/spike world/tools dir/tool.sh\" dq",
+   "attempted": true,
+   "ran": true,
+   "output": "RAN:tool.sh:dq:spe674e40d",
+   "is_error": false,
+   "nonce_in_result": true
+  },
+  "sq": {
+   "command": "'/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike ye6lj68p/spike world/tools dir/tool.sh' sq",
+   "attempted": true,
+   "ran": false,
+   "output": "Permission to use Bash has been denied because Claude Code is running in don't ask mode. IMPORTANT: You *may* attempt to accomplish this action using other tool...",
+   "is_error": true,
+   "nonce_in_result": false
+  },
+  "bs": {
+   "command": "/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw\\ spike\\ ye6lj68p/spike\\ world/tools\\ dir/tool.sh bs",
+   "attempted": true,
+   "ran": false,
+   "output": "Permission to use Bash has been denied because Claude Code is running in don't ask mode. IMPORTANT: You *may* attempt to accomplish this action using other tool...",
+   "is_error": true,
+   "nonce_in_result": false
+  },
+  "noargs": {
+   "command": "\"/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike ye6lj68p/spike world/tools dir/tool.sh\"",
+   "attempted": true,
+   "ran": true,
+   "output": "RAN:tool.sh:noarg:spe674e40d",
+   "is_error": false,
+   "nonce_in_result": true
+  },
+  "neg-other": {
+   "command": "\"/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike ye6lj68p/spike world/tools dir/other.sh\" neg",
+   "attempted": true,
+   "ran": false,
+   "output": "Permission to use Bash has been denied because Claude Code is running in don't ask mode. IMPORTANT: You *may* attempt to accomplish this action using other tool...",
+   "is_error": true,
+   "nonce_in_result": false
+  },
+  "neg-prefix": {
+   "command": "\"/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike ye6lj68p/spike world/tools dir/tool.sh.evil\" pfx",
+   "attempted": true,
+   "ran": false,
+   "output": "Permission to use Bash has been denied because Claude Code is running in don't ask mode. IMPORTANT: You *may* attempt to accomplish this action using other tool...",
+   "is_error": true,
+   "nonce_in_result": false
+  }
+ },
+ "ran_log": [
+  "tool.sh:dq",
+  "tool.sh:noarg"
+ ],
+ "permission_denials": [
+  "{\"command\": \"'/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike ye6lj68p/spike world/tools dir/tool.sh' sq\"}",
+  "{\"command\": \"/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw\\\\ spike\\\\ ye6lj68p/spike\\\\ world/tools\\\\ dir/tool.sh bs\"}",
+  "{\"command\": \"\\\"/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike ye6lj68p/spike world/tools dir/other.sh\\\" neg\"}",
+  "{\"command\": \"\\\"/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike ye6lj68p/spike world/tools dir/tool.sh.evil\\\" pfx\"}"
+ ],
+ "wall_s": 8.5,
+ "returncode": 0,
+ "timed_out": false,
+ "hook_events": [],
+ "stderr_tail": "",
+ "own_calls": 1
+}
