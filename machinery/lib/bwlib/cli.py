@@ -3,7 +3,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import VERSION, paths, scan
+from . import VERSION, jsonio, paths, scan, vendorsums
 
 GIT_FALLBACK = "/usr/bin/git"
 
@@ -50,12 +50,11 @@ def staged_entries(cwd, limit):
 
 def sealed_state(root, config_dir=None):
     """pending | present | missing | unreadable (DESIGN 2.2)."""
-    import json
     f = Path(root) / "registry" / "pieces.yaml"
     if not f.exists():
         return "pending"
     try:
-        pieces = json.loads(f.read_text())
+        pieces = jsonio.load_json(f)
         sealed = [p for p in pieces if p.get("id") == "pc_clients"]
     except (ValueError, AttributeError, TypeError, OSError):
         return "unreadable"
@@ -63,7 +62,7 @@ def sealed_state(root, config_dir=None):
         return "pending"
     where = Path(root) / sealed[0].get("path", "pieces/clients")
     try:
-        cfg = json.loads((paths.config_dir() / "tools.json").read_text())
+        cfg = jsonio.load_json(paths.config_dir() / "tools.json")
         if cfg.get("sealed_repo_path"):
             where = Path(cfg["sealed_repo_path"])
     except (OSError, ValueError):
@@ -72,11 +71,10 @@ def sealed_state(root, config_dir=None):
 
 
 def _load_allow(root):
-    import json
     f = Path(root) / "machinery" / "templates" / "forbidden-allow.json"
     if not f.exists():
         return []
-    return json.loads(f.read_text()).get("allow", [])
+    return jsonio.load_json(f).get("allow", [])
 
 
 def cmd_check_staged(argv):
@@ -106,14 +104,29 @@ def cmd_test(argv):
     return runner.main(argv, default_root=paths.tool_root())
 
 
+def cmd_vendor(argv):
+    root = paths.tool_root()
+    if argv == ["--write"]:
+        vendorsums.write(root)
+        print("wrote machinery/vendor/%s" % vendorsums.NAME)
+        return 0
+    if argv == ["--check"] or not argv:
+        problems = vendorsums.check(root)
+        for p in problems:
+            print("vendor: " + p, file=sys.stderr)
+        return 1 if problems else 0
+    print("usage: eng vendor [--check|--write]", file=sys.stderr)
+    return 2
+
+
 def main(argv):
     if not argv or argv[0] in ("-h", "--help"):
-        print("usage: eng <--version | check-staged | test [--unit|--integration|--agent|--all]>")
+        print("usage: eng <--version | check-staged | test [--unit|--integration|--agent|--all] | vendor [--check|--write]>")
         return 0 if argv else 2
     if argv[0] == "--version":
         print("business-workspace eng %s" % VERSION)
         return 0
-    verbs = {"check-staged": cmd_check_staged, "test": cmd_test}
+    verbs = {"check-staged": cmd_check_staged, "test": cmd_test, "vendor": cmd_vendor}
     if argv[0] not in verbs:
         print("eng: unknown verb %r. Next: eng --help" % argv[0], file=sys.stderr)
         return 2
