@@ -1,0 +1,52 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "send-log",
+  "type": "object",
+  "required": [
+    "id",
+    "created",
+    "draft",
+    "date",
+    "provenance"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "draft": {
+      "type": "string",
+      "pattern": "^dr_[0-9a-f]{8}$"
+    },
+    "date": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "provenance": {
+      "type": "object",
+      "required": [
+        "verb",
+        "person",
+        "at"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "verb": {
+          "type": "string"
+        },
+        "person": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+        }
+      }
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^sl_[0-9a-f]{8}$"
+    },
+    "created": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    }
+  }
+}

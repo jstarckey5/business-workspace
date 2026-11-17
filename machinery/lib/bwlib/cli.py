@@ -3,7 +3,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import VERSION, doctor, jsonio, paths, pieces, scan, tools, vendorsums
+from . import VERSION, doctor, engctl, jsonio, paths, pieces, scan, tools, vendorsums
 
 GIT_FALLBACK = "/usr/bin/git"
 
@@ -158,6 +158,7 @@ def cmd_setup_record(argv):
         cfg = tools.merge_config(old, fresh, email, o.get("model_pin"))
         tools.write_config(cfg_file, cfg)
         wrapper.write(root / "machinery" / "bin" / "eng", cfg["python"]["path"], str(root))
+        wrapper.write(root / "machinery" / "bin" / "engctl", cfg["python"]["path"], str(root), verb="engctl")
         pieces.ensure_registry(root)
     except (ValueError, KeyError, OSError) as e:
         print("setup-record: %s" % e, file=sys.stderr)
@@ -193,7 +194,7 @@ def main(argv):
         print("business-workspace eng %s" % VERSION)
         return 0
     verbs = {"check-staged": cmd_check_staged, "test": cmd_test, "vendor": cmd_vendor, "doctor": cmd_doctor,
-             "setup-record": cmd_setup_record, "config-get": cmd_config_get, "pieces": cmd_pieces}
+             "setup-record": cmd_setup_record, "engctl": engctl.main, "config-get": cmd_config_get, "pieces": cmd_pieces}
     if argv[0] not in verbs:
         print("eng: unknown verb %r. Next: eng --help" % argv[0], file=sys.stderr)
         return 2

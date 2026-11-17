@@ -1,0 +1,67 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "interaction",
+  "type": "object",
+  "required": [
+    "id",
+    "created",
+    "contact",
+    "direction",
+    "channel",
+    "sender",
+    "date",
+    "thread_pointer"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "contact": {
+      "type": "string",
+      "pattern": "^ct_[0-9a-f]{8}$"
+    },
+    "direction": {
+      "enum": [
+        "out",
+        "in"
+      ]
+    },
+    "channel": {
+      "enum": [
+        "email",
+        "call",
+        "meeting"
+      ]
+    },
+    "sender": {
+      "type": "string"
+    },
+    "date": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "thread_pointer": {
+      "type": "string"
+    },
+    "reply_kind": {
+      "enum": [
+        "",
+        "positive",
+        "negative",
+        "question",
+        "out-of-office",
+        "unsubscribe",
+        "other"
+      ]
+    },
+    "note": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^ix_[0-9a-f]{8}$"
+    },
+    "created": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    }
+  }
+}
