@@ -1,30 +1,30 @@
 # Progress (read this first after a context compaction)
 
-Read order after a compaction or resume: this file, `docs/decisions.md` (sections 1 and 6), `specs/00-index.md`, `docs/checklists/OWNER-TODO.md`, `specs/NEXT.md`, `docs/spikes-summary.md`.
+Read order after a compaction or resume: this file, `docs/decisions.md` (sections 1, 6, 6.1), `specs/00-index.md`, `docs/checklists/OWNER-TODO.md`, `specs/NEXT.md`, `docs/spikes-summary.md`, `docs/reviews/`.
 
-**Mode:** OWNER OVERRIDE of 2026-11-17 (decisions.md section 1): build specs 00 to 12 in one session, builder merges, cold review per slice, ONE final report. Up to 4 parallel subagents allowed (worktree isolation). **The mid-session sandbox was caused by a `.claude/settings.json` the builder had added; removed on 2026-11-17 (decisions.md 6.1); gh, pushes, PRs, merges and headless calls work again.**
+**Mode:** OWNER OVERRIDE of 2026-11-17: build specs 00 to 12 in one session, builder merges each PR (merge commit) after tests pass, independent cold review per slice (`docs/reviews/`), ONE final report. Up to 4 parallel subagents (worktree isolation; they open PRs, the builder merges). PR helper: scratchpad `pr.sh`. Always `gh api user --jq .login` = jstarckey5 before any push; push via `machinery/bin/bw-push`.
+**Resolved:** the mid-session sandbox was caused by a `.claude/settings.json` the builder added to its own folder (decisions.md 6.1). The wall is NOT installed in the builder folder (`.claude/settings.json` is gitignored; `eng doctor --install-wall` installs it after the real-data gate).
 
-**Headless calls:** 121 of 150 (shared counter `~/.local/state/business-workspace/headless-calls.json`). Remaining 29: 04b has an allowance of 6; keep the rest for the real-data/roundtrip tests.
+**Headless calls:** 121 of 150 (shared counter `~/.local/state/business-workspace/headless-calls.json`). 04b has an allowance of 6.
 
-## State
-| Spec | Status | Where |
-|---|---|---|
-| 00 foundations | done, merged (#1-#3) | origin/main |
-| 01d decisions | done, merged (#4) | origin/main |
-| 01a Claude spikes | built (partly awaiting owner verification): items 1-9, 11 recorded (ADR 0002, 0003, 0004, 0006; `docs/spikes-summary.md`); s04o, s08b, s09 not run; item 10 (ADR 0005) (ADR 0005, merged locally) | PRs #5, #8 merged; hooks + injection branches merged locally on `build/queued-1` |
-| 01c owner checklist | built, awaiting owner verification: `docs/checklists/01c.md`, `OWNER-TODO-01c.md`, `spikes/owner/` (merged locally); item 5 must be done before 04b | local |
-| 02a policy/adapter | PR1 merged (#7); PR2 (adapter, launch, prelaunch, sessions) and PR3 (pin, repin, W14; agent-tier wall tests written, NOT run) committed on `build/queued-1`: built, awaiting owner verification (OWNER-TODO 0.6, 0.7) | local |
-| 04a records | PR1 merged (#9); PR2 (status, index, intake, people, pieces validation; `run` and `intake` record types; hardened record reading) merged locally into `build/queued-1` (827 unit + 133 integration tests green) | local |
-| 04b, 07a, 08a, 09a (slice 1a rest) | not started | |
-| slices 1b to 5 | not started | |
+## State (origin/main)
+| Spec | Status |
+|---|---|
+| 00, 01d | done |
+| 01a Claude spikes | done (all items recorded, all previously blocked spikes PASS; `docs/spikes-summary.md`, ADRs 0002-0006) |
+| 01c owner checklist | built, awaiting owner verification (OWNER-TODO) |
+| 02a policy/adapter/launch/pin | done; agent-tier wall tests 7/7 pass; cold-review fixes merged (#16) |
+| 03 brain | PR1 merged (#13); PR2 (`spec/03-brain-2`) with an author |
+| 04a records/status/intake | built (PR1 #9, PR2 via queue #10) |
+| 04b approvals/close/open/hooks/doctor | with an author: PR #15 open (approve + sentinel; conflicts with main after the review fixes; author asked to rebase) |
+| 01b Codex | with an author (local primitives + manual owner checklist; Codex stays open-pieces-only) |
+| 07a, 08a, 09a, 05a, 06, 07e, slices 2-5, 02b, 02c | not started (07a/08a/09a/05a/06 wait for 04b) |
 
-Tests on `build/queued-1`: 476 unit + 81 integration, all green (`./machinery/bin/eng test --all`).
+Sub repos `bw-clients`, `bw-business`, `bw-outreach` exist (private, only the owner as collaborator) and are cloned under `pieces/` (gitignored); `registry/pieces.yaml` has `pending: false`.
 
-## Not built (stopped here; see the final report)
-04b (approvals, close, launcher verbs, hooks, doctor), 07a/08a/09a (they need `gh repo create`, which the sandbox blocks), slices 1b to 5, the cold reviews. 04a PR2 finished and is merged locally.
+## Reviews
+`docs/reviews/slice-1a-partial-security-mechanics.md` (3 blockers, 5 majors, 13 minors) with dispositions in `slice-1a-partial-dispositions.md`. Open follow-ups: wire the git-author check into close/validate and a pre-push hook + doctor transport identity (04b); intake TOCTOU (m6); nested `.git` config/hooks verification (m10); Edit-glob rules for nested CLAUDE.md need a real-session probe.
 
 ## Next
-0. The owner pushes `build/queued-1` (OWNER-TODO 0.1) and runs 0.3, 0.6, 0.7 and the 01c items.
-1. Collect the two remaining authors (item 10 + 01c; 04a PR2): merge their local branches into the queue.
-2. 02a PR3 (control plane, pin/repin, root settings, `docs/hooks`-relevant rules from ADR 0003 R1-R7), then 04b, 07a, 08a, 09a, then the slice-1a cold review (`docs/reviews/`).
-3. The owner pushes the queue (OWNER-TODO 0.1) and runs the unrun spikes (0.3).
+1. Merge 04b PR1 after the author rebases; then 04b PR2/3, 03 PR2, 01b.
+2. Then 07a, 08a, 09a (sub repos exist), 05a, 06, 07e; slice-1a cold review (full), then slices 1b to 5 with a cold review each.
