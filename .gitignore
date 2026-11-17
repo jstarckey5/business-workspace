@@ -1,0 +1,7 @@
+.DS_Store
+pieces/*
+!pieces/.gitkeep
+*.log
+__pycache__/
+.venv/
+results/

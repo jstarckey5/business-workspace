@@ -1,0 +1,25 @@
+# Spec 11: Hardening and operations
+**Depends on:** slices 1 to 4. **Slice:** 5.
+
+## Goal
+Make it safe to rely on: deletion, restore, version pinning, onboarding, the hard tier, and sharing.
+
+## Design references
+Blueprint 3.7, 14 (all), 15 (T14b, T22); analysis 11.3, 11.5.
+
+## In scope
+- Deletion runbook as `eng admin delete-room` (and for CRM erasure at scale): epoch, tombstones, fresh clones, attestations; a drill on a clone pair must show zero hits; the freeze exception to `Approved-by`.
+- Encrypted bundles to a second location with a restore drill; `status` shows last verified.
+- Version pinning (absolute paths and sha256 per machine; tested range; the update runbook); the editor-extension unsupported notice in sealed rooms.
+- Export copy and the VM or devcontainer tier for sensitive rooms; local-data purge per agent.
+- Onboarding drill for a new person; quarterly drills reminded in `status`; weekly doctor.
+- Share the repositories with Jake's account (only on the owner's instruction) and verify his clone, `setup.sh`, doctor and a first `eng open` on the practice client.
+
+## Tests (write first)
+T14b, T22, a restore into a fresh directory passes validate, an onboarding drill by a new clone completes, version drift warns, a failing isolation preflight blocks.
+
+## Done when
+The drills pass on a spare clone; both operators have used the system; the editor and agent versions are pinned and recorded.
+
+## Status block
+(fill at the end)

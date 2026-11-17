@@ -1,0 +1,22 @@
+# Business Workspace
+
+The main frame for Jacob and Jake's work: client delivery, marketing, outreach, an in-house CRM, research and any venture added later, usable with Claude Code and OpenAI Codex interchangeably. One main repo (the shared brain and machinery) plus private sub repos for each kind of work. Everything is open working context except client information, which is sealed.
+
+**Status: PLAN ONLY. Nothing is built yet.** The plan is under final review; **do not start building until the owner says "go"** (the repo's commit history will show `plan: ready to build`).
+
+## Read in this order
+1. `PLAN.md`: how the building session works (rules, loop, what needs asking).
+2. `design/DESIGN.md`: the final design (draft 4).
+3. `specs/00-index.md`: the specs, their order and status.
+4. `design/reference/`: the detailed blueprint and analysis for the clients sub repo (with a mapping README).
+
+## Starting the building session (when the owner says go)
+Open Claude Code (or Codex) in this folder and paste:
+
+> Read PLAN.md, then design/DESIGN.md, then specs/00-index.md. You are the building session. Start with spec 00 and follow PLAN.md exactly: tests first, one branch and one pull request per spec, ask before any outward action, report honestly, and stop at each stop point.
+
+## Layout
+```
+PLAN.md        how to build            design/        DESIGN.md + reference/
+specs/         one file per spec       (the build creates brain/, machinery/, registry/, docs/, pieces/ ...)
+```
