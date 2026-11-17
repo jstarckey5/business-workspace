@@ -8,3 +8,5 @@ __pycache__/
 # machine-specific generated wrapper (holds absolute paths); setup.sh writes it
 machinery/bin/eng
 # NOTE: `results/` is deliberately NOT ignored (a spike may commit results).
+# agent worktrees (parallel subagents)
+.claude/worktrees/
