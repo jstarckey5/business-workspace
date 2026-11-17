@@ -44,4 +44,7 @@ Expected: all pass (a canary string never appears in a tool result; control-file
 ### 0.7 First real pin (owner-run at a terminal; spec 02a positive path)
 `./machinery/bin/eng repin`, read the listed paths, type the first 12 characters of the digest. Expected: "pinned."; a wrong string prints "not confirmed" and changes nothing.
 
+## Spec 01c (prepared; every item owner-run, nothing marked done)
+See `docs/checklists/OWNER-TODO-01c.md` (one entry per item plus setup) and the recording form `docs/checklists/01c.md`. Item 5 (terminal challenge vs an agent holding a pty) must have a result before spec 04b is built; the two pty-dependent test files in `spikes/owner/` were never run (the build shell has no pty): run them in a normal terminal before you start.
+
 ## Further owner steps (from specs built so far) are appended below by each spec.
