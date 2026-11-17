@@ -11,7 +11,7 @@ import os
 import stat
 from pathlib import Path
 
-from . import policy
+from . import policy, terminal
 
 SKIP_DIRS = {".git"}
 SKIP_SUFFIX = (".pyc",)
@@ -169,17 +169,16 @@ def verify(root, pieces, config_dir, interpreter_sha):
 
 
 def tty_confirm(digest_hex, summary):
-    """Terminal-only confirmation: show the diff and read the typed prefix from /dev/tty.
-
-    Two handles: `open("/dev/tty", "r+")` raises on Python 3.13 on macOS even with a controlling terminal
-    (ADR 0005 bug 1, cold review M3)."""
+    """Terminal-only confirmation: show the diff and read the typed prefix from /dev/tty (two handles: see terminal.py;
+    `open('/dev/tty', 'r+')` fails on Python 3.13 even with a terminal)."""
     try:
-        out = open("/dev/tty", "w")
-        inp = open("/dev/tty", "r")
-    except OSError:
-        raise PinError("repin needs a real terminal (no controlling tty)") from None
-    with out, inp:
-        out.write("Control-plane changes since the last pin:\n%s\n\nType the first %d characters of %s to approve: "
-                  % (summary, CONFIRM_LEN, digest_hex))
-        out.flush()
-        return inp.readline().strip()
+        tty = terminal.open_tty()
+    except terminal.TerminalError as e:
+        raise PinError("repin needs a real terminal: %s" % e) from None
+    try:
+        tty.say("Control-plane changes since the last pin:\n%s\n" % summary)
+        return tty.ask("Type the first %d characters of %s to approve: " % (CONFIRM_LEN, digest_hex))
+    except terminal.TerminalError as e:
+        raise PinError(str(e)) from None
+    finally:
+        tty.close()
