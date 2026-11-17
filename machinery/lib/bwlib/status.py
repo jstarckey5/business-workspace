@@ -18,7 +18,7 @@ import stat
 import subprocess
 from pathlib import Path
 
-from . import clock, container, gates, index, records
+from . import clock, container, gates, index, maintenance, records
 
 GIT_FALLBACK = "/usr/bin/git"
 LIMIT = 200
@@ -455,6 +455,12 @@ def render(facts, *, person=None, freshness=None, digest=None, review=(), limit=
     L.append("  %d error(s), %d warning(s), %d stale%s" % (v["error"], v["warn"], v["stale"],
                                                           ". Next: run engctl validate" if v["error"] else ""))
     return "\n".join(limit_lines(L, limit)) + "\n"
+
+
+def maintenance_line(state_dir, today=None):
+    """The weekly-audit reminder the board prints (spec 03). It belongs to the board only: a container's STATUS.md is
+    delivered to a session as a file, and maintenance is for the person."""
+    return maintenance.line(state_dir, today)
 
 
 def board_line(label, kind, c):
