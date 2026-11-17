@@ -30,8 +30,11 @@ class ExecCase(support.TempCase):
         self.cfg_path = self.tmp / "tools.json"
         self.cfg = {"claude": {"path": str(self.claude), "real_path": str(self.claude),
                                "sha256": hashlib.sha256(self.claude.read_bytes()).hexdigest()},
-                    "model_pin": "claude-sonnet-5-5", "sealed_repo_path": None}
+                    "python": {"sha256": "f" * 64}, "model_pin": "claude-sonnet-5-5", "sealed_repo_path": None}
         self.cfg_path.write_text(json.dumps(self.cfg))
+        from bwlib import pin
+        pin.repin(self.c.root, self.c.policy_env().pieces, self.c.config_dir, interpreter_sha="f" * 64,
+                  confirm=lambda d, s: d[:12])
 
     def run_launch(self, profile="room", room="rm_0001"):
         code = ("import sys, json; sys.path[:0] = [%r, %r, %r]\n"

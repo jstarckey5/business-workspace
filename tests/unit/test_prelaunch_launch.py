@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from tests import support, canary
-from bwlib import launch, policy, prelaunch, sessions
+from bwlib import launch, pin, policy, prelaunch, sessions
 
 TEMPLATE = support.ROOT / "machinery" / "templates" / "claude-project-settings.json"
 
@@ -197,7 +197,9 @@ class PlanCase(support.TempCase):
         self.claude.chmod(0o755)
         self.cfg = {"claude": {"path": str(self.claude), "real_path": str(self.claude),
                                "sha256": hashlib.sha256(self.claude.read_bytes()).hexdigest()},
-                    "model_pin": "claude-sonnet-5-5", "sealed_repo_path": None}
+                    "python": {"sha256": "f" * 64}, "model_pin": "claude-sonnet-5-5", "sealed_repo_path": None}
+        pin.repin(self.c.root, self.c.policy_env().pieces, self.c.config_dir, interpreter_sha="f" * 64,
+                  confirm=lambda d, s: d[:12])
         self.environ = {"PATH": "/usr/bin:/bin", "HOME": str(self.c.home), "TERM": "xterm", "LANG": "en_US.UTF-8",
                         "GH_TOKEN": "ghtoken-should-vanish", "GITHUB_TOKEN": "x", "ANTHROPIC_API_KEY": "k-should-vanish",
                         "AWS_SECRET_ACCESS_KEY": "a", "SSH_AUTH_SOCK": "/tmp/agent.sock", "RANDOM_VAR": "keep?"}

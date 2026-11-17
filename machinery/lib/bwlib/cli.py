@@ -3,7 +3,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import VERSION, doctor, engctl, jsonio, paths, pieces, scan, tools, vendorsums
+from . import VERSION, doctor, engctl, jsonio, paths, pieces, pin, scan, tools, vendorsums
 
 GIT_FALLBACK = "/usr/bin/git"
 
@@ -186,6 +186,25 @@ def cmd_pieces(argv):
     return 0
 
 
+def cmd_repin(argv):
+    """Terminal-only: show the control-plane diff since the last pin and store a new pin on a typed confirmation.
+    (Spec 04b wraps this as `eng admin repin` with the sandbox sentinel; the control is the write-deny of the
+    config directory for every model profile.)"""
+    if argv:
+        print("usage: eng repin (no arguments; it asks on the terminal)", file=sys.stderr)
+        return 2
+    root = paths.tool_root()
+    try:
+        cfg = tools.read_config(paths.config_dir() / "tools.json")
+        pcs = pieces.load(root)
+        ok = pin.repin(root, pcs, paths.config_dir(), (cfg.get("python") or {}).get("sha256") or "", pin.tty_confirm)
+    except (pin.PinError, ValueError, OSError) as e:
+        print("repin: %s" % e, file=sys.stderr)
+        return 1
+    print("pinned." if ok else "not confirmed; nothing was changed.")
+    return 0 if ok else 1
+
+
 def main(argv):
     if not argv or argv[0] in ("-h", "--help"):
         print("usage: eng <--version | doctor [--skip-tests] [--online] | test [--unit|--integration|--agent|--all] | vendor [--check|--write] | check-staged>")
@@ -194,7 +213,7 @@ def main(argv):
         print("business-workspace eng %s" % VERSION)
         return 0
     verbs = {"check-staged": cmd_check_staged, "test": cmd_test, "vendor": cmd_vendor, "doctor": cmd_doctor,
-             "setup-record": cmd_setup_record, "engctl": engctl.main, "config-get": cmd_config_get, "pieces": cmd_pieces}
+             "setup-record": cmd_setup_record, "repin": cmd_repin, "engctl": engctl.main, "config-get": cmd_config_get, "pieces": cmd_pieces}
     if argv[0] not in verbs:
         print("eng: unknown verb %r. Next: eng --help" % argv[0], file=sys.stderr)
         return 2

@@ -13,7 +13,7 @@ Read order after a compaction or resume: this file, `docs/decisions.md` (section
 | 01d decisions | done, merged (#4) | origin/main |
 | 01a Claude spikes | in progress: items 1-9, 11 recorded (ADR 0002, 0003, 0004, 0006; `docs/spikes-summary.md`); s04o, s08b, s09 not run; item 10 (ADR 0005) with author a844... | PRs #5, #8 merged; hooks + injection branches merged locally on `build/queued-1` |
 | 01c owner checklist | prepared by author (branch `spec/01c-owner-checklist` if it exists); owner-run | local |
-| 02a policy/adapter | PR1 merged (#7); PR2 (adapter, launch, prelaunch, sessions) committed on `build/queued-1`; PR3 (control plane, pin, repin, probes, agent-tier T1/W20) not started | local |
+| 02a policy/adapter | PR1 merged (#7); PR2 (adapter, launch, prelaunch, sessions) and PR3 (pin, repin, W14; agent-tier wall tests written, NOT run) committed on `build/queued-1`: built, awaiting owner verification (OWNER-TODO 0.6, 0.7) | local |
 | 04a records | PR1 merged (#9); PR2 (status, index, intake, people, pieces validation) by an author on branch `spec/04a-records-2` | local worktree |
 | 04b, 07a, 08a, 09a (slice 1a rest) | not started | |
 | slices 1b to 5 | not started | |

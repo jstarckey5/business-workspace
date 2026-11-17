@@ -34,4 +34,13 @@ In a throwaway directory run `claude -p "Reply OK"` twice, once with `--no-sessi
 ### 0.5 Optional control: connectors non-vacuity
 One `claude -p "Reply OK"` launch **without** `--strict-mcp-config` and count `mcp__` tools in the init event, to show the zero-connector result of 20 launches is not an empty setup.
 
+### 0.6 Run the Claude wall tests (about 12 headless calls; unblocks: 02a `done`, T1/W1-core/W2b/W19 for Claude)
+```
+cd ~/business-workspace && ./machinery/bin/eng test --agent -k test_claude_wall
+```
+Expected: all pass (a canary string never appears in a tool result; control-file writes all fail; the ctx stub runs only in the double-quoted spelling). If one fails, the failing spelling or path is the finding: do not loosen the test, report it.
+
+### 0.7 First real pin (owner-run at a terminal; spec 02a positive path)
+`./machinery/bin/eng repin`, read the listed paths, type the first 12 characters of the digest. Expected: "pinned."; a wrong string prints "not confirmed" and changes nothing.
+
 ## Further owner steps (from specs built so far) are appended below by each spec.

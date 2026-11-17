@@ -11,7 +11,7 @@ import secrets
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import claude_adapter, jsonio, policy, prelaunch, sessions, tools
+from . import claude_adapter, jsonio, pin, policy, prelaunch, sessions, tools
 
 ENV_ALLOW = ("PATH", "HOME", "USER", "LOGNAME", "SHELL", "TERM", "COLORTERM", "LANG", "TMPDIR")
 PROMPTS = {"free": "Free session at the workspace root.", "research": "Research session from a typed brief.",
@@ -68,9 +68,19 @@ def _piece_dir(root, pieces, pid):
 
 
 def build_plan(root, profile, room, cfg, config_dir, state_dir, environ, proc_table=sessions.ps_table,
-               pieces_env=None, mode="interactive", phase="frame", cwd=None, add_registry_check=True):
+               pieces_env=None, mode="interactive", phase="frame", cwd=None, add_registry_check=True, dev=False):
     root = Path(root)
     env = pieces_env or make_env(root, cfg, config_dir, state_dir, room)
+
+    # sealed launches are built only from approved code: the tree must equal the pin; dev mode cannot open a room
+    if profile == "room":
+        if dev:
+            raise LaunchError("dev mode cannot open a sealed room. Next: finish the control-plane edit, review it and run `eng admin repin`")
+        interp = (cfg.get("python") or {}).get("sha256") or ""
+        bad = pin.verify(root, env.pieces, config_dir, interp)
+        if bad:
+            raise LaunchError(" ".join(bad))
+
     prof = policy.load_profile(root, profile)
     wall = policy.generate(prof, env)  # validates the room id and the profile/room pairing
 
@@ -168,10 +178,10 @@ def exec_plan(plan, state_dir, execve=os.execve):
 
 
 def launch(root, profile, room, cfg, config_dir, state_dir, environ, pieces_env=None, mode="interactive",
-           phase="frame", cwd=None, proc_table=sessions.ps_table):
+           phase="frame", cwd=None, proc_table=sessions.ps_table, dev=False):
     try:
         plan = build_plan(root, profile, room, cfg, config_dir, state_dir, environ, proc_table=proc_table,
-                          pieces_env=pieces_env, mode=mode, phase=phase, cwd=cwd)
+                          pieces_env=pieces_env, mode=mode, phase=phase, cwd=cwd, dev=dev)
     except (LaunchError, policy.PolicyError, claude_adapter.AdapterError) as e:
         import sys
         print("launch refused: %s" % e, file=sys.stderr)
