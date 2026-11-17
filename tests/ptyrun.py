@@ -72,10 +72,9 @@ def sbx_profile(wall, reads=True, move_blocking=True, extra_deny_read=(), extra_
     return "\n".join(lines) + "\n"
 
 
-def run(argv, cwd, env, answers=(), timeout=40, sandbox=None, result_dir=None):
-    """Run argv on its own pty, detached from this process tree. `sandbox` is a Seatbelt profile text applied to
-    the pty driver itself (so a self-built pty inside the sandbox is what the verb sees). Returns
-    {"status", "output"}; status is None if nothing came back in time."""
+def start(argv, cwd, env, answers=(), timeout=40, sandbox=None, result_dir=None):
+    """Start argv on its own pty (detached from this process tree) and return the result file's Path at once; the
+    caller waits for it with `wait`. Lets a test act on the running process (for example kill a RECORDED pid)."""
     rdir = Path(result_dir or tempfile.mkdtemp(prefix="bw pty "))
     result = rdir / ("result-%d.json" % time.time_ns())
     cmd = [sys.executable, "-I", str(DRIVER), str(result), json.dumps([list(a) for a in answers]), str(cwd), "--"]
@@ -84,9 +83,20 @@ def run(argv, cwd, env, answers=(), timeout=40, sandbox=None, result_dir=None):
         cmd = [SANDBOX_EXEC, "-p", sandbox] + cmd
     subprocess.run(cmd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                    cwd=str(cwd), timeout=timeout)
+    return result
+
+
+def wait(result, timeout=40):
     end = time.time() + timeout
     while time.time() < end:
         if result.exists():
             return json.loads(result.read_text())
         time.sleep(0.1)
     return {"status": None, "output": ""}
+
+
+def run(argv, cwd, env, answers=(), timeout=40, sandbox=None, result_dir=None):
+    """Run argv on its own pty, detached from this process tree. `sandbox` is a Seatbelt profile text applied to
+    the pty driver itself (so a self-built pty inside the sandbox is what the verb sees). Returns
+    {"status", "output"}; status is None if nothing came back in time."""
+    return wait(start(argv, cwd, env, answers, timeout, sandbox, result_dir), timeout)

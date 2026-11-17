@@ -224,6 +224,16 @@ def seen_set(state_dir, container_path, sha):
     os.replace(tmp, f)
 
 
+def remote_seen_get(state_dir, container_path):
+    """The remote `main` tip this clone last saw for the container (the ancestry anchor of `eng open`, T14a): kept apart
+    from `seen_get` because the commit a person last looked at (their own HEAD) need not be on the remote."""
+    return seen_get(state_dir, Path(str(container_path) + "#remote-main"))
+
+
+def remote_seen_set(state_dir, container_path, sha):
+    seen_set(state_dir, Path(str(container_path) + "#remote-main"), sha)
+
+
 # ------------------------------------------------------------------------------------------------------- facts
 
 def _label(name, people):

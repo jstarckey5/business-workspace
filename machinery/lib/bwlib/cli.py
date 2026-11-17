@@ -5,79 +5,15 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import (VERSION, approve, brain, clock, container, contextmd, doctor, engctl, identifiers, index, intake, jsonio,
+from . import (VERSION, approve, brain, checks, clock, close, launcher, container, contextmd, doctor, engctl, identifiers, index, intake, jsonio,
                memory, paths, people, pieces, pin, records, scan, sentinel, status, tools, vendorsums)
 
 GIT_FALLBACK = "/usr/bin/git"
 
 
-def _git_path():
-    return GIT_FALLBACK
-
-
-def _git(args, cwd=None, text=False):
-    return subprocess.run([_git_path(), *args], cwd=cwd, capture_output=True, text=text)
-
-
-def staged_entries(cwd, limit):
-    """Staged additions, copies, modifications and type changes, read from the index (not the tree)."""
-    r = _git(["diff", "--cached", "--raw", "-z", "--no-abbrev", "--no-renames", "--diff-filter=ACMT"], cwd=cwd)
-    if r.returncode != 0:
-        raise RuntimeError("git diff --cached failed")
-    tokens = r.stdout.split(b"\0")
-    entries = []
-    i = 0
-    while i + 1 < len(tokens):
-        meta, raw_path = tokens[i], tokens[i + 1]
-        i += 2
-        if not meta.startswith(b":"):
-            continue
-        fields = meta[1:].split()
-        mode, sha = fields[1].decode(), fields[3].decode()
-        path = raw_path.decode("utf-8", "surrogateescape")
-        if mode == "160000":  # submodule pointer
-            continue
-        size_r = _git(["cat-file", "-s", sha], cwd=cwd, text=True)
-        if size_r.returncode != 0:
-            raise RuntimeError("cannot read staged object size")
-        size = int(size_r.stdout.strip())
-        data = None
-        if size <= limit:
-            blob = _git(["cat-file", "blob", sha], cwd=cwd)
-            if blob.returncode != 0:
-                raise RuntimeError("cannot read staged object")
-            data = blob.stdout
-        entries.append(scan.Entry(path, data, size))
-    return entries
-
-
-def sealed_state(root, config_dir=None):
-    """pending | present | missing | unreadable (DESIGN 2.2)."""
-    f = Path(root) / "registry" / "pieces.yaml"
-    if not f.exists():
-        return "pending"
-    try:
-        pieces = jsonio.load_json(f)
-        sealed = [p for p in pieces if p.get("id") == "pc_clients"]
-    except (ValueError, AttributeError, TypeError, OSError):
-        return "unreadable"
-    if not sealed or sealed[0].get("pending", True):
-        return "pending"
-    where = Path(root) / sealed[0].get("path", "pieces/clients")
-    try:
-        cfg = jsonio.load_json(paths.config_dir() / "tools.json")
-        if cfg.get("sealed_repo_path"):
-            where = Path(cfg["sealed_repo_path"])
-    except (OSError, ValueError):
-        pass
-    return "present" if (where / ".git").exists() else "missing"
-
-
-def _load_allow(root):
-    f = Path(root) / "machinery" / "templates" / "forbidden-allow.json"
-    if not f.exists():
-        return []
-    return jsonio.load_json(f).get("allow", [])
+staged_entries = checks.staged_entries   # one definition (checks.py) for the hooks, close and doctor
+sealed_state = checks.sealed_state
+_load_allow = checks.load_allow
 
 
 def cmd_check_staged(argv):
@@ -205,6 +141,16 @@ def cmd_approve(argv):
 
 def cmd_admin(argv):
     return approve.run_admin(argv, approve.default_deps())
+
+
+def cmd_open(argv):
+    """`eng open` (spec 04b): resolve the room as the human, sync, print STATUS, launch the locked session."""
+    return launcher.run(argv, launcher.default_deps())
+
+
+def cmd_close(argv):
+    """`eng close` (spec 04b): handoff, commit, push to main or wip. A person runs it."""
+    return close.run(argv, close.default_deps())
 
 
 def _tools_config():
@@ -419,7 +365,7 @@ def cmd_brain(argv):
 
 def main(argv):
     if not argv or argv[0] in ("-h", "--help"):
-        print("usage: eng <--version | doctor [--skip-tests] [--online] | test [--unit|--integration|--agent|--all] | vendor [--check|--write] | check-staged | status [piece] | intake <file>|--paste [--to <folder>] | index build [<folder>] | brain context|lookup|check | approve [forms] | admin repin>")
+        print("usage: eng <--version | doctor [--skip-tests] [--online] | test [--unit|--integration|--agent|--all] | vendor [--check|--write] | check-staged | status [piece] | intake <file>|--paste [--to <folder>] | index build [<folder>] | brain context|lookup|check | open [<alias>] [<phase>] [--free] | approve [forms] | admin repin | close [--checkpoint|--for-review] [--trap L] [--away D [--delegate W]]>")
         return 0 if argv else 2
     if argv[0] == "--version":
         print("business-workspace eng %s" % VERSION)
@@ -427,7 +373,7 @@ def main(argv):
     verbs = {"check-staged": cmd_check_staged, "test": cmd_test, "vendor": cmd_vendor, "doctor": cmd_doctor,
              "setup-record": cmd_setup_record, "repin": cmd_repin, "engctl": engctl.main, "config-get": cmd_config_get,
              "pieces": cmd_pieces, "status": cmd_status, "intake": cmd_intake, "index": cmd_index,
-             "brain": cmd_brain, "approve": cmd_approve, "admin": cmd_admin}
+             "brain": cmd_brain, "approve": cmd_approve, "admin": cmd_admin, "close": cmd_close, "open": cmd_open}
     if argv[0] not in verbs:
         print("eng: unknown verb %r. Next: eng --help" % argv[0], file=sys.stderr)
         return 2

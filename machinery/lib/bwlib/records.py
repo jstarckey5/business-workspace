@@ -26,7 +26,7 @@ QUOTE_WORD_CAP = 60
 TYPES = {
     "requirement": dict(prefix="rq", dir="records/requirements", kinds=("room",), human_act=False),
     "task": dict(prefix="tk", dir="records/tasks", kinds=("room",), human_act=False),
-    "handoff": dict(prefix="ho", dir="records/handoffs", kinds=("room",), human_act=False),
+    "handoff": dict(prefix="ho", dir="records/handoffs", kinds=("room", "crm", "outreach"), human_act=False),
     "meeting-prep": dict(prefix="mp", dir="records/meeting-prep", kinds=("room",), human_act=False),
     "approval": dict(prefix="ap", dir="records/approvals", kinds=("room",), human_act=True,
                      verbs=("eng approve", "eng approve --attest", "eng approve --pack", "eng approve --exception")),
@@ -383,6 +383,30 @@ def create_human_act(root, typ, fields, *, verb, person):
     rec = dict(fields)
     rec["created"] = clock.today_iso()
     rec["provenance"] = {"verb": verb, "person": person, "at": clock.now_iso()}
+    return _store(root, typ, spec, rec)
+
+
+def create_record(root, typ, fields):
+    """Write one PLAIN record (not human-act, not internal) for an unsandboxed processor such as `eng close` (the
+    handoff). Stamps `id` and `created`, validates before creating anything, refuses a linked directory, atomic."""
+    spec = TYPES.get(typ)
+    if spec is None or spec["human_act"] or spec.get("internal"):
+        raise RecordError("that is not a record type a processor may create here")
+    for key in ("id", "created"):
+        if key in fields:
+            raise RecordError("%s is stamped by the writer and cannot be given" % key)
+    try:
+        kind = container.read(root).kind
+    except container.ContainerError as e:
+        raise RecordError(str(e)) from None
+    if kind not in spec["kinds"]:
+        raise RecordError("%s records do not belong in a %s container" % (typ, kind))
+    rec = dict(fields)
+    rec["created"] = clock.today_iso()
+    return _store(root, typ, spec, rec)
+
+
+def _store(root, typ, spec, rec):
     probe = dict(rec, id="%s_00000000" % spec["prefix"])
     errs = [re.sub(r"unexpected property '.*'", "unexpected property", e)
             for e in schemacheck.validate(probe, _schema(typ))]
