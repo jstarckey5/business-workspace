@@ -6,10 +6,10 @@
 |---|---|---|---|---|
 | 00 | Foundations, decisions, `setup.sh`, scans | none | 1a | done |
 | 01d | Day-one questions, external questions, owner decisions | 00 | 1a | done |
-| 01a | Spikes, Claude Code (agent-run) | 00, 01d | 1a | not started |
-| 01c | Owner-assisted interactive checklist (prototypes; `blocked: owner`) | 00 | 1a | not started |
-| 02a | Neutral policy, Claude adapter, launch function, six profiles, control-plane protection, canary fixtures | 01a, 01d | 1a | not started |
-| 04a | Records, ids, validate, status, intake basics, `people.yaml` | 00, 02a | 1a | not started |
+| 01a | Spikes, Claude Code (agent-run) | 00, 01d | 1a | in progress (items 1-9, 11 recorded; s04o, s08b, s09 not run; item 10 with an author) |
+| 01c | Owner-assisted interactive checklist (prototypes; `blocked: owner`) | 00 | 1a | in progress (prepared by an author; blocked: owner for the run) |
+| 02a | Neutral policy, Claude adapter, launch function, six profiles, control-plane protection, canary fixtures | 01a, 01d | 1a | in progress (PR1 merged; PR2 built, queued locally; PR3 not started) |
+| 04a | Records, ids, validate, status, intake basics, `people.yaml` | 00, 02a | 1a | in progress (PR1 merged; PR2 with an author) |
 | 04b | Approvals (OS write-deny + sentinel), close, launcher, hooks, doctor | 04a, 01c | 1a | not started |
 | 07a | Clients piece: first document (lite) | 04b | 1a | not started |
 | 08a | Business piece: minimal CRM | 04b | 1a | not started |
