@@ -21,12 +21,13 @@ Expected: the PR merges with a merge commit; `./machinery/bin/eng test --all` st
 ### 0.2 Re-run setup so the `engctl` wrapper exists (unblocks: any room session calling `engctl`; 02a PR2 tests do not need it)
 `./setup.sh --yes --no-clone` (writes `machinery/bin/engctl`; it could not run in the sandbox). Expected: `./machinery/bin/eng doctor` all OK.
 
-### 0.3 Run the three spikes the sandbox stopped (3 headless calls; counter at 97 of 150)
+### 0.3 Run the spikes the sandbox stopped (6 headless calls; counter at 97 of 150)
 ```
 cd ~/business-workspace
-python3.13 -I spikes/claude/run.py run s04o-claude-project-dir-quoted s08b-fence-shape-preserving s09-readonly-child
+python3.13 -I spikes/claude/run.py run s04o-claude-project-dir-quoted s08b-fence-shape-preserving s09-readonly-child s10a-process-exposure s10d-terminal-writedeny-sandboxed s10e-sandbox-sentinel
+python3.13 -I spikes/claude/run.py run s10c-terminal-ancestry-defeated   # no model call; needs a normal shell (pty)
 ```
-Record the verdicts next to ADR 0003 (s04o) and ADR 0004 (s08b, s09). Unblocks: the hook command form of spec 04b; the fence design of 07a; the child-agent record for slice 2.
+Record the verdicts next to ADR 0003 (s04o), ADR 0004 (s08b, s09) and ADR 0005 (s10a, s10c, s10d, s10e). Unblocks: the hook command form of spec 04b; the fence design of 07a; the child-agent record for slice 2.
 
 ### 0.4 History and transcripts (CANNOT-TEST by an agent: probing the real ~/.claude is forbidden). Unblocks: DESIGN 5 probe (3) `sealed-ok` for Claude
 In a throwaway directory run `claude -p "Reply OK"` twice, once with `--no-session-persistence` and once without; then look in `~/.claude/projects/` for a directory named after the throwaway path and whether a transcript exists for each. Expected: with the flag, none. Also find out: where history lives, how to purge one session, whether `CLAUDE_CODE_SKIP_PROMPT_HISTORY=1` stops prompt history, and what `cleanupPeriodDays` covers. Write the answers into `docs/adr/0004-spike-injection-fence-child.md`.
