@@ -1,0 +1,29 @@
+{
+ "id": "s01g-binary-facts",
+ "item": 1,
+ "title": "binary path, version and sha256 (no model call)",
+ "gates": "02a (gates)",
+ "expected": "the pinned binary is /opt/homebrew/bin/claude, version 2.1.287, resolving to a real file whose sha256 is recorded; --help lists --add-dir, --setting-sources, --settings, --strict-mcp-config, --tools and does not list --append-system-prompt-file (a lister-versus-accepts discrepancy that s01e settles)",
+ "claude_version": "2.1.287 (Claude Code)",
+ "model": "claude-sonnet-5-5",
+ "calls_used": 0,
+ "seconds": 0.2,
+ "verdict": "PASS",
+ "observed": {
+  "path": "/opt/homebrew/bin/claude",
+  "real_path": "/opt/homebrew/Caskroom/claude-code/2.1.287/claude",
+  "sha256": "6eab8333fe2121553100d8f40bfada384a3e989b94f947e18ba6677a6fcb41ea",
+  "version": "2.1.287 (Claude Code)",
+  "help_lists": {
+   "--add-dir": true,
+   "--append-system-prompt": true,
+   "--append-system-prompt-file": false,
+   "--setting-sources": true,
+   "--settings": true,
+   "--strict-mcp-config": true,
+   "--tools": true,
+   "--mcp-config": true,
+   "--allowedTools": true
+  }
+ }
+}
