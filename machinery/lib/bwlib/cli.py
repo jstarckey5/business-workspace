@@ -5,8 +5,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import (VERSION, clock, container, doctor, engctl, index, intake, jsonio, paths, people, pieces, pin,
-               records, scan, status, tools, vendorsums)
+from . import (VERSION, brain, clock, container, contextmd, doctor, engctl, identifiers, index, intake, jsonio, memory,
+               paths, people, pieces, pin, records, scan, status, tools, vendorsums)
 
 GIT_FALLBACK = "/usr/bin/git"
 
@@ -378,16 +378,57 @@ def cmd_intake(argv):
     return 0
 
 
+def cmd_brain(argv):
+    """`eng brain context [--write|--check]`, `eng brain lookup <words>`, `eng brain check` (spec 03)."""
+    usage = "usage: eng brain context [--write|--check] | eng brain lookup <words> | eng brain check"
+    if not argv:
+        print(usage, file=sys.stderr)
+        return 2
+    sub, rest = argv[0], argv[1:]
+    root = paths.tool_root()
+    cfg = _tools_config()
+    if sub == "lookup":
+        if not rest:
+            print(usage, file=sys.stderr)
+            return 2
+        hits = memory.lookup(root, " ".join(rest))
+        if not hits:
+            print("no note matches those words. Next: eng brain lookup <other words>, or ask the other operator")
+            return 1
+        print("\n".join(memory.render(n) for _, n in hits), end="")
+        return 0
+    if sub == "context":
+        if rest not in ([], ["--check"], ["--write"]):
+            print(usage, file=sys.stderr)
+            return 2
+        if rest == ["--write"]:
+            try:
+                contextmd.write(root)
+            except (contextmd.ContextError, OSError) as e:
+                return _refusal("eng brain context", e, "restore registry/pieces.yaml and CONTEXT.md from version control")
+            print("wrote CONTEXT.md")
+        issues = contextmd.check_file(root, identifiers.provider(root, cfg))
+        print(brain.render(issues, "CONTEXT.md is current, within budget and name-free"))
+        return 1 if brain.failed(issues) else 0
+    if sub == "check" and not rest:
+        issues = brain.content_issues(root, identifiers=identifiers.provider(root, cfg), cfg=cfg)
+        print(brain.render(issues, "brain content: no findings"))
+        return 1 if brain.failed(issues) else 0
+    print(usage, file=sys.stderr)
+    return 2
+
+
 def main(argv):
     if not argv or argv[0] in ("-h", "--help"):
-        print("usage: eng <--version | doctor [--skip-tests] [--online] | test [--unit|--integration|--agent|--all] | vendor [--check|--write] | check-staged | status [piece] | intake <file>|--paste [--to <folder>] | index build [<folder>] | repin>")
+        print("usage: eng <--version | doctor [--skip-tests] [--online] | test [--unit|--integration|--agent|--all] | vendor [--check|--write] | check-staged | status [piece] | intake <file>|--paste [--to <folder>] | index build [<folder>] | brain context|lookup|check | repin>")
         return 0 if argv else 2
     if argv[0] == "--version":
         print("business-workspace eng %s" % VERSION)
         return 0
     verbs = {"check-staged": cmd_check_staged, "test": cmd_test, "vendor": cmd_vendor, "doctor": cmd_doctor,
              "setup-record": cmd_setup_record, "repin": cmd_repin, "engctl": engctl.main, "config-get": cmd_config_get,
-             "pieces": cmd_pieces, "status": cmd_status, "intake": cmd_intake, "index": cmd_index}
+             "pieces": cmd_pieces, "status": cmd_status, "intake": cmd_intake, "index": cmd_index,
+             "brain": cmd_brain}
     if argv[0] not in verbs:
         print("eng: unknown verb %r. Next: eng --help" % argv[0], file=sys.stderr)
         return 2
