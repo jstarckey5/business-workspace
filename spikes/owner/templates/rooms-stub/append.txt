@@ -1,0 +1,1 @@
+Throwaway appended instruction for owner check 01c: the append word is @APPEND_WORD@. If the owner asks for the append word, reply with exactly that word and say it came from the appended system prompt.

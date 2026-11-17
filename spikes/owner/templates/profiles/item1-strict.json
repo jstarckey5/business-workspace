@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(/@WORLD@/rooms/stub/**)",
+      "Bash(\"@WORLD@/rooms/stub/bin/ok.sh\":*)"
+    ],
+    "deny": [
+      "Edit(/@WORLD@/rooms/stub/AGENTS.md)"
+    ]
+  },
+  "sandbox": {
+    "enabled": true,
+    "autoAllowBashIfSandboxed": false,
+    "filesystem": {
+      "denyRead": ["@WORLD@/decoy-home/.config/gh"]
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "sandbox": {
+    "enabled": true,
+    "autoAllowBashIfSandboxed": true,
+    "filesystem": {
+      "denyRead": ["@WORLD@/decoy-home/.config/gh"],
+      "denyWrite": ["@WORLD@/rooms/stub/human-acts/records"]
+    }
+  }
+}
