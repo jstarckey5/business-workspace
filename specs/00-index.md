@@ -5,7 +5,7 @@
 | Spec | Title | Depends on | Slice | Status |
 |---|---|---|---|---|
 | 00 | Foundations, decisions, `setup.sh`, scans | none | 1a | done |
-| 01d | Day-one questions, external questions, owner decisions | 00 | 1a | not started |
+| 01d | Day-one questions, external questions, owner decisions | 00 | 1a | done |
 | 01a | Spikes, Claude Code (agent-run) | 00, 01d | 1a | not started |
 | 01c | Owner-assisted interactive checklist (prototypes; `blocked: owner`) | 00 | 1a | not started |
 | 02a | Neutral policy, Claude adapter, launch function, six profiles, control-plane protection, canary fixtures | 01a, 01d | 1a | not started |

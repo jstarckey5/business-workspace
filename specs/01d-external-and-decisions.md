@@ -33,4 +33,9 @@ Each drafted question states what it gates and its default; the decisions file l
 D1 to D10 answered or defaulted by the owner's word; the rest recorded as `awaiting owner` with defaults.
 
 ## Status block
-(fill at the end)
+**Status: done** (PR merged by the builder under the owner override of 2026-11-17).
+- **Delivered:** `docs/decisions.md` (override recorded with date; D1 to D10 and O-1 to O-14 each with the default used; the limits the override does not lift; GitHub facts), `docs/external-questions.md` (10 drafted questions: 2 vendor, 8 counsel; each states what it gates and its default; none marked sent).
+- **Tests:** 11 new unit tests (140 unit total) check: override and date present, every D and O item has a value, DESIGN section 13's O-1..O-14 all covered, every question has Gates / Default / Question lines, none marked sent.
+- **GitHub facts verified read-only:** active `jstarckey5`, second login `jstarcke5` present and inactive, free plan has no branch protection (HTTP 403), builder's merge stands in for approval.
+- **Observation:** the main repo already has a second collaborator (`JakePilly`), not added by the builder; proposed per-repo `expected_collaborators` in `specs/NEXT.md` (N-1).
+- **Not verified:** the content of the vendor and counsel questions has had no legal or vendor review; they are drafts for the owner.

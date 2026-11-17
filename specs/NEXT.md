@@ -4,4 +4,5 @@ The building session writes here any question, proposed addition or plan bug (fo
 
 **Day-one questions D1 to D10 (with defaults) are in `specs/01d-external-and-decisions.md`: ask them in one message before any code.**
 
-(empty)
+## Proposals and observations
+- **N-1 (spec 01d, 2026-11-17): expected collaborators per repo.** The main repo already has a second collaborator (`JakePilly`), so `expected_collaborators` in `tools.json` should be a map per repo (`business-workspace`: 2; `bw-clients`, `bw-business`, `bw-outreach`: 1 until the owner shares them), checked by `eng doctor --online` and by the sub-repo creation recipe ("zero collaborators"). Proposed for spec 04b (doctor) and 06; default meanwhile: keep the single value (1) and have doctor report the observed collaborator list without failing for the main repo. Not blocking.
