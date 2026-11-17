@@ -5,8 +5,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import (VERSION, clock, container, doctor, engctl, index, intake, jsonio, paths, people, pieces, pin,
-               records, scan, status, tools, vendorsums)
+from . import (VERSION, approve, clock, container, doctor, engctl, index, intake, jsonio, paths, people, pieces, pin,
+               records, scan, sentinel, status, tools, vendorsums)
 
 GIT_FALLBACK = "/usr/bin/git"
 
@@ -162,6 +162,9 @@ def cmd_setup_record(argv):
         tools.write_config(cfg_file, cfg)
         wrapper.write(root / "machinery" / "bin" / "eng", cfg["python"]["path"], str(root))
         wrapper.write(root / "machinery" / "bin" / "engctl", cfg["python"]["path"], str(root), verb="engctl")
+        # the separate wrapper for the human-act verbs: no model profile allowlists it (DESIGN 2.6)
+        wrapper.write(root / "machinery" / "bin" / "eng-approve", cfg["python"]["path"], str(root), verb="approve")
+        sentinel.ensure(paths.config_dir())  # DESIGN 2.6 layer 2: a file every model profile denies; never overwritten
         pieces.ensure_registry(root)
     except (ValueError, KeyError, OSError) as e:
         print("setup-record: %s" % e, file=sys.stderr)
@@ -190,22 +193,18 @@ def cmd_pieces(argv):
 
 
 def cmd_repin(argv):
-    """Terminal-only: show the control-plane diff since the last pin and store a new pin on a typed confirmation.
-    (Spec 04b wraps this as `eng admin repin` with the sandbox sentinel; the control is the write-deny of the
-    config directory for every model profile.)"""
-    if argv:
-        print("usage: eng repin (no arguments; it asks on the terminal)", file=sys.stderr)
-        return 2
-    root = paths.tool_root()
-    try:
-        cfg = tools.read_config(paths.config_dir() / "tools.json")
-        pcs = pieces.load(root)
-        ok = pin.repin(root, pcs, paths.config_dir(), (cfg.get("python") or {}).get("sha256") or "", pin.tty_confirm)
-    except (pin.PinError, ValueError, OSError) as e:
-        print("repin: %s" % e, file=sys.stderr)
-        return 1
-    print("pinned." if ok else "not confirmed; nothing was changed.")
-    return 0 if ok else 1
+    """`eng repin` is `eng admin repin`: the same guarded code path (sentinel, ancestry, typed confirmation)."""
+    return approve.run_admin(["repin"] + list(argv), approve.default_deps())
+
+
+def cmd_approve(argv):
+    """Terminal-only (spec 04b): creates human-act records. Never callable from a model session by policy and by
+    the OS write-deny of the record paths."""
+    return approve.run(argv, approve.default_deps())
+
+
+def cmd_admin(argv):
+    return approve.run_admin(argv, approve.default_deps())
 
 
 def _tools_config():
@@ -380,14 +379,15 @@ def cmd_intake(argv):
 
 def main(argv):
     if not argv or argv[0] in ("-h", "--help"):
-        print("usage: eng <--version | doctor [--skip-tests] [--online] | test [--unit|--integration|--agent|--all] | vendor [--check|--write] | check-staged | status [piece] | intake <file>|--paste [--to <folder>] | index build [<folder>] | repin>")
+        print("usage: eng <--version | doctor [--skip-tests] [--online] | test [--unit|--integration|--agent|--all] | vendor [--check|--write] | check-staged | status [piece] | intake <file>|--paste [--to <folder>] | index build [<folder>] | approve [forms] | admin repin>")
         return 0 if argv else 2
     if argv[0] == "--version":
         print("business-workspace eng %s" % VERSION)
         return 0
     verbs = {"check-staged": cmd_check_staged, "test": cmd_test, "vendor": cmd_vendor, "doctor": cmd_doctor,
              "setup-record": cmd_setup_record, "repin": cmd_repin, "engctl": engctl.main, "config-get": cmd_config_get,
-             "pieces": cmd_pieces, "status": cmd_status, "intake": cmd_intake, "index": cmd_index}
+             "pieces": cmd_pieces, "status": cmd_status, "intake": cmd_intake, "index": cmd_index,
+             "approve": cmd_approve, "admin": cmd_admin}
     if argv[0] not in verbs:
         print("eng: unknown verb %r. Next: eng --help" % argv[0], file=sys.stderr)
         return 2

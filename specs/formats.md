@@ -136,6 +136,7 @@ id: sl_0c93ad17
 created: 2026-12-04
 draft: dr_84b1c6f3
 date: 2026-12-04
+inputs_digest: "sha256:..."    # optional: the digest of the draft body at the moment of sending (eng approve --sent writes it)
 provenance: {verb: "eng approve --sent", person: jacob, at: "2026-12-04T09:30:00Z"}
 ```
 **Door-2 note** (typed fields only; anything else fails; no name, no money, no free text):

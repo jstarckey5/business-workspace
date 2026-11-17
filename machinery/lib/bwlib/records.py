@@ -16,6 +16,8 @@ from pathlib import Path
 import jsonload
 import schemacheck
 
+from . import clock, container
+
 MAX_RECORD_BYTES = 256 * 1024
 DATE_FIELDS = ("created", "due", "date", "retrieved")
 QUOTE_WORD_CAP = 60
@@ -341,6 +343,71 @@ def validate(root, kind, people=None, author_of=None, session_emails=None, loade
                 problems.append(Problem("error", rel("finding", fid), "contradictory triage: accepted and rejected",
                                         blocks=False))
     return sorted(problems, key=lambda p: (p.path, p.level, p.message))
+
+
+PERSON_ID = re.compile(r"[a-z][a-z0-9-]{1,31}")
+
+
+def create_human_act(root, typ, fields, *, verb, person):
+    """The ONE writer of human-act records (approval, consent, send-log), called only by the terminal verbs.
+
+    It stamps `id`, `created` and the provenance (verb, person, UTC time) itself, validates the finished record
+    against its schema BEFORE creating anything (a refusal leaves no file and no directory), refuses a linked
+    record directory, and writes atomically (exclusive id, temporary file, fsync, rename). The stamp is not a
+    security boundary (any process that may write the directory could forge one): the control is the OS write-deny
+    of the record paths for every model profile (DESIGN 2.6, policy.human_act_dirs). Returns the file's Path.
+    Messages name the rule, never a value."""
+    spec = TYPES.get(typ)
+    if spec is None or not spec["human_act"]:
+        raise RecordError("that is not a human-act record type")
+    if verb not in spec["verbs"]:
+        raise RecordError("that verb does not create this record type")
+    if not (isinstance(person, str) and PERSON_ID.fullmatch(person)):
+        raise RecordError("provenance person is not a person id")
+    for key in ("id", "created", "provenance"):
+        if key in fields:
+            raise RecordError("%s is stamped by the writer and cannot be given" % key)
+    try:
+        kind = container.read(root).kind
+    except container.ContainerError as e:
+        raise RecordError(str(e)) from None
+    if kind not in spec["kinds"]:
+        raise RecordError("%s records do not belong in a %s container" % (typ, kind))
+    rec = dict(fields)
+    rec["created"] = clock.today_iso()
+    rec["provenance"] = {"verb": verb, "person": person, "at": clock.now_iso()}
+    probe = dict(rec, id="%s_00000000" % spec["prefix"])
+    errs = [re.sub(r"unexpected property '.*'", "unexpected property", e)
+            for e in schemacheck.validate(probe, _schema(typ))]
+    for f in DATE_FIELDS:
+        v = probe.get(f)
+        if isinstance(v, str) and not errs:
+            try:
+                datetime.date.fromisoformat(v)
+            except ValueError:
+                errs.append("%s is not a real calendar date" % f)
+    if errs:
+        raise RecordError("the %s record is invalid: %s" % (typ, "; ".join(errs)))
+    directory = ensure_plain_dir(root, spec["dir"])
+    rid = new_id(directory, spec["prefix"])
+    rec["id"] = rid
+    final = directory / (rid + ".json")
+    tmp = directory / ("." + rid + ".tmp")
+    try:
+        fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+        with os.fdopen(fd, "w") as fh:
+            fh.write(json.dumps(rec, indent=1, sort_keys=True) + "\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, final)
+    except BaseException:
+        for leftover in (tmp, final):
+            try:
+                os.unlink(leftover)
+            except OSError:
+                pass
+        raise
+    return final
 
 
 def git_author_of(root, env=None):

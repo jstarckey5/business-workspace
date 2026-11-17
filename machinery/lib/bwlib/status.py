@@ -18,7 +18,7 @@ import stat
 import subprocess
 from pathlib import Path
 
-from . import clock, container, gates, index, records
+from . import approvals, clock, container, gates, index, records
 
 GIT_FALLBACK = "/usr/bin/git"
 LIMIT = 200
@@ -256,7 +256,7 @@ def collect(root, kind=None, *, today=None, people=None):
              for t, recs in loaded[0].items()}
     facts = {"info": info, "kind": info.kind, "today": today.isoformat(), "work": {}, "unconfirmed": [],
              "stale_plan": [], "cycles": [], "findings": [], "open_questions": [], "stages": {}, "drafts": {},
-             "send_log": 0, "gates": [], "triaged": {},
+             "send_log": 0, "gates": [], "triaged": {}, "approvals": [],
              "record_counts": {t: len(recs) for t, recs in sorted(valid.items()) if recs},
              "validation": {lvl: sum(1 for p in problems if p.level == lvl) for lvl in ("error", "warn", "stale")}}
 
@@ -292,6 +292,7 @@ def collect(root, kind=None, *, today=None, people=None):
         facts["open_questions"] = sorted(r for r, q in valid["requirement"].items() if q["kind"] == "open-question")
         ctx = {"stale_plan": facts["stale_plan"], "cycles": facts["cycles"], "requirements_digest": digest}
         facts["gates"] = gates.evaluate(valid["run"], ctx)
+        facts["approvals"] = approvals.evaluate(root, valid["approval"])  # recomputed now, never stored
     elif info.kind == "crm":
         for na_id, na in sorted(valid["next-action"].items()):
             b = _bucket(facts["work"], _label(na["owner"], people))
@@ -335,6 +336,7 @@ def counts(facts):
         "stages": dict(sorted(facts["stages"].items())),
         "drafts": dict(sorted(facts["drafts"].items())),
         "gates": {g["id"]: g["state"] for g in facts["gates"]},
+        "approvals_stale": sum(1 for a in facts["approvals"] if a["state"] in ("STALE", "EXPIRED")),
     }
 
 
@@ -359,6 +361,15 @@ def _capped(items, fmt, indent):
 
 def _late(n):
     return "%d day%s late" % (n, "" if n == 1 else "s")
+
+
+def _approval_subject(a):
+    """The subject of an approval as a typed token only: a gate id, a pack name, a review branch or a person id.
+    Anything of another shape is never printed (the subject field is free text in the schema)."""
+    s, k = a["subject"], a["kind"]
+    ok = ((k == "attest" and gates.GATE_ID.fullmatch(s)) or (k == "pack" and approvals.SLUG.fullmatch(s))
+          or (k == "sign" and REVIEW_BRANCH.fullmatch(s)) or (k == "exception" and PERSON_SHAPE.fullmatch(s)))
+    return s if ok else "(unshaped)"
 
 
 def render(facts, *, person=None, freshness=None, digest=None, review=(), limit=LIMIT):
@@ -425,6 +436,9 @@ def render(facts, *, person=None, freshness=None, digest=None, review=(), limit=
         L.append("  %d open: %d blocker, %d major, %d minor, %d nit" % (len(fs), n["blocker"], n["major"], n["minor"],
                                                                      n["nit"]))
         L += _capped(fs, lambda f: "%s %s %s" % (f["id"], f["severity"], f["state"]), "  ")
+        L.append("## APPROVALS")
+        L += _capped(facts["approvals"], lambda a: "%s %s %s %s" % (a["id"], a["kind"], _approval_subject(a), a["state"]),
+                     "  ") or ["  none"]
     if person is not None:
         L.append("## AWAITING YOU (%s)" % person)
         mine = work.get(person, {"items": []})["items"]
@@ -473,6 +487,8 @@ def board_line(label, kind, c):
                   "cycles %d" % c["cycles"], "unconfirmed due %d" % c["unconfirmed_due"]]
         if c["gates"]:
             parts.append("gates " + ", ".join("%s %s" % kv for kv in sorted(c["gates"].items())))
+        if c["approvals_stale"]:
+            parts.append("approvals stale %d" % c["approvals_stale"])
     if kind == "crm" and c["stages"]:
         parts.append("contacts " + ", ".join("%s %d" % kv for kv in c["stages"].items()))
     parts.append("validation %d error(s)" % c["validation_errors"])

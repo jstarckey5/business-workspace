@@ -1,0 +1,593 @@
+"""`eng approve` and `eng admin`: the verbs that create human-act records (spec 04b; DESIGN 2.6; ADR 0005).
+
+TERMINAL-ONLY, in three layers of decreasing strength (DESIGN 2.6): (1) the OS write-deny of the record paths for
+every model profile (`policy.human_act_dirs`) is the CONTROL; (2) every verb here first runs the sandbox sentinel
+(`sentinel.py`) and refuses when it cannot read the file only an unsandboxed terminal can read; (3) as accident
+protection only, it refuses when an ancestor process is named like an agent (`procs.py`, an injected table in tests)
+and asks a typed challenge on /dev/tty (`terminal.py`, two handles). Layers 2 and 3 are defeated by a process that
+builds its own pty (ADR 0005); layer 1 is not, and W16 tests layer 1.
+
+Order, always: sentinel, ancestry, parse and validate, show what will be recorded with its digest, the typed
+challenge (the first 8 hex characters of the digest shown), then the record through `records.create_human_act`
+(which stamps the provenance). Every refusal happens before the record and leaves nothing behind. Messages name the
+rule and end with `Next:`, never a value from a record.
+
+All the outside world arrives through `Deps` (sentinel, process table, terminal, fetch, streams): tests pass fakes;
+there is no environment flag and no option that skips a check.
+"""
+import datetime as dt
+import hashlib
+import os
+import re
+import subprocess
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable, Optional, TextIO
+
+from . import approvals, clock, container, gates, paths, people, pieces, pin, procs, records, sentinel, status, terminal
+from . import tools
+
+EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_AGENT, EXIT_NO_TTY, EXIT_NOT_CONFIRMED = 0, 1, 2, 3, 4, 5
+GIT_FALLBACK = "/usr/bin/git"
+CONTACT = re.compile(r"ct_[0-9a-f]{8}")
+DRAFT = re.compile(r"dr_[0-9a-f]{8}")
+ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+CONSENT_KINDS = ("basis", "unsubscribe", "do-not-contact")
+BASES = ("consent", "legitimate-interest", "existing-relationship")
+MAX_TEXT, MAX_REASON = 1000, 500
+CODE_LEN = 8
+
+USAGE = """usage: eng approve [--to <folder>] [<review/person/id>]
+       eng approve [--to <room>] --attest <gate> "<statement>"
+       eng approve [--to <room>] --pack <slug>
+       eng approve [--to <room>] --exception "<reason>" --for <absent person>
+       eng approve [--to <crm>] --consent <contact id> <basis|unsubscribe|do-not-contact> [--basis <b>] [--date YYYY-MM-DD]
+       eng approve [--to <outreach>] --sent <draft id> [--date YYYY-MM-DD]
+       eng admin repin"""
+
+UNBUILT_ADMIN = {"convert-prospect": "08b", "new-piece": "06", "split-piece": "06", "retire-piece": "06",
+                 "delete-room": "11", "archive": "11", "migrate": "11", "adopt": "11", "promote": "10",
+                 "relay-note": "08b", "relay-story": "09b", "install-wall": "02a (the owner runs it after 07d)",
+                 "eval": "10", "update": "10", "check": "10"}
+
+
+class UsageError(Exception):
+    pass
+
+
+class Refusal(Exception):
+    def __init__(self, msg, code=EXIT_FAIL):
+        super().__init__(msg)
+        self.code = code
+
+
+def _default_sentinel():
+    return sentinel.check()
+
+
+@dataclass
+class Deps:
+    root: Path
+    sentinel: Callable = _default_sentinel
+    table: Callable = procs.table
+    pid: int = field(default_factory=os.getpid)
+    open_tty: Callable = terminal.open_tty
+    fetch: Optional[Callable] = status.bounded_fetch
+    out: TextIO = field(default_factory=lambda: sys.stdout)
+    err: TextIO = field(default_factory=lambda: sys.stderr)
+    config_dir: Optional[Path] = None
+    git: str = GIT_FALLBACK
+    env: Optional[dict] = None   # environment for git children (None: the process's own, minus GIT_DIR and friends)
+
+    def cfg_dir(self):
+        return Path(self.config_dir) if self.config_dir else paths.config_dir()
+
+
+def default_deps():
+    root = paths.tool_root()
+    try:
+        git = (tools.read_config(paths.config_dir() / "tools.json").get("git") or {}).get("path") or GIT_FALLBACK
+    except (ValueError, OSError):
+        git = GIT_FALLBACK
+    return Deps(root=root, git=git)
+
+
+# ---------------------------------------------------------------------------------------------------------- guard
+
+def _guard(deps):
+    """Sentinel, then ancestry. Returns None to go on, or the exit code (after printing the refusal)."""
+    ok, code, msg = deps.sentinel()
+    if not ok:
+        print(msg, file=deps.err)
+        return code
+    try:
+        tbl = deps.table()
+    except OSError:
+        print("note: the process table could not be read, so the agent-ancestry check was skipped (accident "
+              "protection only; the sandbox sentinel and the OS write-deny are the controls).", file=deps.err)
+        return None
+    name = procs.agent_ancestor(tbl, deps.pid)
+    if name is not None:
+        print("REFUSED: this verb was started under an agent session, and only a person at a terminal creates "
+              "these records. Next: open your own terminal window and run it there.", file=deps.err)
+        return EXIT_AGENT
+    return None
+
+
+# --------------------------------------------------------------------------------------------------------- parsing
+
+@dataclass
+class Form:
+    name: str
+    args: list = field(default_factory=list)
+    to: Optional[str] = None
+    opts: dict = field(default_factory=dict)
+
+
+FORM_ARITY = {"--attest": 2, "--pack": 1, "--exception": 1, "--consent": 2, "--sent": 1}
+FORM_OPTS = {"--exception": ("--for",), "--consent": ("--basis", "--date"), "--sent": ("--date",)}
+
+
+def parse(argv):
+    form, pos, opts, to, i = None, [], {}, None, 0
+    argv = list(argv)
+    while i < len(argv):
+        a = argv[i]
+        if a in FORM_ARITY:
+            if form is not None:
+                raise UsageError("give one form at a time")
+            n = FORM_ARITY[a]
+            if len(argv) - i - 1 < n:
+                raise UsageError("%s needs %d argument(s)" % (a, n))
+            form = Form(a[2:], argv[i + 1:i + 1 + n])
+            i += 1 + n
+        elif a == "--to":
+            if to is not None or i + 1 >= len(argv):
+                raise UsageError("--to needs one folder")
+            to = argv[i + 1]
+            i += 2
+        elif a in ("--for", "--basis", "--date"):
+            if a in opts or i + 1 >= len(argv):
+                raise UsageError("%s needs one value" % a)
+            opts[a] = argv[i + 1]
+            i += 2
+        elif a.startswith("-") and a != "-":
+            raise UsageError("unknown option")
+        else:
+            pos.append(a)
+            i += 1
+    if form is None:
+        if len(pos) > 1:
+            raise UsageError("one review branch at a time")
+        form = Form("review" if pos else "list", pos)
+        pos = []
+    if pos:
+        raise UsageError("too many arguments")
+    allowed = FORM_OPTS.get("--" + form.name, ())
+    if any(k not in allowed for k in opts):
+        raise UsageError("that option does not belong to this form")
+    form.to, form.opts = to, opts
+    return form
+
+
+# ------------------------------------------------------------------------------------------------------- helpers
+
+def _clean_text(text, limit, what):
+    t = text.strip() if isinstance(text, str) else ""
+    if not t:
+        raise UsageError("the %s is empty" % what)
+    if len(t) > limit:
+        raise UsageError("the %s is longer than %d characters" % (what, limit))
+    if any(ord(c) < 32 or ord(c) == 127 for c in t):
+        raise UsageError("the %s must be one line of plain text" % what)
+    return t
+
+
+def _target(form):
+    return Path(form.to) if form.to else Path(os.getcwd())
+
+
+def _container(target, want):
+    try:
+        info = container.read(target)
+    except container.ContainerError as e:
+        raise UsageError("%s. Next: run it with --to <the %s folder>" % (e, want)) from None
+    if info.kind != want:
+        raise UsageError("this form records into a %s container, and %s is a %s. Next: use --to <a %s folder>"
+                         % (want, target.name, info.kind, want))
+    return info
+
+
+def _person(deps, target):
+    try:
+        return people.identify(deps.root, target, git=deps.git)
+    except people.PeopleError as e:
+        raise Refusal(str(e)) from None
+
+
+def _confirm(deps, lines, digest, what):
+    """The typed challenge. Returns when confirmed; raises Refusal(code) otherwise."""
+    code = digest.split(":", 1)[1][:CODE_LEN]
+    try:
+        tty = deps.open_tty()
+    except terminal.TerminalError as e:
+        raise Refusal("REFUSED: %s" % e, EXIT_NO_TTY) from None
+    try:
+        ok = terminal.challenge(tty, list(lines) + ["Digest: %s" % digest], code,
+                                "Type the first %d characters of the digest to %s (anything else cancels): " % (CODE_LEN, what))
+    except terminal.TerminalError as e:
+        raise Refusal("REFUSED: %s" % e, EXIT_NO_TTY) from None
+    finally:
+        try:
+            tty.close()
+        except Exception:
+            pass
+    if not ok:
+        raise Refusal("not confirmed; nothing was recorded.", EXIT_NOT_CONFIRMED)
+
+
+def _write(deps, target, typ, fields, verb, person):
+    try:
+        path = records.create_human_act(target, typ, fields, verb=verb, person=person)
+    except records.RecordError as e:
+        raise Refusal("the record was not written: %s" % e) from None
+    except OSError as e:
+        raise Refusal("the record could not be written (%s). If this is a sandboxed session it is meant to fail; "
+                      "otherwise Next: check the folder's permissions" % (e.strerror or "error")) from None
+    return path
+
+
+def _today():
+    return clock.today_iso()
+
+
+def _date_opt(form):
+    d = form.opts.get("--date", _today())
+    if not ISO_DATE.fullmatch(d):
+        raise UsageError("--date must look like 2026-12-31")
+    try:
+        dt.date.fromisoformat(d)
+    except ValueError:
+        raise UsageError("--date is not a real calendar date") from None
+    return d
+
+
+# --------------------------------------------------------------------------------------------------------- forms
+
+def do_attest(form, deps):
+    gate, text = form.args
+    if not gates.GATE_ID.fullmatch(gate):
+        raise UsageError("the gate id looks like G1 (a capital letter first, then letters, digits or hyphens)")
+    text = _clean_text(text, MAX_TEXT, "statement")
+    target = _target(form)
+    info = _container(target, "room")
+    person = _person(deps, target)
+    try:
+        digest = approvals.gate_inputs_digest(target, gate)
+    except (records.RecordError, OSError, ValueError):
+        raise Refusal("the gate's inputs could not be read. Next: run engctl validate in the room") from None
+    _confirm(deps, ["Attest gate %s in room %s" % (gate, info.scope), "Statement: %s" % text,
+                    "Attested by: %s" % person], digest, "record this attestation")
+    p = _write(deps, target, "approval", {"kind": "attest", "subject": gate, "text": text, "inputs_digest": digest},
+               "eng approve --attest", person)
+    print("recorded %s (attest %s, bound to %s)" % (p.stem, gate, digest), file=deps.out)
+
+
+def do_pack(form, deps):
+    (slug,) = form.args
+    target = _target(form)
+    info = _container(target, "room")
+    try:
+        digest = approvals.pack_digest(target, slug)
+    except approvals.ApprovalError as e:
+        raise UsageError("%s. Next: eng approve --pack <a folder name under deliverables/>" % e) from None
+    except OSError:
+        raise Refusal("the pack could not be read. Next: check deliverables/%s" % slug) from None
+    problems = [p for chk in approvals.PACK_CHECKS for p in chk(target, slug)]
+    if problems:
+        raise Refusal("send-time check failed: %s. Next: fix it and run the approval again" % "; ".join(problems))
+    person = _person(deps, target)
+    _confirm(deps, ["Approve pack %s in room %s for sending" % (slug, info.scope),
+                    "Sent-file digest: %s" % digest, "Approved by: %s" % person], digest, "approve this pack")
+    p = _write(deps, target, "approval", {"kind": "pack", "subject": slug,
+                                           "text": "pack approved for sending", "inputs_digest": digest},
+               "eng approve --pack", person)
+    print("recorded %s (pack %s). Sent-file digest: %s" % (p.stem, slug, digest), file=deps.out)
+
+
+def do_exception(form, deps):
+    (reason,) = form.args
+    reason = _clean_text(reason, MAX_REASON, "reason")
+    absent = form.opts.get("--for")
+    if not absent:
+        raise UsageError("--for <the absent person> is required")
+    target = _target(form)
+    info = _container(target, "room")
+    person = _person(deps, target)
+    try:
+        registered = people.ids(deps.root)
+    except people.PeopleError as e:
+        raise Refusal(str(e)) from None
+    if absent not in registered or absent == person:
+        raise UsageError("--for must name a registered person other than you")
+    digest = approvals.text_digest("exception", absent, reason, _today())
+    _confirm(deps, ["Record an absence exception in room %s for %s (expires in %d days)" % (info.scope, absent,
+                                                                                         approvals.EXCEPTION_DAYS),
+                    "Reason: %s" % reason, "Acted by: %s" % person], digest, "record this exception")
+    p = _write(deps, target, "approval", {"kind": "exception", "subject": absent, "text": reason,
+                                           "inputs_digest": digest}, "eng approve --exception", person)
+    print("recorded %s (exception for %s, expires in %d days; %s must acknowledge it)"
+          % (p.stem, absent, approvals.EXCEPTION_DAYS, absent), file=deps.out)
+
+
+def do_consent(form, deps):
+    contact, kind = form.args
+    if not CONTACT.fullmatch(contact):
+        raise UsageError("the contact id looks like ct_0123abcd")
+    if kind not in CONSENT_KINDS:
+        raise UsageError("the kind is one of %s" % ", ".join(CONSENT_KINDS))
+    basis = form.opts.get("--basis")
+    if kind == "basis" and basis not in BASES:
+        raise UsageError("a basis record needs --basis <%s>" % "|".join(BASES))
+    if kind != "basis" and basis is not None:
+        raise UsageError("only a basis record takes --basis")
+    date = _date_opt(form)
+    target = _target(form)
+    info = _container(target, "crm")
+    person = _person(deps, target)
+    try:
+        known = records.load_all(target, "crm")[0]["contact"]
+    except (OSError, ValueError):
+        raise Refusal("the contacts could not be read. Next: run engctl validate in the CRM folder") from None
+    if contact not in known:
+        raise UsageError("no such contact in this CRM. Next: check the contact id")
+    fields = {"contact": contact, "kind": kind, "date": date}
+    if basis:
+        fields["basis"] = basis
+    digest = approvals.text_digest("consent", contact, kind, basis or "", date)
+    _confirm(deps, ["Record a consent entry for %s: %s%s, dated %s" % (contact, kind, " (%s)" % basis if basis else "", date),
+                    "Recorded by: %s" % person], digest, "record this consent entry")
+    p = _write(deps, target, "consent", fields, "eng approve --consent", person)
+    print("recorded %s (%s for %s)" % (p.stem, kind, contact), file=deps.out)
+
+
+def _body_digest(root, draft):
+    rel = draft["body_file"]
+    if os.path.isabs(rel) or ".." in Path(rel).parts or not rel:
+        raise UsageError("the draft's body file path is not inside the outreach folder")
+    path = Path(root) / rel
+    try:
+        st = os.lstat(path)
+    except OSError:
+        raise UsageError("the draft's body file is missing. Next: restore it before recording the send") from None
+    try:
+        d, _ = approvals._hash_file(path, st)
+    except (approvals.ApprovalError, OSError):
+        raise UsageError("the draft's body file is not a plain file. Next: check drafts/") from None
+    return "sha256:" + d
+
+
+def do_sent(form, deps):
+    (draft_id,) = form.args
+    if not DRAFT.fullmatch(draft_id):
+        raise UsageError("the draft id looks like dr_0123abcd")
+    date = _date_opt(form)
+    target = _target(form)
+    info = _container(target, "outreach")
+    person = _person(deps, target)
+    try:
+        recs = records.load_all(target, "outreach")[0]
+    except (OSError, ValueError):
+        raise Refusal("the drafts could not be read. Next: run engctl validate in the outreach folder") from None
+    if draft_id not in recs["draft"]:
+        raise UsageError("no such draft in this outreach folder. Next: check the draft id")
+    if any(s["draft"] == draft_id for s in recs["send-log"].values()):
+        raise Refusal("a send record for this draft already exists, so this looks like a mistake. Next: write a new "
+                      "draft for another message")
+    digest = _body_digest(target, recs["draft"][draft_id])
+    _confirm(deps, ["Record that %s sent draft %s on %s" % (person, draft_id, date),
+                    "(this only records it: nothing is sent from here)"], digest, "record this send")
+    p = _write(deps, target, "send-log", {"draft": draft_id, "date": date, "inputs_digest": digest},
+               "eng approve --sent", person)
+    print("recorded %s (draft %s sent on %s)" % (p.stem, draft_id, date), file=deps.out)
+
+
+# ------------------------------------------------------------------------------------------------ review branch
+
+def _git(deps, repo, *args):
+    env = status._git_env(deps.env)
+    return subprocess.run([deps.git, *args], cwd=str(repo), env=env, capture_output=True, text=True)
+
+
+def _resolve_branch(deps, repo, branch):
+    for ref in ("refs/heads/%s" % branch, "refs/remotes/origin/%s" % branch):
+        r = _git(deps, repo, "rev-parse", "--verify", "--quiet", ref + "^{commit}")
+        sha = r.stdout.strip()
+        if r.returncode == 0 and re.fullmatch(r"[0-9a-f]{40}", sha):
+            return sha
+    return None
+
+
+def do_review(form, deps):
+    (branch,) = form.args
+    m = status.REVIEW_BRANCH.fullmatch(branch)
+    if not m or any(part in (".", "..") for part in branch.split("/")) or branch.endswith(".lock"):
+        raise UsageError("a review branch is named review/<person>/<id>")
+    repo = _target(form)
+    top = _git(deps, repo, "rev-parse", "--show-toplevel")
+    if top.returncode != 0:
+        raise UsageError("that folder is not inside a git repository")
+    repo = Path(top.stdout.strip())
+    me = _person(deps, Path(form.to) if form.to else Path(os.getcwd()))
+    if m.group(1) == me:
+        raise Refusal("you are the author of this review branch (its name says so), and a different person must "
+                      "approve it. Next: ask the other operator to run eng approve")
+    if _git(deps, repo, "status", "--porcelain").stdout.strip():
+        raise Refusal("the working tree has uncommitted changes. Next: commit or stash them first")
+    cur = _git(deps, repo, "symbolic-ref", "--short", "-q", "HEAD").stdout.strip()
+    if cur != "main":
+        raise Refusal("you are on '%s'; approvals merge into main. Next: git checkout main" % cur)
+    if deps.fetch is not None:
+        try:
+            deps.fetch(repo)
+        except Exception:
+            pass
+    sha = _resolve_branch(deps, repo, branch)
+    if sha is None:
+        raise Refusal("no such review branch here. Next: git fetch origin, then try again")
+    if _git(deps, repo, "merge-base", "--is-ancestor", sha, "HEAD").returncode == 0:
+        raise Refusal("that branch is already merged into main")
+    try:
+        registry = people.load(deps.root)
+    except people.PeopleError as e:
+        raise Refusal(str(e)) from None
+    emails = _git(deps, repo, "log", "--format=%ae", "HEAD..%s" % sha).stdout.split()
+    if any(people.person_for_email(registry, e) == me for e in emails):
+        raise Refusal("you authored commits on this branch, and a different person must approve it. Next: ask the "
+                      "other operator to run eng approve")
+    base = _git(deps, repo, "merge-base", "HEAD", sha).stdout.strip()
+    digest = approvals.text_digest("review-branch", sha, base)
+    names = _git(deps, repo, "diff", "--name-status", "--no-renames", "--no-ext-diff", "%s...%s" % ("HEAD", sha)).stdout.splitlines()
+    shown = ["%s" % n for n in names[:40]] + (["... and %d more" % (len(names) - 40)] if len(names) > 40 else [])
+    _confirm(deps, ["Approve and merge %s (commit %s) into main as %s" % (branch, sha[:12], me),
+                    "%d commit(s), %d changed path(s) (names only):" % (len(emails), len(names))] + ["  " + s for s in shown],
+             digest, "approve this merge")
+    # the merge is of the commit that was shown, never of the branch name (it may have moved since)
+    r = _git(deps, repo, "merge", "--no-ff", "--no-commit", sha)
+    if r.returncode != 0:
+        _git(deps, repo, "merge", "--abort")
+        raise Refusal("the merge has conflicts, so nothing was merged. Next: ask %s to rebase the branch onto main, "
+                      "then run eng approve again" % m.group(1))
+    try:
+        container.read(Path(form.to) if form.to else repo)
+        is_container = True
+    except container.ContainerError:
+        is_container = False
+    if is_container:
+        cdir = Path(form.to) if form.to else repo
+        if container.read(cdir).kind == "room":
+            try:
+                p = records.create_human_act(cdir, "approval", {"kind": "sign", "subject": branch,
+                                                                  "text": "reviewed commit %s" % sha[:12],
+                                                                  "inputs_digest": digest},
+                                             verb="eng approve", person=me)
+            except (records.RecordError, OSError) as e:
+                _git(deps, repo, "merge", "--abort")
+                raise Refusal("the approval record could not be written (%s); nothing was merged" % e) from None
+            _git(deps, repo, "add", "--", str(p))
+    c = _git(deps, repo, "commit", "-q", "-m", "Merge review branch %s\n\nApproved-by: %s\n" % (branch, me))
+    if c.returncode != 0:
+        _git(deps, repo, "merge", "--abort")
+        raise Refusal("the merge commit was refused (a commit hook, usually). Next: read the message above, fix the "
+                      "cause on the branch, and run eng approve again")
+    print("merged %s (%s) into main. Approved-by: %s. Nothing was pushed. Next: push main when you are ready"
+          % (branch, sha[:12], me), file=deps.out)
+
+
+def do_list(form, deps):
+    target = _target(form)
+    me = _person(deps, target)
+    lines = []
+    top = _git(deps, target, "rev-parse", "--show-toplevel")
+    if top.returncode == 0:
+        theirs = [b for b in status.review_branches(Path(top.stdout.strip()), git=deps.git, env=deps.env)
+                  if status.REVIEW_BRANCH.fullmatch(b).group(1) != me]
+        if theirs:
+            lines.append("review branches waiting for you: " + " ".join(theirs[:20]))
+    try:
+        info = container.read(target)
+    except container.ContainerError:
+        info = None
+    if info is not None and info.kind == "room":
+        for e in approvals.evaluate(target):
+            if e["state"] in ("STALE", "EXPIRED"):
+                lines.append("%s %s %s %s" % (e["id"], e["kind"], e["subject"], e["state"]))
+    print("Awaiting you (%s):" % me, file=deps.out)
+    for line in lines or ["nothing"]:
+        print("  " + line, file=deps.out)
+
+
+HANDLERS = {"review": do_review, "attest": do_attest, "pack": do_pack, "exception": do_exception,
+            "consent": do_consent, "sent": do_sent, "list": do_list}
+
+
+def _run(handler, deps):
+    try:
+        handler()
+        return EXIT_OK
+    except UsageError as e:
+        print("eng approve: %s\n%s" % (e, USAGE) if "Next:" not in str(e) else "eng approve: %s" % e, file=deps.err)
+        return EXIT_USAGE
+    except Refusal as e:
+        msg = str(e)
+        print(msg if msg.startswith("REFUSED") else "eng approve: " + msg, file=deps.err)
+        return e.code
+    except (records.RecordError, container.ContainerError, approvals.ApprovalError) as e:
+        print("eng approve: %s" % e, file=deps.err)
+        return EXIT_FAIL
+    except OSError as e:
+        print("eng approve: %s. Next: run eng doctor" % (e.strerror or "an operating-system error"), file=deps.err)
+        return EXIT_FAIL
+
+
+def run(argv, deps):
+    """`eng approve ...`. Returns the exit code."""
+    code = _guard(deps)
+    if code is not None:
+        return code
+    try:
+        form = parse(argv)
+    except UsageError as e:
+        print("eng approve: %s\n%s" % (e, USAGE), file=deps.err)
+        return EXIT_USAGE
+    return _run(lambda: HANDLERS[form.name](form, deps), deps)
+
+
+# ------------------------------------------------------------------------------------------------------ admin
+
+def _repin(deps):
+    cfg_dir = deps.cfg_dir()
+    try:
+        cfg = tools.read_config(cfg_dir / "tools.json")
+        pcs = pieces.load(deps.root)
+    except (ValueError, OSError) as e:
+        raise Refusal("the pieces or the per-machine tools file cannot be read (%s). Next: ./setup.sh" % type(e).__name__)
+
+    def confirm(digest_hex, summary):
+        try:
+            tty = deps.open_tty()
+        except terminal.TerminalError as e:
+            raise Refusal("REFUSED: %s" % e, EXIT_NO_TTY) from None
+        try:
+            return tty.say("Control-plane changes since the last pin:\n%s\n" % summary) or tty.ask(
+                "Type the first %d characters of %s to approve: " % (pin.CONFIRM_LEN, digest_hex))
+        except terminal.TerminalError as e:
+            raise Refusal("REFUSED: %s" % e, EXIT_NO_TTY) from None
+        finally:
+            tty.close()
+    try:
+        ok = pin.repin(deps.root, pcs, cfg_dir, (cfg.get("python") or {}).get("sha256") or "", confirm)
+    except pin.PinError as e:
+        raise Refusal("repin: %s" % e) from None
+    if not ok:
+        raise Refusal("not confirmed; nothing was changed.", EXIT_NOT_CONFIRMED)
+    print("pinned.", file=deps.out)
+
+
+def run_admin(argv, deps):
+    """`eng admin <task>`: terminal-only platform tasks. Only `repin` is built here; the rest name their spec."""
+    code = _guard(deps)
+    if code is not None:
+        return code
+    task, rest = (argv[0], argv[1:]) if argv else (None, [])
+    if task == "repin":
+        if rest:
+            print("eng admin repin: it takes no arguments (it asks on the terminal)", file=deps.err)
+            return EXIT_USAGE
+        return _run(lambda: _repin(deps), deps)
+    if task in UNBUILT_ADMIN:
+        print("eng admin %s: not built yet (spec %s). Next: eng admin repin" % (task, UNBUILT_ADMIN[task]), file=deps.err)
+        return EXIT_USAGE
+    print("usage: eng admin repin   (other tasks arrive with their specs)", file=deps.err)
+    return EXIT_USAGE
