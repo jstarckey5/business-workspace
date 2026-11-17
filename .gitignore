@@ -13,3 +13,7 @@ machinery/bin/engctl
 # NOTE: `results/` is deliberately NOT ignored (a spike may commit results).
 # agent worktrees (parallel subagents)
 .claude/worktrees/
+
+# The wall (.claude/settings.json) is NOT installed in the builder folder during the build (PLAN 2a);
+# `eng doctor --install-wall` installs it after the real-data gate. Keep it untracked here.
+.claude/settings.json

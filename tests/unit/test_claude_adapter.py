@@ -95,12 +95,16 @@ class SettingsTests(AdapterCase):
         b, _ = self.settings("room")
         self.assertEqual(json.dumps(a, sort_keys=True), json.dumps(b, sort_keys=True))
 
-    def test_committed_template_equals_the_repo_project_settings(self):
+    def test_repo_project_settings_are_absent_or_equal_the_template(self):
+        """The builder's own folder must NOT enforce the wall while building (PLAN 2a: it is installed after the
+        real-data gate by `eng doctor --install-wall`). If it is installed, it must equal the template exactly."""
         t = (ROOT / "machinery" / "templates" / "claude-project-settings.json").read_bytes()
-        self.assertEqual((ROOT / ".claude" / "settings.json").read_bytes(), t)
+        f = ROOT / ".claude" / "settings.json"
+        if f.exists() and f.read_bytes() not in (t, b"{}\n"):
+            self.fail(".claude/settings.json is neither absent, empty, nor the template")
 
     def test_committed_template_is_generic_and_has_no_machine_paths(self):
-        text = (ROOT / ".claude" / "settings.json").read_text()
+        text = (ROOT / "machinery" / "templates" / "claude-project-settings.json").read_text()
         for needle in ("/Users", "/home", "/var/", "/private"):
             self.assertNotIn(needle, text)
         data = json.loads(text)
