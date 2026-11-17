@@ -6,7 +6,7 @@
     "repo": "bw-clients",
     "owner": "jstarckey5",
     "seal": true,
-    "pending": true
+    "pending": false
   },
   {
     "id": "pc_business",
@@ -18,7 +18,7 @@
     "b_prime": [
       "**"
     ],
-    "pending": true
+    "pending": false
   },
   {
     "id": "pc_outreach",
@@ -34,6 +34,6 @@
       "context/cards/**",
       "board/**"
     ],
-    "pending": true
+    "pending": false
   }
 ]

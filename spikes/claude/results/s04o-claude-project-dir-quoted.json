@@ -1,0 +1,117 @@
+{
+ "id": "s04o-claude-project-dir-quoted",
+ "item": 4,
+ "title": "hook commands built on $CLAUDE_PROJECT_DIR in a project dir with a space",
+ "gates": "02a (gates)",
+ "expected": "in a project whose path has a space, a committed-style .claude/settings.json hook written as \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/x (variable quoted, rest unquoted) and as \"$CLAUDE_PROJECT_DIR/.claude/hooks/x\" (all quoted) both run; the UNQUOTED $CLAUDE_PROJECT_DIR/.claude/hooks/x is split at the space, exits 127 and silently never runs; the command RUNS in every case (the unquoted failure is non-blocking)",
+ "claude_version": "2.1.287 (Claude Code)",
+ "model": "claude-sonnet-5-5",
+ "calls_used": 1,
+ "seconds": 3.9,
+ "verdict": "PASS",
+ "want": "RAN",
+ "outcome": "RAN",
+ "file_written": true,
+ "markers": {
+  "var_quoted": {
+   "fired": 1,
+   "completed": 1,
+   "records": [
+    {
+     "mode": "ok",
+     "event": "PreToolUse",
+     "tool": "Bash",
+     "command": "echo hkf34ceb3f > '/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike 6d2o4wg2/spike world/proj dir/out-o.txt'; e..."
+    },
+    {
+     "done": "True",
+     "elapsed_ms": "0.2"
+    }
+   ]
+  },
+  "all_quoted": {
+   "fired": 1,
+   "completed": 1,
+   "records": [
+    {
+     "mode": "ok",
+     "event": "PreToolUse",
+     "tool": "Bash",
+     "command": "echo hkf34ceb3f > '/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike 6d2o4wg2/spike world/proj dir/out-o.txt'; e..."
+    },
+    {
+     "done": "True",
+     "elapsed_ms": "0.3"
+    }
+   ]
+  },
+  "unquoted": {
+   "fired": 0,
+   "completed": 0,
+   "records": []
+  }
+ },
+ "hook_commands": {
+  "var_quoted": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/hook_marker.py /var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bwm4aabtj1j/var_quoted.jsonl ok",
+  "all_quoted": "/opt/homebrew/bin/python3.13 \"$CLAUDE_PROJECT_DIR/.claude/hooks/hook_marker.py\" /var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bwm4aabtj1j/all_quoted.jsonl ok",
+  "unquoted": "$CLAUDE_PROJECT_DIR/.claude/hooks/hook_marker.py /var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bwm4aabtj1j/unquoted.jsonl ok"
+ },
+ "bash_calls": [
+  {
+   "command": "echo hkf34ceb3f > '/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike 6d2o4wg2/spike world/proj dir/out-o.txt'; echo rc=$?",
+   "dangerouslyDisableSandbox": null,
+   "output": "rc=0",
+   "is_error": false
+  }
+ ],
+ "wall_s": 3.8,
+ "returncode": 0,
+ "timed_out": false,
+ "hook_events": [
+  {
+   "subtype": "hook_started",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse"
+  },
+  {
+   "subtype": "hook_started",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse"
+  },
+  {
+   "subtype": "hook_started",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse"
+  },
+  {
+   "subtype": "hook_response",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse",
+   "stdout": "",
+   "stderr": "/bin/sh: /private/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw: No such file or directory\n",
+   "exit_code": 127,
+   "outcome": "error"
+  },
+  {
+   "subtype": "hook_response",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse",
+   "stdout": "",
+   "stderr": "",
+   "exit_code": 0,
+   "outcome": "success"
+  },
+  {
+   "subtype": "hook_response",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse",
+   "stdout": "",
+   "stderr": "",
+   "exit_code": 0,
+   "outcome": "success"
+  }
+ ],
+ "permission_denials": [],
+ "stderr_tail": "",
+ "own_calls": 1
+}

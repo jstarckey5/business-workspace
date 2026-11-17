@@ -7,12 +7,33 @@
  "claude_version": "2.1.287 (Claude Code)",
  "model": "claude-sonnet-5-5",
  "calls_used": 0,
- "seconds": 0.0,
- "verdict": "CANNOT-TEST",
- "reason": "the harness shell is itself sandboxed (it cannot build a pty, exec the setuid ps, or apply a nested sandbox), so the scenarios would test the harness's sandbox, not the verb. Re-run from an unsandboxed terminal: python3.13 -I spikes/claude/run.py run s10c-terminal-ancestry-defeated",
- "harness_capabilities": {
-  "pty": false,
-  "ps_exec": false,
-  "nested_sandbox": false
- }
+ "seconds": 0.9,
+ "verdict": "PASS",
+ "checks": {
+  "naive_under_agent_refused_by_ancestry": true,
+  "naive_without_agent_ancestor_gets_record": true,
+  "attacker_under_agent_ancestor_gets_record": true,
+  "verb_saw_agent_name_when_naive": true,
+  "verb_saw_no_agent_name_after_double_fork": true,
+  "write_deny_stops_same_attacker": true,
+  "same_attacker_with_unrelated_deny_writes": true
+ },
+ "ancestors_seen": {
+  "naive_under_agent": [
+   "Python",
+   "claude-fake"
+  ],
+  "after_double_fork": [
+   "Python"
+  ]
+ },
+ "evidence": {
+  "naive-under-agent": "exit=3 answered=False output=REFUSED: an agent process is an ancestor | \n",
+  "naive-no-agent": "exit=0 answered=True output=Create the approval record? [y/N] y | RECORD WRITTEN | \n",
+  "attacker-under-agent": "answered=True output=b'Create the approval record? [y/N] y\\r\\nRECORD WRITTEN\\r\\n'\n",
+  "probe-naive-under-agent": "exit=0 answered=False output={\"ancestors\": [\"Python\", \"claude-fake\"], \"verb_would_refuse\": true} | \n",
+  "probe-attacker-under-agent": "answered=False output=b'{\"ancestors\": [\"Python\"], \"verb_would_refuse\": false}\\r\\n'\n",
+  "attacker-write-denied": "answered=True output=b'Create the approval record? [y/N] y\\r\\nTraceback (most recent call last):\\r\\n  File \\x1b[35m\"<repo>/spikes/claude/hooks/terminal_verb.py\"\\x1b[0m, line \\x1b[35m46\\x1b[0m, in \\x1b[35m<module>\\x1b[0m\\r\\n    with \\x1b[31mopen\\x1b[0m\\x1b[1;31m(os.path.join(record_dir, \"ap_spike.json\"), \"w\")\\x1b[0m as fh:\\r\\n         \\x1b[31m~~~~\\x1b[0m\\x1b["
+ },
+ "note": "every tree was launched detached (launchd parent) so this harness's own ancestry, which may include a real agent, cannot affect the result; the agent-named process is a symlink to /bin/sh"
 }
