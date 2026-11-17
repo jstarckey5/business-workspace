@@ -9,14 +9,14 @@
 | 01a | Spikes, Claude Code (agent-run) | 00, 01d | 1a | done (all spikes recorded; see docs/spikes-summary.md) |
 | 01c | Owner-assisted interactive checklist (prototypes; `blocked: owner`) | 00 | 1a | built, awaiting owner verification (blocked: owner) |
 | 02a | Neutral policy, Claude adapter, launch function, six profiles, control-plane protection, canary fixtures | 01a, 01d | 1a | done |
-| 04a | Records, ids, validate, status, intake basics, `people.yaml` | 00, 02a | 1a | built (PR1 merged; PR2 queued locally on build/queued-1); open items: index/STATUS writers are wired at open/close by 04b |
-| 04b | Approvals (OS write-deny + sentinel), close, launcher, hooks, doctor | 04a, 01c | 1a | not started |
-| 07a | Clients piece: first document (lite) | 04b | 1a | not started |
-| 08a | Business piece: minimal CRM | 04b | 1a | not started |
+| 04a | Records, ids, validate, status, intake basics, `people.yaml` | 00, 02a | 1a | done |
+| 04b | Approvals (OS write-deny + sentinel), close, launcher, hooks, doctor | 04a, 01c | 1a | in progress (PR1+PR2 merged; PR3 hooks+doctor with an author; positive path of `eng approve` is owner-run) |
+| 07a | Clients piece: first document (lite) | 04b | 1a | in progress (author) |
+| 08a | Business piece: minimal CRM | 04b | 1a | in progress (author) |
 | 09a | Outreach piece: sourced draft, a person sends | 08a | 1a | not started |
 | 01b | Spikes, Codex (exact build, real sessions) | 00 | 1b | built, awaiting owner verification (Codex = open-pieces-only until the owner checklist passes) |
-| 03 | The brain: router, lenses, lessons skeleton, maps, audit | 02a, 04a | 1b | not started |
-| 02b | Codex adapter, skills generation, per-piece `AGENTS.md` | 01b, 02a, 03 | 1b | not started |
+| 03 | The brain: router, lenses, lessons skeleton, maps, audit | 02a, 04a | 1b | done |
+| 02b | Codex adapter, skills generation, per-piece `AGENTS.md` | 01b, 02a, 03 | 1b | in progress (author) |
 | 02c | Conformance harness | 02a, 02b | 1b | not started |
 | 05a | Context shop core | 03, 04b | 1b | not started |
 | 06 | The new-piece skill and script | 04b, 03 | 1b | not started |
