@@ -16,7 +16,7 @@ from pathlib import Path
 import jsonload
 import schemacheck
 
-from . import clock, container
+from . import clock, container, crm
 
 MAX_RECORD_BYTES = 256 * 1024
 DATE_FIELDS = ("created", "due", "date", "retrieved")
@@ -314,6 +314,8 @@ def validate(root, kind, people=None, author_of=None, session_emails=None, loade
                 problems.append(Problem("error", rel("intake", rid), "size must not be negative"))
             if not r["stored_as"].startswith("inputs/%s." % rid):
                 problems.append(Problem("error", rel("intake", rid), "stored_as must be inputs/<this id>.<ext>"))
+    if kind == "crm":
+        problems += _crm_problems(recs, problems, rel)
     if kind == "room":
         for rid, r in recs["requirement"].items():
             words = len((r.get("quote") or "").split())
@@ -350,6 +352,39 @@ def validate(root, kind, people=None, author_of=None, session_emails=None, loade
                 problems.append(Problem("error", rel("finding", fid), "contradictory triage: accepted and rejected",
                                         blocks=False))
     return sorted(problems, key=lambda p: (p.path, p.level, p.message))
+
+
+def _crm_problems(recs, so_far, rel):
+    """CRM relations and the consent flag (spec 08a). Everything here is a WARNING except a consent entry whose own
+    fields contradict each other: a dangling reference or a missing basis is something a person must act on, not a
+    record that is itself untrustworthy (and a suppression for an erased contact is meant to dangle)."""
+    out = []
+    contacts, orgs, consents = recs["contact"], recs["organisation"], recs["consent"]
+    for cid, c in contacts.items():
+        if c["org"] not in orgs:
+            out.append(Problem("warn", rel("contact", cid), "refers to an unknown organisation", blocks=False))
+    for typ in ("interaction", "next-action"):
+        for rid, r in recs[typ].items():
+            if r["contact"] not in contacts:
+                out.append(Problem("warn", rel(typ, rid), "refers to an unknown contact", blocks=False))
+    untrusted = crm.untrusted_consents(so_far)
+    for sid, s in consents.items():
+        if s["kind"] == "basis":
+            if not s.get("basis"):
+                out.append(Problem("error", rel("consent", sid), "a basis entry needs a basis"))
+                untrusted.add(sid)
+            if s["contact"] not in contacts:
+                out.append(Problem("warn", rel("consent", sid), "refers to an unknown contact", blocks=False))
+        elif s.get("basis"):
+            # a warning, not an error: a suppression with a stray field must still suppress and still be indexed
+            out.append(Problem("warn", rel("consent", sid), "only a basis entry carries a basis (the entry still counts "
+                               "as a suppression)", blocks=False))
+    states = crm.consent_states(consents, contacts, untrusted)
+    for cid in contacts:
+        if states[cid]["state"] == "none":
+            out.append(Problem("warn", rel("contact", cid), "no consent basis is recorded for this contact. %s"
+                               % (crm.NO_BASIS_NEXT % cid), blocks=False))
+    return out
 
 
 PERSON_ID = re.compile(r"[a-z][a-z0-9-]{1,31}")

@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional, TextIO
 
-from . import checks, clock, container, handoff, index, jsonio, paths, people, records, sessions, status, terminal, tools
+from . import checks, clock, container, crm, handoff, index, jsonio, paths, people, records, sessions, status, terminal, tools
 
 EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_LEAK, EXIT_NO_TTY = 0, 1, 2, 3, 4
 GIT_FALLBACK = "/usr/bin/git"
@@ -274,6 +274,8 @@ def _run(o, deps):
             index.write_atomic(target, index.INDEX_NAME, index.serialize(idx))
             facts_now = status.collect(target, people=ids)
             status.write(target, status.render(facts_now, person=person))
+            if info.kind == "crm":
+                crm.write_board(target, people=ids)
         except (OSError, ValueError, container.ContainerError, records.RecordError):
             deps.err.write("note: the derived index or STATUS.md could not be rebuilt (eng doctor shows why)\n")
 

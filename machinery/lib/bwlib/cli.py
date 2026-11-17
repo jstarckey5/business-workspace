@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import (VERSION, approve, audit, brain, budgets, checks, clock, close, coldreview, container, contextmd, doctor,
+from . import (VERSION, approve, audit, brain, budgets, checks, clock, close, coldreview, container, contextmd, crm, doctor,
                engctl, identifiers, index, intake, jsonio, launcher, maintenance, memory, paths, people, pieces, pin,
                records, scan, sentinel, status, tools, vendorsums)
 
@@ -272,6 +272,8 @@ def cmd_index(argv):
     try:
         idx, problems = index.build_checked(target, people=people.ids(paths.tool_root()))
         path = index.write_atomic(target, index.INDEX_NAME, index.serialize(idx))
+        if container.read(target).kind == "crm":
+            crm.write_board(target, people=people.ids(paths.tool_root()))
     except (container.ContainerError, index.IndexWriteError, people.PeopleError, ValueError, OSError) as e:
         return _refusal("eng index", e, "run it in a container folder (one with .bw-container.json)")
     print("index: %d card(s) written to %s" % (len(idx["cards"]), os.path.join(index.DERIVED_DIR, path.name)))
