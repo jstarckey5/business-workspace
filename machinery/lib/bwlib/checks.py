@@ -22,9 +22,13 @@ def _git(args, cwd=None, text=False, git=GIT_FALLBACK):
     return subprocess.run([git, *args], cwd=None if cwd is None else str(cwd), capture_output=True, text=text)
 
 
-def staged_entries(cwd, limit, git=GIT_FALLBACK):
-    """Staged additions, copies, modifications and type changes, read from the index (not the tree)."""
-    r = _git(["diff", "--cached", "--raw", "-z", "--no-abbrev", "--no-renames", "--diff-filter=ACMT"], cwd=cwd, git=git)
+def staged_entries(cwd, limit, git=GIT_FALLBACK, pathspec=None):
+    """Staged additions, copies, modifications and type changes, read from the index (not the tree). `pathspec` limits
+    it to one folder (what `eng close` commits)."""
+    args = ["diff", "--cached", "--raw", "-z", "--no-abbrev", "--no-renames", "--diff-filter=ACMT"]
+    if pathspec:
+        args += ["--", pathspec]
+    r = _git(args, cwd=cwd, git=git)
     if r.returncode != 0:
         raise RuntimeError("git diff --cached failed")
     tokens = r.stdout.split(b"\0")
@@ -83,10 +87,10 @@ def load_allow(root):
     return jsonio.load_json(f).get("allow", [])
 
 
-def leak_findings(repo, root, git=GIT_FALLBACK, state=None):
-    """(findings, notices) for what is STAGED in `repo`: the same scan the pre-commit hook runs. Raises on an internal
-    error: the caller must treat that as a block (fail closed), never as a pass."""
-    entries = staged_entries(repo, scan.DEFAULT_MAX_BYTES, git=git)
+def leak_findings(repo, root, git=GIT_FALLBACK, state=None, pathspec=None):
+    """(findings, notices) for what is STAGED in `repo` (or only under `pathspec`): the same scan the pre-commit hook
+    runs. Raises on an internal error: the caller must treat that as a block (fail closed), never as a pass."""
+    entries = staged_entries(repo, scan.DEFAULT_MAX_BYTES, git=git, pathspec=pathspec)
     findings = scan.scan_entries(entries, load_allow(root))
     id_findings, notices = scan.identifier_scan_stub(state if state is not None else sealed_state(root))
     return findings + id_findings, notices

@@ -38,6 +38,20 @@ class PlainCloseTests(CloseBase):
         self.assertEqual(G(self.w.clones["jacob"], "status", "--porcelain", env=self.w.env).stdout, "")
         self.assertIn(p.stem, self.w.out.getvalue())
 
+    def test_only_the_closed_folder_is_committed_what_the_person_staged_elsewhere_stays_staged(self):
+        repo = self.w.clones["jacob"]
+        (repo / "README.md").write_text("a staged edit that belongs to something else\n")
+        (repo / "other.txt").write_text("staged, and carries a secret: %s\n" % SECRET)
+        G(repo, "add", "README.md", "other.txt", env=self.w.env)
+        rc = self.w.close()
+        self.assertEqual(rc, 0, self.w.err.getvalue())
+        committed = G(repo, "show", "--name-only", "--format=", "HEAD", env=self.w.env).stdout.split()
+        self.assertTrue(all(p.startswith("rm_0001/") for p in committed), committed)
+        staged = G(repo, "diff", "--cached", "--name-only", env=self.w.env).stdout.split()
+        self.assertEqual(sorted(staged), ["README.md", "other.txt"])
+        self.assertNotIn(SECRET, self.w.err.getvalue() + self.w.out.getvalue())
+        self.assertEqual(self.w.pushed, ["main"])
+
     def test_the_commit_names_the_person_and_the_opaque_scope_only(self):
         self.w.close()
         msg = G(self.w.clones["jacob"], "log", "-1", "--format=%B", env=self.w.env).stdout
