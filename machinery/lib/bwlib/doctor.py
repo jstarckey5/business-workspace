@@ -110,8 +110,7 @@ def check_identity(rep, root, cfg, repos):
         else:
             rep.ok("commit identity in %s is the repo-local jstarckey5 identity" % label)
         hp = _git(cfg, "config", "--local", "--get", "core.hooksPath", cwd=d).stdout.strip()
-        want_hp = ".githooks" if d == root else str(root / ".githooks")
-        if hp != want_hp:
+        if not hp or os.path.realpath(os.path.join(str(d), hp)) != os.path.realpath(str(root / ".githooks")):
             rep.fail("git hooks path in %s is not the main repo's hooks (a commit there would skip the scan)" % label,
                      "./setup.sh")
 
@@ -119,7 +118,7 @@ def check_identity(rep, root, cfg, repos):
 def check_hooks(rep, root, cfg):
     hook = root / ".githooks" / "pre-commit"
     hp = _git(cfg, "config", "--local", "--get", "core.hooksPath", cwd=root).stdout.strip()
-    if hp != ".githooks":
+    if not hp or os.path.realpath(os.path.join(str(root), hp)) != os.path.realpath(str(root / ".githooks")):
         rep.fail("git hooks path is not set to .githooks in the main repo", "./setup.sh")
     if not (hook.is_file() and os.access(hook, os.X_OK)):
         rep.fail("hook .githooks/pre-commit is missing or not executable", "chmod +x .githooks/pre-commit")

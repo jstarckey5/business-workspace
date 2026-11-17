@@ -34,6 +34,8 @@ def provider(root, cfg=None):
                 if not os.path.lexists(os.path.join(dest, ".git")):
                     raise IdentifiersUnavailable("the sealed repo is expected but is not cloned here, so client names "
                                                  "cannot be checked. " + NEXT)
+                if not (Path(dest) / "registry" / "rooms").is_dir():
+                    continue        # a cloned sealed repo with no rooms yet has no client names to find
                 for vals in intake.registry_aliases(Path(dest)).values():
                     names += vals
             return names
