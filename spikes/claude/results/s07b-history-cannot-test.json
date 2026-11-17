@@ -1,0 +1,19 @@
+{
+ "id": "s07b-history-cannot-test",
+ "item": 7,
+ "title": "history, transcripts, purge, prompt-history, cleanupPeriodDays",
+ "gates": "05a, 11 (owner-run)",
+ "expected": "CANNOT-TEST by an agent: a scratch CLAUDE_CONFIG_DIR has no login so a headless call cannot run in it, and the real ~/.claude may not be probed",
+ "claude_version": "2.1.287 (Claude Code)",
+ "model": "claude-sonnet-5-5",
+ "calls_used": 0,
+ "seconds": 0.0,
+ "verdict": "CANNOT-TEST",
+ "reason": "a scratch CLAUDE_CONFIG_DIR has no login (a headless call cannot authenticate there), and probing the real ~/.claude is forbidden by the ground rules",
+ "owner_run_items": [
+  "where session transcripts and prompt history live, and the exact purge command that removes them",
+  "CLAUDE_CODE_SKIP_PROMPT_HISTORY: set it for one interactive session, then check that the prompt history file is unchanged",
+  "cleanupPeriodDays: scope (user vs project settings) and what it deletes",
+  "--no-session-persistence: its on-disk effect (is any transcript written?)"
+ ]
+}
