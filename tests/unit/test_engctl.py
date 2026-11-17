@@ -43,6 +43,21 @@ class NewIdTests(EngctlCase):
         self.assertIn("terminal", r.stderr)
         self.assertFalse((self.room / "records" / "approvals").exists())
 
+    def test_intake_provenance_and_run_records_cannot_be_allocated_by_a_session(self):
+        for typ in ("intake", "run"):
+            r = self.run_engctl("new-id", typ)
+            self.assertNotEqual(r.returncode, 0, typ)
+            self.assertIn("terminal", r.stderr)
+        self.assertFalse((self.room / "inputs").exists())
+        self.assertFalse((self.room / "records" / "runs").exists())
+
+    def test_a_symlinked_marker_is_refused_not_followed(self):
+        (self.room / ".bw-container.json").unlink()
+        real = self.tmp / "marker.json"
+        real.write_text('{"kind": "room"}')
+        os.symlink(real, self.room / ".bw-container.json")
+        self.assertNotEqual(self.run_engctl("new-id", "task").returncode, 0)
+
     def test_dir_argument_is_confined_to_the_container(self):
         for bad in ("../outside", str(self.tmp / "other"), "records/../../x"):
             r = self.run_engctl("new-id", "task", "--dir", bad)

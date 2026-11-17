@@ -1,14 +1,12 @@
 """`engctl`: the two internal verbs a room session may call (`new-id`, `validate`). Every path argument is
 realpath-confined to the container (the current directory); a literal `../b` is refused here, not by the agent.
 """
-import json
 import os
 import sys
-from pathlib import Path
 
-from . import jsonio, records
+from . import container, jsonio, records
 
-MARKER = ".bw-container.json"
+MARKER = container.MARKER
 
 
 class ConfineError(ValueError):
@@ -29,12 +27,7 @@ def _kind(root, given):
         if given not in ("room", "crm", "outreach"):
             raise ValueError("unknown container kind")
         return given
-    m = Path(root) / MARKER
-    if m.is_file():
-        data = jsonio.load_json(m)
-        if data.get("kind") in ("room", "crm", "outreach"):
-            return data["kind"]
-    raise ValueError("no container kind: add %s or pass --kind" % MARKER)
+    return container.marker_kind(root)  # refuses a symlinked or hardlinked marker; raises a ValueError subclass
 
 
 def _opts(argv, allowed):
@@ -60,8 +53,9 @@ def cmd_new_id(argv, root):
     kind = _kind(root, o.get("kind"))
     if kind not in spec["kinds"]:
         raise ValueError("%s records do not belong in a %s container" % (rest[0], kind))
-    if spec["human_act"]:
-        raise ValueError("%s records are created only by terminal verbs (eng approve), never by engctl" % rest[0])
+    if spec["human_act"] or spec.get("internal"):
+        raise ValueError("%s records are created only by terminal verbs (eng approve, eng intake), never by engctl"
+                         % rest[0])
     d = confine(root, o["dir"]) if "dir" in o else confine(root, spec["dir"])
     print(records.new_id(d, spec["prefix"]))
     return 0

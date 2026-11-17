@@ -1,9 +1,12 @@
-"""`eng` entry point. Spec 00 ships: --version, check-staged, test. (doctor arrives in PR 3.)"""
+"""`eng` entry point. Spec 00 ships: --version, check-staged, test, doctor. Spec 04a adds status, intake, index."""
+import concurrent.futures
+import os
 import subprocess
 import sys
 from pathlib import Path
 
-from . import VERSION, doctor, engctl, jsonio, paths, pieces, scan, tools, vendorsums
+from . import (VERSION, clock, container, doctor, engctl, index, intake, jsonio, paths, people, pieces, records,
+               scan, status, tools, vendorsums)
 
 GIT_FALLBACK = "/usr/bin/git"
 
@@ -186,15 +189,186 @@ def cmd_pieces(argv):
     return 0
 
 
+def _tools_config():
+    try:
+        return tools.read_config(paths.config_dir() / "tools.json")
+    except (ValueError, OSError):
+        return {}
+
+
+def _refusal(prefix, err, fallback_next):
+    msg = str(err)
+    if "Next:" not in msg:
+        msg += ". Next: " + fallback_next
+    print("%s: %s" % (prefix, msg), file=sys.stderr)
+    return 1
+
+
+def cmd_status(argv):
+    """`eng status [piece]`: the board. Read-only. Not on any session's allowlist (DESIGN 4.1): a person runs it.
+
+    Prints derived COUNTS only for every container it may read (a sealed room is shown as an opaque id and counts,
+    never a record id, a name or a line of its content). An open piece named on the command line is shown in full
+    (ids, enums and dates; never prose). Writes nothing."""
+    if len(argv) > 1 or any(a.startswith("-") for a in argv):
+        print("usage: eng status [piece]", file=sys.stderr)
+        return 2
+    root = paths.tool_root()
+    try:
+        me = people.identify(root, root)
+        reg_people = people.ids(root)
+        pcs = pieces.load(root)
+    except people.PeopleError as e:
+        return _refusal("eng status", e, "set a registered address in this clone's repo-local git config")
+    except (ValueError, OSError) as e:
+        return _refusal("eng status", e, "restore registry/pieces.yaml from version control (an admin session edits it)")
+    known = [p["id"] for p in pcs]
+    wanted = argv[0] if argv else None
+    if wanted is not None and wanted not in known:
+        print("eng status: unknown piece. Next: eng status [%s]" % " | ".join(known), file=sys.stderr)
+        return 2
+    cfg = _tools_config()
+    try:
+        rows = pieces.destinations(root, cfg)
+    except (ValueError, OSError) as e:
+        return _refusal("eng status", e, "check sealed_repo_path in the per-machine tools file")
+    pending = {p["id"]: p.get("pending", True) for p in pcs}
+    sealed_ids = {p["id"] for p in pcs if p["seal"]}
+    today = clock.today()
+    # one bounded fetch per repo, all at once, so a dead network costs one timeout, not one per piece
+    targets = {"": root}
+    for pid, _repo, dest in rows:
+        d = Path(dest)
+        if (wanted is None or pid == wanted) and d.is_dir() and not d.is_symlink():
+            targets[pid] = d
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(targets)) as pool:
+        fresh = dict(zip(targets, pool.map(status.freshness_line, targets.values())))
+    out = ["STATUS BOARD %s (you are %s)" % (today.isoformat(), me), "workspace: " + fresh[""]]
+    detail = []
+    for pid, _repo, dest in rows:
+        if wanted is not None and pid != wanted:
+            continue
+        d = Path(dest)
+        if not os.path.lexists(d):
+            if pending.get(pid, True):
+                out.append("%s: pending (its repo does not exist yet)" % pid)
+            else:
+                out.append("%s: not cloned. Next: ./setup.sh" % pid)
+            continue
+        if d.is_symlink() or not d.is_dir():
+            out.append("%s: refused (the piece folder must be a real directory, not a symlink)" % pid)
+            continue
+        out.append("%s: %s" % (pid, fresh[pid]))
+        if pid in sealed_ids:
+            skipped = 0
+            for room in sorted(d.iterdir(), key=lambda x: x.name):
+                if not container.ROOM_ID.fullmatch(room.name):
+                    continue
+                if room.is_symlink() or not room.is_dir():
+                    skipped += 1
+                    continue
+                try:
+                    facts = status.collect(room, people=reg_people, today=today)
+                except (container.ContainerError, ValueError, OSError):
+                    skipped += 1
+                    continue
+                out.append(status.board_line(room.name, "room", status.counts(facts)))
+            if skipped:
+                out.append("  (%d entr%s skipped: not a plain room folder with a valid marker)"
+                           % (skipped, "y" if skipped == 1 else "ies"))
+            continue
+        try:
+            facts = status.collect(d, people=reg_people, today=today)
+        except container.ContainerError:
+            out.append("  no container marker yet (nothing to count)")
+            continue
+        except (ValueError, OSError):
+            out.append("  cannot be read. Next: engctl validate in that folder")
+            continue
+        out.append(status.board_line(pid, facts["kind"], status.counts(facts)))
+        if wanted is not None:
+            seen = status.seen_get(paths.state_dir(), d)
+            detail.append(status.render(facts, person=me, freshness=status.freshness_line(d, fetch=None),
+                                        digest=status.digest_lines(d, seen), review=status.review_branches(d)))
+    print("\n".join(out))
+    for text in detail:
+        print()
+        print(text, end="")
+    return 0
+
+
+def cmd_index(argv):
+    """`eng index build [<container>]`: compile the card index into `<container>/.derived/index.json`."""
+    if not argv or argv[0] != "build" or len(argv) > 2:
+        print("usage: eng index build [<container folder>]", file=sys.stderr)
+        return 2
+    target = Path(argv[1]) if len(argv) == 2 else Path(os.getcwd())
+    try:
+        idx, problems = index.build_checked(target, people=people.ids(paths.tool_root()))
+        path = index.write_atomic(target, index.INDEX_NAME, index.serialize(idx))
+    except (container.ContainerError, index.IndexWriteError, people.PeopleError, ValueError, OSError) as e:
+        return _refusal("eng index", e, "run it in a container folder (one with .bw-container.json)")
+    print("index: %d card(s) written to %s" % (len(idx["cards"]), os.path.join(index.DERIVED_DIR, path.name)))
+    left_out = len({p.path for p in problems if p.level == "error" and p.blocks})
+    if left_out:
+        print("index: %d record(s) left out because they failed validation. Next: engctl validate" % left_out)
+    return 0
+
+
+def cmd_intake(argv):
+    """`eng intake <file> [--to <container>]` or `eng intake --paste [--to <container>]`. A person runs it."""
+    usage = "usage: eng intake <file> [--to <container folder>] | eng intake --paste [--to <container folder>]"
+    paste, to, rest, i = False, None, [], 0
+    while i < len(argv):
+        a = argv[i]
+        if a == "--paste":
+            paste = True
+        elif a == "--to" and i + 1 < len(argv):
+            to = argv[i + 1]
+            i += 1
+        elif a.startswith("-"):
+            print(usage, file=sys.stderr)
+            return 2
+        else:
+            rest.append(a)
+        i += 1
+    if len(rest) != (0 if paste else 1):
+        print(usage, file=sys.stderr)
+        return 2
+    root = paths.tool_root()
+    cfg = _tools_config()
+    target = Path(to) if to else Path(os.getcwd())
+    try:
+        container.read(target)
+        who = people.identify(root, target)
+        staging = cfg.get("staging_dir") or str(paths.state_dir() / "staging")
+        sealed = next((dest for pid, _repo, dest in pieces.destinations(root, cfg) if pid == "pc_clients"), None)
+        if sealed is None:
+            raise intake.IntakeError("no sealed clients piece is registered. Next: check registry/pieces.yaml")
+        provider = lambda: intake.registry_aliases(sealed)  # noqa: E731 (read lazily, only when a guard needs it)
+        if paste:
+            data = intake.read_bounded(sys.stdin.buffer, intake.DEFAULT_MAX_BYTES)
+            res = intake.paste_into(target, data, person=who, aliases_provider=provider)
+        else:
+            res = intake.file_into(target, rest[0], staging, person=who, aliases_provider=provider)
+    except (intake.IntakeError, people.PeopleError) as e:
+        return _refusal("eng intake", e, "eng intake --help")
+    except (container.ContainerError, records.RecordError, ValueError, OSError) as e:
+        return _refusal("eng intake", e, "run it from a container folder (one with .bw-container.json) or pass --to <folder>")
+    print("filed as %s (%d bytes, %s...) at %s" % (res["id"], res["size"], res["sha256"][:19], res["stored_as"]))
+    return 0
+
+
 def main(argv):
     if not argv or argv[0] in ("-h", "--help"):
-        print("usage: eng <--version | doctor [--skip-tests] [--online] | test [--unit|--integration|--agent|--all] | vendor [--check|--write] | check-staged>")
+        print("usage: eng <--version | doctor [--skip-tests] [--online] | test [--unit|--integration|--agent|--all] | vendor [--check|--write] | check-staged | status [piece] | intake <file>|--paste [--to <folder>] | index build [<folder>]>")
         return 0 if argv else 2
     if argv[0] == "--version":
         print("business-workspace eng %s" % VERSION)
         return 0
     verbs = {"check-staged": cmd_check_staged, "test": cmd_test, "vendor": cmd_vendor, "doctor": cmd_doctor,
-             "setup-record": cmd_setup_record, "engctl": engctl.main, "config-get": cmd_config_get, "pieces": cmd_pieces}
+             "setup-record": cmd_setup_record, "engctl": engctl.main, "config-get": cmd_config_get, "pieces": cmd_pieces,
+             "status": cmd_status, "intake": cmd_intake, "index": cmd_index}
     if argv[0] not in verbs:
         print("eng: unknown verb %r. Next: eng --help" % argv[0], file=sys.stderr)
         return 2
