@@ -17,4 +17,7 @@ One `claude -p "Reply OK"` launch **without** `--strict-mcp-config` and count `m
 ## Spec 01c (prepared; every item owner-run, nothing marked done)
 See `docs/checklists/OWNER-TODO-01c.md` (one entry per item plus setup) and the recording form `docs/checklists/01c.md`. Item 5 (terminal challenge vs an agent holding a pty) must have a result before spec 04b is built; the two pty-dependent test files in `spikes/owner/` were never run (the build shell has no pty): run them in a normal terminal before you start.
 
+## Spec 01b (Codex; prepared, every item owner-run)
+See `docs/checklists/OWNER-TODO-01b.md` and the recording form `docs/checklists/01b.md`. No Codex model session was run by the builder (the vendor answers on scripted use, `docs/external-questions.md` Q-A2, are not in).
+
 ## Further owner steps (from specs built so far) are appended below by each spec.

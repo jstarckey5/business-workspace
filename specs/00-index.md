@@ -14,7 +14,7 @@
 | 07a | Clients piece: first document (lite) | 04b | 1a | not started |
 | 08a | Business piece: minimal CRM | 04b | 1a | not started |
 | 09a | Outreach piece: sourced draft, a person sends | 08a | 1a | not started |
-| 01b | Spikes, Codex (exact build, real sessions) | 00 | 1b | not started |
+| 01b | Spikes, Codex (exact build, real sessions) | 00 | 1b | built, awaiting owner verification (Codex = open-pieces-only until the owner checklist passes) |
 | 03 | The brain: router, lenses, lessons skeleton, maps, audit | 02a, 04a | 1b | not started |
 | 02b | Codex adapter, skills generation, per-piece `AGENTS.md` | 01b, 02a, 03 | 1b | not started |
 | 02c | Conformance harness | 02a, 02b | 1b | not started |

@@ -12,6 +12,7 @@ import os
 import re
 from pathlib import Path
 
+from . import identifiers as identifiers_mod
 from . import pieces, runner
 from .brainfiles import Issue
 
@@ -79,30 +80,12 @@ def generate(pieces_list):
 
 def _identifiers(provider):
     """(names, None) or (None, Issue) when the provider is missing, fails or returns anything but text."""
-    unavailable = Issue("identifier-scan-unavailable", WHERE,
-                        "the client identifiers could not be read, so the name check cannot run",
-                        next="./machinery/bin/eng doctor (the sealed registry must be readable here)")
-    if provider is None:
-        return None, unavailable
-    try:
-        vals = list(provider())
-    except Exception:
-        return None, unavailable
-    if not all(isinstance(v, str) for v in vals):
-        return None, unavailable
-    return [v.strip() for v in vals if v.strip()], None
-
-
-def _has_name(text, names):
-    low = text.lower()
-    for n in names:
-        n = n.lower()
-        if len(n) <= 3:
-            if re.search(r"(?<![a-z0-9])%s(?![a-z0-9])" % re.escape(n), low):
-                return True
-        elif n in low:
-            return True
-    return False
+    names, why = identifiers_mod.load_names(provider)
+    if why:
+        return None, Issue("identifier-scan-unavailable", WHERE,
+                           "the client identifiers could not be read, so the name check cannot run",
+                           next="./machinery/bin/eng doctor (the sealed registry must be readable here)")
+    return names, None
 
 
 def check(text, identifiers):
@@ -113,7 +96,7 @@ def check(text, identifiers):
     names, bad = _identifiers(identifiers)
     if bad:
         issues.append(bad)
-    elif _has_name(text, names):
+    elif identifiers_mod.contains_name(text, names):
         issues.append(Issue("context-md", WHERE, "contains a client identifier (the value is not shown)", next=NEXT))
     if COUNT.search(text) or STATUS.search(text):
         issues.append(Issue("context-md", WHERE, "contains a count or a status line (counts and timing leak sealed activity)",

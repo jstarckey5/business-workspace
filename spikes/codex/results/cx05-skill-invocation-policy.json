@@ -1,0 +1,52 @@
+{
+ "id": "cx05-skill-invocation-policy",
+ "items": [
+  6
+ ],
+ "title": "agents/openai.yaml allow_implicit_invocation false versus Claude's disable-model-invocation (debug prompt-input)",
+ "gates": "02b (explicit-only playbooks), 02c (W17)",
+ "expected": "DESIGN section 5: Codex ignores Claude's `disable-model-invocation: true` and needs `agents/openai.yaml` with `policy.allow_implicit_invocation: false`. So in the model-visible list: a skill with the yaml false is ABSENT, a skill with Claude's frontmatter flag is PRESENT, a skill with no yaml is present, and a skill whose yaml says true is present (control). A bundled skill that ships with the yaml false (review-agent) is installed on disk but absent from the list. `-c skills.bundled.enabled=false` removes the four other bundled skills from the list.",
+ "codex_version": "codex-cli 0.169.0",
+ "model_calls": 0,
+ "codex_invocations": 3,
+ "seconds": 2.0,
+ "verdict": "PASS",
+ "design_check": {
+  "status": "confirms",
+  "note": "the yaml policy hides a skill from the model; Claude's frontmatter flag is ignored. Extension: bundled skills can be switched off"
+ },
+ "observed": {
+  "skills_default": [
+   "imagegen",
+   "openai-docs",
+   "room-claude-flag",
+   "room-skill",
+   "skill-creator",
+   "skill-installer"
+  ],
+  "skills_with_a_yaml_true_control": [
+   "imagegen",
+   "openai-docs",
+   "room-claude-flag",
+   "room-implicit-yaml",
+   "room-skill",
+   "skill-creator",
+   "skill-installer"
+  ],
+  "skills_with_bundled_off": [
+   "room-claude-flag",
+   "room-implicit-yaml",
+   "room-skill"
+  ],
+  "bundled_skills_on_disk": [
+   "imagegen",
+   "openai-docs",
+   "review-agent",
+   "skill-creator",
+   "skill-installer"
+  ],
+  "shipped_skills_hidden_by_the_same_yaml": [
+   "review-agent"
+  ]
+ }
+}

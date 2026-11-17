@@ -1,0 +1,35 @@
+{
+ "id": "cx08-user-level-state",
+ "items": [
+  1,
+  12
+ ],
+ "title": "user-level state a session inherits: AGENTS.md and skills in CODEX_HOME and in HOME/.agents (debug prompt-input)",
+ "gates": "02b (per-launch CODEX_HOME), 02c (probe 4: user-level state not inherited)",
+ "expected": "DESIGN section 5 [V-local]: a user-level AGENTS.md in CODEX_HOME loads at the workspace root, in a piece and in a room. A per-launch CODEX_HOME holding only auth and a minimal config does not carry it (nor skills placed in the old home). Predicted from exploration, NOT in DESIGN: skills under $HOME/.agents/skills are inherited through HOME, so a per-launch CODEX_HOME alone does not remove them; only a per-launch HOME as well does. `memories` is off by default.",
+ "codex_version": "codex-cli 0.169.0",
+ "model_calls": 0,
+ "codex_invocations": 7,
+ "seconds": 4.3,
+ "verdict": "PASS",
+ "design_check": {
+  "status": "extends",
+  "note": "user AGENTS.md loads at root, piece and room (confirms DESIGN 5); NEW: $HOME/.agents/skills survives a per-launch CODEX_HOME, so the launcher must set HOME too"
+ },
+ "observed": {
+  "user_agents_md_loads_at": {
+   "root": true,
+   "piece": true,
+   "room": true
+  },
+  "user_skills_inherited": {
+   "codex_home_skills": true,
+   "home_agents_skills": true
+  },
+  "fresh_codex_home_has_no_user_agents_md": true,
+  "fresh_codex_home_drops_codex_home_skills": true,
+  "home_agents_skills_survive_a_fresh_codex_home": true,
+  "fresh_home_and_fresh_codex_home_are_clean": true,
+  "memories_feature_enabled_by_default": false
+ }
+}

@@ -1,0 +1,9 @@
+{
+  "phases": ["frame", "requirements", "options", "pricing", "review", "attack", "deliver", "intake", "research", "draft", "outreach", "crm", "close", "any"],
+  "scopes": ["workspace", "piece", "phase"],
+  "when": ["before-start", "during", "before-close", "on-gate-failure", "before-send", "any"],
+  "tags": ["tests", "process", "git", "accounts", "paths", "shell", "hooks", "sandbox", "scripts", "review", "docs", "status", "handoff", "estimates", "privacy", "consent", "claims", "drafts", "send", "records", "gates", "pricing", "fence", "routing", "approval", "scanner"],
+  "verdicts": ["followed", "not-followed", "already-handled"],
+  "public_nouns": ["Claude", "Codex", "Git", "GitHub", "macOS", "Python", "JSON", "YAML", "Markdown", "HTML", "CSV", "API", "URL", "CLI", "OS", "AI", "PR", "TDD", "CRM", "README", "STATUS"],
+  "our_verbs": ["status", "open", "close", "new", "intake", "approve", "doctor", "admin", "audit", "brain", "test", "index", "vendor", "cold-review", "check-staged"]
+}
