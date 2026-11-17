@@ -243,7 +243,7 @@ class RulesTests(support.TempCase):
         self.assertIn("Edit(/%s)" % agents, rules)
         self.assertIn("Edit(/%s/**)" % agents, rules)
         self.assertIn("Read(/%s/**)" % e.sealed, rules)
-        self.assertTrue(all(r.startswith(("Edit(//", "Read(//", "Bash(")) for r in rules))
+        self.assertTrue(all(r.startswith(("Edit(//", "Read(//", "Bash(", "Edit(**/")) for r in rules))
 
     def test_bash_allow_rules_are_quoted_absolute_and_deny_rules_are_bare_names(self):
         e = env(self.tmp)
@@ -297,3 +297,61 @@ class W18Tests(support.TempCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReviewFixTests(support.TempCase):
+    """Fixes for the first cold review (docs/reviews/slice-1a-partial-security-mechanics.md)."""
+
+    def wall(self, name, **kw):
+        e = env(self.tmp, **kw)
+        return policy.generate(policy.load_profile(ROOT, name), e), e
+
+    def test_b1_room_human_act_records_under_records_are_write_denied(self):
+        w, e = self.wall("room", room="rm_0001")
+        for n in ("approvals", "client-events", "runs"):
+            self.assertIn(str(e.sealed / "rm_0001" / "records" / n), w.deny_write)
+            self.assertIn(str(e.sealed / "rm_0001" / n), w.deny_write)
+
+    def test_b2_a_pieces_git_dir_is_read_denied_unless_the_profile_may_hold_its_bprime(self):
+        for name in ("free", "research", "crm", "room", "admin"):
+            w, e = self.wall(name, room="rm_0001" if name == "room" else None)
+            self.assertIn(str(e.root / "pieces" / "outreach" / ".git"), w.deny_read, name)
+        w, e = self.wall("drafting")
+        self.assertNotIn(str(e.root / "pieces" / "outreach" / ".git"), w.deny_read)
+        w, e = self.wall("crm")
+        self.assertNotIn(str(e.root / "pieces" / "business" / ".git"), w.deny_read)
+        self.assertIn(str(e.root / "pieces" / "outreach" / ".git"), w.deny_read)
+
+    def test_m4_other_credential_stores_are_denied_to_every_profile(self):
+        for name in PROFILES:
+            w, e = self.wall(name, room="rm_0001" if name == "room" else None)
+            for sub in (".aws", ".netrc", ".npmrc", ".git-credentials", ".docker", ".kube", ".gnupg", ".zsh_history"):
+                self.assertIn(str(e.home / sub), w.deny_read, (name, sub))
+
+    def test_m5_instruction_carrying_files_are_write_denied_and_nested_ones_edit_denied(self):
+        w, e = self.wall("free")
+        for n in ("brain/lessons", "brain/memory", "brain/facts", "brain/maps", "brain/lenses", "PLAN.md", "specs",
+                  ".gitignore", "README.md"):
+            self.assertIn(str(e.root / n), w.deny_write, n)
+        rules = policy.permission_denies(w)
+        for g in ("Edit(**/CLAUDE.md)", "Edit(**/AGENTS.md)", "Edit(**/.claude/**)"):
+            self.assertIn(g, rules)
+        wa, _ = self.wall("admin")
+        self.assertEqual(wa.edit_deny_globs, [])
+
+    def test_m9_both_the_given_and_the_real_path_spelling_are_listed(self):
+        import os
+        real_tmp = os.path.realpath(self.tmp)
+        link = self.tmp.parent / ("link to " + self.tmp.name)
+        os.symlink(real_tmp, link)
+        try:
+            e = env(link)
+            w = policy.generate(policy.load_profile(ROOT, "free"), e)
+            self.assertIn(str(e.sealed), w.deny_read)
+            self.assertIn(os.path.realpath(str(e.sealed)), w.deny_read)
+        finally:
+            os.unlink(link)
+
+    def test_m7_the_container_marker_is_write_denied_in_a_room(self):
+        w, e = self.wall("room", room="rm_0001")
+        self.assertIn(str(e.sealed / "rm_0001" / ".bw-container.json"), w.deny_write)

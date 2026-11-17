@@ -200,7 +200,7 @@ def cmd_repin(argv):
     try:
         cfg = tools.read_config(paths.config_dir() / "tools.json")
         pcs = pieces.load(root)
-        ok = pin.repin(root, pcs, paths.config_dir(), (cfg.get("python") or {}).get("sha256") or "", pin.tty_confirm)
+        ok = pin.repin(root, pcs, paths.config_dir(), pin.interpreter_sha(cfg), pin.tty_confirm)
     except (pin.PinError, ValueError, OSError) as e:
         print("repin: %s" % e, file=sys.stderr)
         return 1

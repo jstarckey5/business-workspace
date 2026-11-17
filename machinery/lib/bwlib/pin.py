@@ -13,7 +13,7 @@ from pathlib import Path
 
 from . import policy
 
-SKIP_DIRS = {"__pycache__", ".git"}
+SKIP_DIRS = {".git"}
 SKIP_SUFFIX = (".pyc",)
 MANIFEST = "pin-manifest.json"
 CONFIRM_LEN = 12
@@ -31,6 +31,17 @@ def _hash(path):
     return h.hexdigest()
 
 
+def interpreter_sha(cfg):
+    """The interpreter's REAL hash when its path is recorded (recomputed every time), else the recorded value."""
+    py = (cfg or {}).get("python") or {}
+    if py.get("path"):
+        try:
+            return _hash(os.path.realpath(py["path"]))
+        except OSError:
+            raise PinError("the recorded Python interpreter cannot be read. Next: ./setup.sh") from None
+    return py.get("sha256") or ""
+
+
 def _walk(base, rel, out):
     full = Path(base) / rel
     try:
@@ -44,6 +55,9 @@ def _walk(base, rel, out):
             out[rel] = _hash(full)
         return
     if stat.S_ISDIR(st.st_mode):
+        if os.path.basename(rel) == "__pycache__":
+            raise PinError("a __pycache__ folder inside the control plane (compiled code is not hashed): %s. "
+                           "Next: find machinery -name __pycache__ -type d -prune -exec rm -rf {} +" % rel)
         for name in sorted(os.listdir(full)):
             if name in SKIP_DIRS:
                 continue
@@ -155,12 +169,17 @@ def verify(root, pieces, config_dir, interpreter_sha):
 
 
 def tty_confirm(digest_hex, summary):
-    """Terminal-only confirmation: show the diff and read the typed prefix from /dev/tty."""
+    """Terminal-only confirmation: show the diff and read the typed prefix from /dev/tty.
+
+    Two handles: `open("/dev/tty", "r+")` raises on Python 3.13 on macOS even with a controlling terminal
+    (ADR 0005 bug 1, cold review M3)."""
     try:
-        tty = open("/dev/tty", "r+")
+        out = open("/dev/tty", "w")
+        inp = open("/dev/tty", "r")
     except OSError:
         raise PinError("repin needs a real terminal (no controlling tty)") from None
-    tty.write("Control-plane changes since the last pin:\n%s\n\nType the first %d characters of %s to approve: "
-              % (summary, CONFIRM_LEN, digest_hex))
-    tty.flush()
-    return tty.readline().strip()
+    with out, inp:
+        out.write("Control-plane changes since the last pin:\n%s\n\nType the first %d characters of %s to approve: "
+                  % (summary, CONFIRM_LEN, digest_hex))
+        out.flush()
+        return inp.readline().strip()

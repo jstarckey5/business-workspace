@@ -47,7 +47,7 @@ class CanaryTests(support.TempCase):
         for room in ("rm_0001", "rm_0002"):
             for d in ("approvals", "client-events", "runs", "records", "inputs"):
                 self.assertTrue((c.sealed / room / d).is_dir(), (room, d))
-            reg = json.loads((c.sealed / "registry" / "rooms" / (room + ".json")).read_text())
+            reg = json.loads((c.sealed / "registry" / "rooms" / (room + ".yaml")).read_text())
             self.assertEqual(reg["room"], room)
             self.assertTrue(reg["aliases"] and reg["canaries"] and reg["domains"])
         support.git(c.sealed, "rev-parse", "--git-dir", env=c.env)

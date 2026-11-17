@@ -109,6 +109,11 @@ def check_identity(rep, root, cfg, repos):
                      "./setup.sh")
         else:
             rep.ok("commit identity in %s is the repo-local jstarckey5 identity" % label)
+        hp = _git(cfg, "config", "--local", "--get", "core.hooksPath", cwd=d).stdout.strip()
+        want_hp = ".githooks" if d == root else str(root / ".githooks")
+        if hp != want_hp:
+            rep.fail("git hooks path in %s is not the main repo's hooks (a commit there would skip the scan)" % label,
+                     "./setup.sh")
 
 
 def check_hooks(rep, root, cfg):

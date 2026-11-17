@@ -12,6 +12,12 @@ die() { echo "bw-push: refused: $*" >&2; exit 1; }
 arg=${1-}
 case "$arg" in -*) die "'$arg' is not a branch name (options such as --force are not supported)";; esac
 
+# git reads extra configuration from these variables; one could add a second push target (cold review M1)
+for v in $(env | cut -d= -f1); do
+  case "$v" in GIT_CONFIG_COUNT|GIT_CONFIG_PARAMETERS|GIT_CONFIG_KEY_*|GIT_CONFIG_VALUE_*) unset "$v";; esac
+done
+unset GIT_EXEC_PATH GIT_DIR GIT_WORK_TREE GIT_ASKPASS SSH_ASKPASS GIT_SSH
+
 jq=""
 for c in /usr/bin/jq /opt/homebrew/bin/jq /usr/local/bin/jq; do [ -x "$c" ] && { jq=$c; break; }; done
 [ -n "$jq" ] || die "jq not found. Next: install jq"
@@ -50,6 +56,9 @@ owner_ok() {
 }
 raw=$("$git" config --local --get remote.origin.url) || die "this repo has no origin remote"
 owner_ok "$raw" || die "origin is not a plain https or ssh GitHub URL of a $OWNER repo (remote owner check)"
+n_url=$("$git" config --get-all remote.origin.url | wc -l | tr -d ' ')
+n_push=$("$git" remote get-url --push --all origin 2>/dev/null | wc -l | tr -d ' ')
+[ "$n_url" = "1" ] && [ "$n_push" = "1" ] || die "origin has more than one URL or push URL ($n_url url, $n_push push URL); git would push to all of them"
 eff=$("$git" remote get-url --push origin) || die "cannot resolve the push URL of origin"
 if [ "$eff" != "$raw" ] && [ "$rewrite_ok" != "true" ]; then
   die "the push URL is rewritten (insteadOf or pushurl) so the owner check cannot be trusted; remove the rewrite"
@@ -68,5 +77,10 @@ done <<EOF2
 $bad
 EOF2
 
-GIT_TERMINAL_PROMPT=0 "$git" push origin "HEAD:refs/heads/$branch" || exit $?
+# https pushes may only use gh's credential for the account verified above, never the keychain or another helper (M2)
+case "$eff" in
+  https://*) GIT_TERMINAL_PROMPT=0 "$git" -c credential.helper= -c "credential.helper=!\"$gh\" auth git-credential" \
+               push origin "HEAD:refs/heads/$branch" || exit $?;;
+  *) GIT_TERMINAL_PROMPT=0 "$git" push origin "HEAD:refs/heads/$branch" || exit $?;;
+esac
 echo "bw-push: pushed $branch to origin as $OWNER"

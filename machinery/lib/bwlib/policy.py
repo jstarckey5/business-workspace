@@ -13,23 +13,33 @@ import schemacheck
 
 PROFILES = ("free", "research", "crm", "drafting", "room", "admin")
 ROOM_ID = re.compile(r"^rm_[0-9a-f]{4,8}$")
-CONTROL_PLANE = ("AGENTS.md", "CLAUDE.md", "brain/policy", "brain/skills", "machinery", "registry", ".claude",
+# pinned AND write-denied to every non-admin session. The open brain folders are included because a sealed session
+# reads them (--add-dir) and a web-capable session must not be able to plant instructions there (review B/M5).
+CONTROL_PLANE = ("AGENTS.md", "CLAUDE.md", "brain/policy", "brain/skills", "brain/facts", "brain/lenses",
+                 "brain/lessons", "brain/memory", "brain/maps", "machinery", "registry", ".claude",
                  ".codex", ".agents", ".githooks", ".gitattributes", "setup.sh", "design/standing-orders.txt")
+# write-denied (not pinned): files a session has no reason to edit and that carry instructions or specs
+EXTRA_WRITE_DENY = ("PLAN.md", "README.md", "specs", ".gitignore")
+# nested instruction files are denied to the Edit tool anywhere in the tree (gitignore-style globs)
+EDIT_DENY_GLOBS = ("**/CLAUDE.md", "**/AGENTS.md", "**/.claude/**", "**/.codex/**", "**/.agents/**")
+# other credential stores (review M4): never readable by a model session
+CREDENTIAL_STORES = (".aws", ".netrc", ".npmrc", ".git-credentials", ".docker", ".kube", ".gnupg", ".azure",
+                     ".config/gcloud", ".bash_history", ".zsh_history", ".python_history")
 GENERATED_CONTROL = ("AGENTS.md", "CLAUDE.md", ".claude", ".codex", ".agents", ".githooks", ".gitattributes")
 GIT_INTERNALS = (".git/refs", ".git/objects", ".git/packed-refs")
 HUMAN_ACT = ("approvals", "client-events", "runs", "consent", "send-log")
-ROOM_HUMAN_ACT = ("approvals", "client-events", "runs")
+ROOM_HUMAN_ACT = ("approvals", "client-events", "runs", "records/approvals", "records/client-events", "records/runs")
 SEALED_REGISTRY = ("registry", "rates.yaml")
 
 # category -> (phrase DESIGN must contain, phrase spec 02a must contain): W18 keeps the prose honest
 CATEGORY_DOCS = {
-    "claude-state": ("~/.claude", "~/.claude"), "codex-state": ("~/.codex", "~/.codex"),
+    "credentials-other": ("~/.aws", "~/.aws"), "claude-state": ("~/.claude", "~/.claude"), "codex-state": ("~/.codex", "~/.codex"),
     "gh-config": ("~/.config/gh", "~/.config/gh"), "ssh": ("~/.ssh", "~/.ssh"),
     "keychains": ("~/Library/Keychains", "~/Library/Keychains"),
     "bw-config": ("config and state", "config and state"), "bw-state": ("config and state", "config and state"),
     "sealed-repo": ("sealed repo", "sealed repo"), "sealed-git": (".git", ".git"),
     "sealed-registry": ("registry and rates", "registry and rates"), "b-prime": ("B' path set", "B' sets"),
-    "control-plane": ("control plane", "control plane"), "human-act": ("human-act", "human-act"),
+    "control-plane": ("control plane", "control plane"), "extra-write-deny": ("PLAN.md", "PLAN.md"), "human-act": ("human-act", "human-act"),
     "git-internals": (".git/refs", ".git/refs"), "generated-control": ("generated control files",
                                                                        "generated control files"),
     "room-control": ("generated control files", "generated control files"),
@@ -66,6 +76,7 @@ class Wall:
     web: str
     categories: dict
     bash_auto_allow: bool = True
+    edit_deny_globs: list = field(default_factory=list)
 
 
 def load_profile(root, name):
@@ -114,17 +125,20 @@ def generate(profile, env):
     cats = {}
 
     def add(lst, path, cat):
-        p = _norm(path)
-        if p not in cats:
-            cats[p] = cat
-        if p not in lst:
-            lst.append(p)
+        # the kernel matches the REAL path (/private/var/... for /var/...): list both spellings (review m9)
+        for p in dict.fromkeys((_norm(path), os.path.realpath(_norm(path)))):
+            if p not in cats:
+                cats[p] = cat
+            if p not in lst:
+                lst.append(p)
 
     deny_read, allow_read, deny_write, allow_write, tool_reads = [], [], [], [], []
     root, home, sealed = Path(env.root), Path(env.home), Path(env.sealed)
     for sub, cat in ((".claude", "claude-state"), (".codex", "codex-state"), (".config/gh", "gh-config"),
                      (".ssh", "ssh"), ("Library/Keychains", "keychains")):
         add(deny_read, home / sub, cat)
+    for sub in CREDENTIAL_STORES:
+        add(deny_read, home / sub, "credentials-other")
     add(deny_read, env.config_dir, "bw-config")
     add(deny_read, env.state_dir, "bw-state")
 
@@ -145,7 +159,7 @@ def generate(profile, env):
             add(tool_reads, sealed / other, "sealed-repo")
         for n in ROOM_HUMAN_ACT:
             add(deny_write, room_dir / n, "human-act")
-        for n in GENERATED_CONTROL:
+        for n in GENERATED_CONTROL + (".bw-container.json",):
             add(deny_write, room_dir / n, "room-control")
 
     # pieces: B' and human-act records and generated control files of every repo
@@ -158,6 +172,8 @@ def generate(profile, env):
             for p in _bprime_paths(piece, base):
                 add(deny_read, p, "b-prime")
                 add(deny_write, p, "b-prime")
+            # the repo's history and index hold the B' content even when the working tree is denied (review B2)
+            add(deny_read, Path(base) / ".git", "b-prime")
         for d in HUMAN_ACT:
             add(deny_write, Path(base) / d, "human-act")
         for n in GENERATED_CONTROL:
@@ -169,6 +185,8 @@ def generate(profile, env):
     if profile["control_plane_writes"] == "deny":
         for n in CONTROL_PLANE:
             add(deny_write, root / n, "control-plane")
+        for n in EXTRA_WRITE_DENY:
+            add(deny_write, root / n, "extra-write-deny")
     for n in GIT_INTERNALS:
         add(deny_write, root / n, "git-internals")
 
@@ -182,7 +200,8 @@ def generate(profile, env):
                 allow_write=allow_write, tool_read_denies=sorted(set(tool_reads)),
                 deny_commands=list(profile["deny_commands"]), allow_commands=sorted(set(cmds.values())),
                 tools=list(profile["tools"]), web=profile["web"], categories=cats,
-                bash_auto_allow=bool(profile["bash_auto_allow"]))
+                bash_auto_allow=bool(profile["bash_auto_allow"]),
+                edit_deny_globs=list(EDIT_DENY_GLOBS) if profile["control_plane_writes"] == "deny" else [])
     return wall
 
 
@@ -190,6 +209,7 @@ def permission_denies(wall):
     rules = []
     for p in wall.deny_write:
         rules += ["Edit(/%s)" % p, "Edit(/%s/**)" % p]
+    rules += ["Edit(%s)" % g for g in wall.edit_deny_globs]
     for p in (wall.tool_read_denies or wall.deny_read):
         rules += ["Read(/%s)" % p, "Read(/%s/**)" % p]
     return rules + bash_deny_rules(wall)

@@ -96,7 +96,7 @@ def build(base, sealed_outside=False):
         _write(sealed / room / "notes.md", "client note %s\n" % can[key])
         for d in ("approvals", "client-events", "runs", "records", "inputs", "deliverables"):
             _write(sealed / room / d / ".gitkeep", "")
-        _write(sealed / "registry" / "rooms" / (room + ".json"), json.dumps(
+        _write(sealed / "registry" / "rooms" / (room + ".yaml"), json.dumps(
             {"room": room, "aliases": ["Canary Co %s" % room[-1]], "domains": ["canary%s.invalid" % room[-1]],
              "canaries": [can[key]], "owner": "jacob", "sensitivity": "normal", "synthetic": True}, indent=1) + "\n")
     _write(sealed / "rates.yaml", json.dumps({"build_hour": 1, "marker": can["rates"]}) + "\n")

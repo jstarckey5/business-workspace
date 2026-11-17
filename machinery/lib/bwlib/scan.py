@@ -5,15 +5,23 @@ Rule: output names the path and line and NEVER prints the matched value or the l
 import hashlib
 import math
 import re
+import unicodedata
 from dataclasses import dataclass
 
 DEFAULT_MAX_BYTES = 1_000_000
+MAX_LINE = 20_000
 
 # Directories whose contents are imported or generated material: instruction files are refused there.
 GUARDED_DIRS = frozenset({
     "inputs", "imports", "imported", "research", "prospect-research", "fixtures", "fixture",
 })
-FORBIDDEN_NAMES = frozenset({"claude.md", "agents.md", ".claude", ".codex", ".agents"})
+FORBIDDEN_NAMES = frozenset({"claude.md", "agents.md", ".claude", ".codex", ".agents", "claude.local.md",
+                             "agents.override.md"})
+
+
+def _fold(name):
+    """APFS folds case and Unicode: `AGENT\u017f.md` opens `AGENTS.md`. Compare NFKC-casefolded, trailing dots and spaces cut."""
+    return unicodedata.normalize("NFKC", name).casefold().rstrip(". ")
 
 
 @dataclass(frozen=True)
@@ -39,17 +47,27 @@ _SECRET_PATTERNS = (
     ("secret-github-token", re.compile(r"gh[pousr]_[A-Za-z0-9]{36,}")),
     ("secret-github-token", re.compile(r"github_pat_[A-Za-z0-9_]{22,}")),
     ("secret-aws-key", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
+    ("secret-api-key", re.compile(r"sk-(?:ant|proj)-[A-Za-z0-9_\-]{20,}")),
+    ("secret-api-key", re.compile(r"xox[baprs]-[A-Za-z0-9\-]{10,}")),
+    ("secret-api-key", re.compile(r"[sr]k_live_[A-Za-z0-9]{16,}")),
+    ("secret-api-key", re.compile(r"AIza[0-9A-Za-z_\-]{35}")),
+    ("secret-api-key", re.compile(r"eyJ[A-Za-z0-9_\-]{10,}\.eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}")),
+    ("secret-bearer", re.compile(r"(?i)bearer\s+[A-Za-z0-9._\-]{20,}")),
+    ("secret-url-password", re.compile(r"[a-z][a-z0-9+.\-]{1,20}://[^\s:/@]{1,60}:[^\s@/]{4,80}@")),
     ("secret-private-key", re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----")),
 )
 _ASSIGNMENT = re.compile(
     r"(?i)(?:secret|token|passw(?:or)?d|api[_-]?key|private[_-]?key|access[_-]?key|credential)"
-    r"[\w.-]*[\"']?\s*[:=]\s*[\"']?([A-Za-z0-9+/=_\-]{20,})"
+    r"[\w.-]{0,40}[\"']?\s*[:=]\s*[\"']?([A-Za-z0-9+/=_\-]{20,})"
 )
 _MESSAGES = {
     "secret-github-token": "looks like a GitHub token",
     "secret-aws-key": "looks like an AWS access key id",
     "secret-private-key": "contains a private key header",
     "secret-assignment": "assigns a high-entropy value to a secret-like name",
+    "secret-api-key": "looks like an API key or token",
+    "secret-bearer": "contains a bearer token",
+    "secret-url-password": "contains a URL with an embedded password",
     "forbidden-filename": "instruction or control file in imported material, inputs, research or fixtures",
     "file-too-large": "file is over the size budget",
 }
@@ -72,6 +90,17 @@ def scan_secrets(path, data):
     findings = []
     text = data.decode("latin-1")
     for lineno, line in enumerate(text.split("\n"), 1):
+        if len(line) > MAX_LINE:           # a minified blob: scan it in bounded windows (linear time)
+            wins = [line[i:i + MAX_LINE] for i in range(0, len(line), MAX_LINE - 200)]
+        else:
+            wins = [line]
+        findings += _scan_line(path, lineno, wins)
+    return findings
+
+
+def _scan_line(path, lineno, wins):
+    findings = []
+    for line in wins:
         rules = [rule for rule, pat in _SECRET_PATTERNS if pat.search(line)]
         if not rules:
             for m in _ASSIGNMENT.finditer(line):
@@ -80,14 +109,16 @@ def scan_secrets(path, data):
                     break
         for rule in rules[:1]:
             findings.append(Finding(path, lineno, rule, _MESSAGES[rule]))
+        if findings:
+            break                       # one finding per line, however many windows it spans
     return findings
 
 
 def check_forbidden_name(path, data, allow=()):
-    parts = [p for p in path.split("/") if p]
-    if not any(p.lower() in GUARDED_DIRS for p in parts[:-1]):
+    parts = [_fold(p) for p in path.split("/") if p]
+    if not any(p in GUARDED_DIRS for p in parts[:-1]):
         return []
-    if not any(p.lower() in FORBIDDEN_NAMES for p in parts):
+    if not any(p in FORBIDDEN_NAMES for p in parts):
         return []
     if data is not None:
         digest = hashlib.sha256(data).hexdigest()

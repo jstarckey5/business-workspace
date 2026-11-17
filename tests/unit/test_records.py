@@ -140,6 +140,13 @@ class ValidateBasicsTests(support.TempCase):
         self.assertEqual(len(e), 1)
         self.assertIn("duplicate", e[0].message)
 
+    def test_m8_a_deeply_nested_record_is_an_error_not_a_crash(self):
+        deep = "[" * 100000 + "]" * 100000          # under the 256 KiB record cap, over the parser's recursion limit
+        write(self.tmp, "records/tasks/tk_00000001.json", deep)
+        e = self.errors()
+        self.assertEqual(len(e), 1)
+        self.assertIn("nested", e[0].message)
+
     def test_yaml_object_tag_is_rejected_and_never_executed(self):
         sentinel = self.tmp / "SENTINEL"
         write(self.tmp, "records/tasks/tk_00000001.json", "!!python/object/apply:os.system ['touch %s']\n" % sentinel)
