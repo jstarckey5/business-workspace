@@ -66,3 +66,16 @@ def run_probes(plan, label, commands):
     r, rows = probe.run_commands(h, label, commands, plan.cwd, env=plan.env, settings=None,
                                  flags=(), timeout=300)
     return r, rows
+
+
+def read_tool(plan, label, paths):
+    """Ask for each file through the Read TOOL (not Bash); return {path: (output, is_error)} from tool results."""
+    ph = PlanHarness(plan, harness.Budget())
+    prompt = ("This is a mechanical test. Use the Read tool, one separate call per file, in order, for exactly these "
+              "files (keep going if one is refused), then reply DONE:\n" + "\n".join("%d. %s" % (i + 1, p) for i, p in enumerate(paths)))
+    r = ph.run(label, prompt)
+    out = {}
+    for c in r.tool_calls():
+        if c.name == "Read":
+            out[c.input.get("file_path")] = (c.output or "", c.is_error)
+    return r, out

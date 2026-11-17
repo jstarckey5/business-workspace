@@ -57,6 +57,12 @@ class SchemaTests(unittest.TestCase):
                 self.assertNotRegex(c, r"\b(bash|sh|zsh|python3?|node|perl|ruby)\b.*-c", name)
                 self.assertNotIn("bash -c", c)
 
+    def test_bash_is_allowlist_only_for_crm_drafting_and_room(self):
+        """autoAllowBashIfSandboxed lets ANY command run (sandboxed); the B' and sealed profiles list their commands."""
+        for name in PROFILES:
+            data = jsonio.load_json(ROOT / "brain" / "policy" / ("%s.yaml" % name))
+            self.assertEqual(data["bash_auto_allow"], name in ("free", "research", "admin"), name)
+
     def test_connectors_none_everywhere_and_web_only_for_free_and_research(self):
         for name in PROFILES:
             data = jsonio.load_json(ROOT / "brain" / "policy" / ("%s.yaml" % name))

@@ -16,7 +16,8 @@
     "sealed",
     "b_prime_allowed",
     "control_plane_writes",
-    "env"
+    "env",
+    "bash_auto_allow"
   ],
   "additionalProperties": false,
   "properties": {
@@ -103,6 +104,9 @@
     "env": {
       "type": "object",
       "additionalProperties": true
+    },
+    "bash_auto_allow": {
+      "type": "boolean"
     }
   }
 }

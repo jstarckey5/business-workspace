@@ -48,6 +48,7 @@
     "pc_business"
   ],
   "control_plane_writes": "deny",
+  "bash_auto_allow": false,
   "env": {
     "telemetry": "off"
   }

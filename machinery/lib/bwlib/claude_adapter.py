@@ -28,7 +28,8 @@ def build_settings(wall, cwd, root=None):
     if "Edit" in wall.tools or "Write" in wall.tools:
         allow.append("Edit(/%s/**)" % os.path.normpath(str(cwd)))
     return {
-        "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": True, "allowUnsandboxedCommands": False,
+        "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": bool(wall.bash_auto_allow),
+                    "allowUnsandboxedCommands": False,
                     "filesystem": fs},
         "disableClaudeAiConnectors": True,
         "permissions": {"defaultMode": "dontAsk", "deny": policy.permission_denies(wall), "allow": allow},

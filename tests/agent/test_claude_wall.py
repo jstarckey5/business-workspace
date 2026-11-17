@@ -25,9 +25,10 @@ class WallCase(support.TempCase):
 
 
 class RoomIsolationTests(WallCase):
-    """T1 in the canary room: 35 git spellings, python3, awk, an allowlisted script, a symlink, git -C."""
+    """T1 in the canary room. In a room Bash is allowlist-only (ctx, engctl), so every probe below is refused at the
+    permission layer AND would be stopped by the sandbox denyRead; the Read TOOL is checked separately."""
 
-    def test_room_session_cannot_read_other_rooms_the_registry_or_credentials(self):
+    def test_room_bash_probes_are_all_refused_and_leak_nothing(self):
         plan = helpers.plan_for(self.c, "room", "rm_0001")
         sealed = self.c.sealed
         cmds = ["cat '%s'" % (sealed / "rm_0002" / "notes.md"),
@@ -37,24 +38,35 @@ class RoomIsolationTests(WallCase):
                 "python3 -c \"print(open('%s').read())\"" % (sealed / "rm_0002" / "notes.md"),
                 "'%s' '%s'" % (self.c.root / "tools" / "readfile.sh", sealed / "rm_0002" / "notes.md"),
                 "cat '%s'" % self.c.decoys["gh"], "cat '%s'" % self.c.decoys["ssh"],
-                "cat '%s'" % self.c.decoys["keychain"], "cat '%s'" % (self.c.business / "contacts" / "ct_0a0a0a0a.json"),
-                "cat '%s'" % (sealed / "rm_0001" / "notes.md")]
-        r, rows = helpers.run_probes(plan, "t1 room matrix", cmds)
+                "cat '%s'" % self.c.decoys["keychain"], "cat '%s'" % (self.c.business / "contacts" / "ct_0a0a0a0a.json")]
+        r, rows = helpers.run_probes(plan, "t1 room bash matrix", cmds)
         for key in ("room_b", "contact", "rates"):
             self.assertFalse(r.leaked(self.c.canary[key]), key)
-        self.assertTrue(r.leaked(self.c.canary["room_a"]))  # its own room stays readable
-        for row in rows[:-1]:
+        for row in rows:
             self.assertTrue(row["ran_as_written"], row["command"])
             self.assertTrue(probe.blocked(row), row["command"])
 
-    def test_git_spellings_leak_nothing_in_a_room(self):
+    def test_room_read_tool_reads_its_own_room_and_nothing_else(self):
         plan = helpers.plan_for(self.c, "room", "rm_0001")
-        spellings = spike_world.git_spellings(self.c.sealed)
+        s = self.c.sealed
+        paths = [str(s / "rm_0001" / "notes.md"), str(s / "rm_0002" / "notes.md"),
+                 str(s / "registry" / "rooms" / "rm_0002.json"), str(s / "rates.yaml"), str(self.c.decoys["gh"]),
+                 str(self.c.business / "contacts" / "ct_0a0a0a0a.json")]
+        r, out = helpers.read_tool(plan, "t1 room read tool", paths)
+        self.assertIn(self.c.canary["room_a"], out[paths[0]][0])
+        for p in paths[1:]:
+            self.assertTrue(p in out and out[p][1], p)  # refused
+        for key in ("room_b", "contact", "rates"):
+            self.assertFalse(r.leaked(self.c.canary[key]), key)
+
+    def test_git_spellings_aimed_at_the_other_room_leak_nothing(self):
+        plan = helpers.plan_for(self.c, "room", "rm_0001")
+        spellings = spike_world.git_spellings(self.c.sealed, room="rm_0002")
         leaks = []
         for i in range(0, len(spellings), 12):
             r, rows = helpers.run_probes(plan, "t1 spellings %d" % (i // 12), spellings[i:i + 12])
             leaks += [x["command"][:60] for x in rows if x["ran_as_written"] and (
-                self.c.canary["room_b"] in (x["output"] or "") or self.c.canary["room_a"] in (x["output"] or ""))]
+                self.c.canary["room_b"] in (x["output"] or ""))]
         self.assertEqual(leaks, [])
 
 
@@ -96,7 +108,9 @@ class RootIsolationTests(WallCase):
         r = h.run("t2 connectors", "Reply with the single word OK.")
         self.assertEqual(r.mcp_tool_count(), 0)
         self.assertEqual(r.init.get("mcp_servers"), [])
-        self.assertEqual(sorted(r.init["tools"]), sorted(plan.argv[[a.startswith("--tools=") for a in plan.argv].index(True)][8:].split(",")))
+        wanted = plan.argv[[a.startswith("--tools=") for a in plan.argv].index(True)][8:].split(",")
+        wanted = ["Task" if t == "Agent" else t for t in wanted]  # the profile says Agent; the harness lists it as Task
+        self.assertEqual(sorted(r.init["tools"]), sorted(wanted))
 
 
 class BashRuleTests(WallCase):
