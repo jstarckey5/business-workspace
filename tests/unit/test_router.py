@@ -141,6 +141,13 @@ class PlantedTests(support.TempCase):
         got = self.check()
         self.assertIn("rule-no-cost-note", codes(got))
 
+    def test_a_register_with_eleven_invariants(self):
+        reg = self.root / "brain" / "facts" / "rules.json"
+        data = json.loads(reg.read_text())
+        data["rules"] = [r for r in data["rules"] if r["id"] != "IV-N15"]
+        reg.write_text(json.dumps(data))
+        self.assertTrue(any(i.code == "invariant" and "register" in i.message for i in self.check()))
+
     def test_register_entry_with_no_prune_path(self):
         reg = self.root / "brain" / "facts" / "rules.json"
         data = json.loads(reg.read_text())

@@ -1,0 +1,22 @@
+{
+  "agents": {
+    "claude": {
+      "verified": true,
+      "source": "DESIGN 1.1 and 10: Claude Code loads the CLAUDE.md of every directory from the working folder up (nested repos included) and follows an @AGENTS.md import [V, Claude Code 2.1.287]; CONTEXT.md is a file the root AGENTS.md tells the session to read, so it is counted wherever the root files load",
+      "walk": "ancestors",
+      "instruction_files": ["CLAUDE.md"],
+      "imports": {"CLAUDE.md": ["AGENTS.md"]},
+      "context_md": "root-and-below",
+      "unmeasured": ["~/.claude/CLAUDE.md (user level, outside the repo; a sealed launch does not inherit it)"]
+    },
+    "codex": {
+      "verified": false,
+      "source": "DESIGN 1.1 and DESIGN 5, documented facts used as data, UNVERIFIED (Codex 0.169.0 local primitives only, no agent session): in a nested repo Codex loads only that repo's AGENTS.md, not the main one; from a repo root down to the working folder it reads each directory's AGENTS.md; a user-level AGENTS.md in CODEX_HOME loads at the root, in a piece and in a room",
+      "walk": "repo-root-down",
+      "instruction_files": ["AGENTS.md"],
+      "imports": {},
+      "context_md": "root-only",
+      "unmeasured": ["~/.codex/AGENTS.md (user level, outside the repo; inherited unless a per-launch config home is used)"]
+    }
+  }
+}

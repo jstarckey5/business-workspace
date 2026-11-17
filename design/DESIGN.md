@@ -356,7 +356,7 @@ Ownership and re-runs are in `specs/TESTS.md` (the single table). Where a test n
 | Terminal-only by ancestry plus `/dev/tty` | The OS write-deny is the control; sentinel; optional human-presence factor | `design/DESIGN.md` 2.6 |
 | "Individually listed commands only" | Built-in read-only commands (`cat`, `grep`, `ls`, `git status`) run regardless of an allowlist, so room and drafting profiles deny them by bare name **and** fence shell output | `design/DESIGN.md` 6.4 |
 | Slices A to E, phases 0a to 5 | Specs 01 to 12; the crosswalk is in `design/reference/README.md` | `design/reference/README.md` |
-| `T0 to T3` reuse tiers | Renamed `L0 to L3` in the blueprint; keep the rename | `design/reference/README.md` |
+| `T0 to T3` reuse tiers | Renamed `L0 to L3` in the blueprint; keep the rename | `design/reference/clients-blueprint.md` 9 |
 
 ---
 

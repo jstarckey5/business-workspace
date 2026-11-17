@@ -5,8 +5,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import (VERSION, brain, clock, container, contextmd, doctor, engctl, identifiers, index, intake, jsonio, memory,
-               paths, people, pieces, pin, records, scan, status, tools, vendorsums)
+from . import (VERSION, audit, brain, budgets, clock, coldreview, container, contextmd, doctor, engctl, identifiers, index,
+               intake, jsonio, maintenance, memory, paths, people, pieces, pin, records, scan, status, tools, vendorsums)
 
 GIT_FALLBACK = "/usr/bin/git"
 
@@ -262,7 +262,8 @@ def cmd_status(argv):
             targets[pid] = d
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(targets)) as pool:
         fresh = dict(zip(targets, pool.map(status.freshness_line, targets.values())))
-    out = ["STATUS BOARD %s (you are %s)" % (today.isoformat(), me), "workspace: " + fresh[""]]
+    out = ["STATUS BOARD %s (you are %s)" % (today.isoformat(), me), "workspace: " + fresh[""],
+           status.maintenance_line(paths.state_dir(), today)]
     detail = []
     for pid, _repo, dest in rows:
         if wanted is not None and pid != wanted:
@@ -418,9 +419,69 @@ def cmd_brain(argv):
     return 2
 
 
+def cmd_audit(argv):
+    """`eng audit [--budgets | --no-record]`: the weekly audit (spec 03). A person runs it; it records the date for the
+    reminder in `eng status` unless told not to. `--budgets` prints the files each agent loads per working directory."""
+    if argv not in ([], ["--budgets"], ["--no-record"]):
+        print("usage: eng audit [--budgets | --no-record]", file=sys.stderr)
+        return 2
+    root = paths.tool_root()
+    cfg = _tools_config()
+    if argv == ["--budgets"]:
+        try:
+            loads, issues = budgets.report(root), budgets.check(root)
+        except budgets.BudgetError as e:
+            return _refusal("eng audit", e, "restore machinery/audit/agent-loading.json from version control")
+        print(budgets.render(loads))
+        if issues:
+            print(brain.render(issues))
+        return 1 if brain.failed(issues) else 0
+    issues = audit.run(root, identifiers=identifiers.provider(root, cfg), cfg=cfg)
+    print(audit.render(issues))
+    s = audit.summary(issues)
+    if argv != ["--no-record"]:
+        try:
+            maintenance.record_audit(paths.state_dir(), clock.today(), fails=s["fail"], warns=s["warn"])
+        except maintenance.MaintenanceError as e:
+            print("note: could not record this run (%s); the weekly reminder in eng status will not update" % e, file=sys.stderr)
+    return 1 if s["fail"] else 0
+
+
+def cmd_cold_review(argv):
+    """`eng cold-review <base> <head> --cost-note <file> [--reviewer R] [--author A] [--out <dir>]`: build the bundle for a
+    cold reviewer (the diff and the cost note, never the author's notes). Starts no agent."""
+    usage = ("usage: eng cold-review <base> <head> --cost-note <file> [--reviewer claude|codex] [--author claude|codex] "
+             "[--out <dir>]")
+    pos, opts, i = [], {}, 0
+    while i < len(argv):
+        a = argv[i]
+        if a in ("--cost-note", "--reviewer", "--author", "--out") and i + 1 < len(argv):
+            opts[a[2:].replace("-", "_")] = argv[i + 1]
+            i += 2
+        elif a.startswith("-"):
+            print(usage, file=sys.stderr)
+            return 2
+        else:
+            pos.append(a)
+            i += 1
+    if len(pos) != 2 or "cost_note" not in opts:
+        print(usage, file=sys.stderr)
+        return 2
+    author = opts.get("author")
+    reviewer = opts.get("reviewer") or ("claude" if author == "codex" else "codex")
+    out = Path(opts["out"]) if opts.get("out") else paths.state_dir() / "cold-review" / ("%s" % pos[1][:12].replace("/", "-"))
+    try:
+        bundle = coldreview.build_bundle(paths.tool_root(), pos[0], pos[1], opts["cost_note"], out, reviewer=reviewer,
+                                         author=author)
+    except coldreview.ColdReviewError as e:
+        return _refusal("eng cold-review", e, "eng cold-review <base> <head> --cost-note <file> (Cost:, Prevents: and Prune: lines)")
+    print(coldreview.how_to_start(bundle, reviewer))
+    return 0
+
+
 def main(argv):
     if not argv or argv[0] in ("-h", "--help"):
-        print("usage: eng <--version | doctor [--skip-tests] [--online] | test [--unit|--integration|--agent|--all] | vendor [--check|--write] | check-staged | status [piece] | intake <file>|--paste [--to <folder>] | index build [<folder>] | brain context|lookup|check | repin>")
+        print("usage: eng <--version | doctor [--skip-tests] [--online] | test [--unit|--integration|--agent|--all] | vendor [--check|--write] | check-staged | status [piece] | intake <file>|--paste [--to <folder>] | index build [<folder>] | brain context|lookup|check | audit [--budgets|--no-record] | cold-review <base> <head> --cost-note <file> | repin>")
         return 0 if argv else 2
     if argv[0] == "--version":
         print("business-workspace eng %s" % VERSION)
@@ -428,7 +489,7 @@ def main(argv):
     verbs = {"check-staged": cmd_check_staged, "test": cmd_test, "vendor": cmd_vendor, "doctor": cmd_doctor,
              "setup-record": cmd_setup_record, "repin": cmd_repin, "engctl": engctl.main, "config-get": cmd_config_get,
              "pieces": cmd_pieces, "status": cmd_status, "intake": cmd_intake, "index": cmd_index,
-             "brain": cmd_brain}
+             "brain": cmd_brain, "audit": cmd_audit, "cold-review": cmd_cold_review}
     if argv[0] not in verbs:
         print("eng: unknown verb %r. Next: eng --help" % argv[0], file=sys.stderr)
         return 2
