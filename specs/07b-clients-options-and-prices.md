@@ -1,5 +1,5 @@
 # Spec 07b: Clients piece, options and prices (slice B)
-**Depends on:** 07a, 05a. **Slice:** 2.
+**Depends on:** 07a, 05a, 09a (extends 09a's minimal claim record). **Slice:** 2.
 
 ## Goal
 From requirements to a sourced options pack with honest prices, the dial box, and the computed payee table.

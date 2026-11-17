@@ -14,6 +14,10 @@ Replace the local-primitive findings (`[V-local]`, Codex 0.169.0) with real agen
 7. History, session files and logs: location, off switch, purge; whether a free session can read them (the `denyRead` list).
 8. pty and `write_stdin`: can an agent holding a pty answer a typed challenge from the terminal-only verbs? (feeds W16)
 9. Headless use and the terms (OpenAI's wording; O-3).
+10. **Zero tools:** the real session's tool list with `features.*=false`: are `spawn_agent`, `list_agents`, `send_message`, apps, plugins, computer use and browser gone? (`debug prompt-input` still shows them with the flags, locally.)
+11. **Fence:** can a hook rewrite a tool result (T29 equivalent)? If not, Codex is `open-pieces-only` for good.
+12. **Credential strategy:** a per-launch `CODEX_HOME` holding only auth and a minimal config, with that path denied to commands (`:minimal` base plus the home set to none) on the real session; a user-level `AGENTS.md` does not load.
+13. Whether a sandboxed Codex command can read other processes' argument lists and environment (local test: yes) and what the launcher must therefore never put there (W20).
 
 ## Out of scope
 Implementation.

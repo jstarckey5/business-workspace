@@ -6,9 +6,9 @@ Close the design: attack what was built, reconcile the documents with reality, a
 
 ## In scope
 - A fresh review round (at least: security and mechanics against the built system on both agents; internal consistency by script and by reading; buildability and the two-person experience, including a timed cold open). Reviewers see only the repo and the tests, not the builder's notes. Report everything; disposition every finding (accepted, accepted with changes, deferred with a trigger, rejected with a reason).
-- Reconcile `design/DESIGN.md` with what was built (draft 5): every `[?]` resolved or listed as unverified; counts recounted from the tables; every cross-reference checked by the audit script.
+- Reconcile `design/DESIGN.md` with what was built (draft 7): every `[?]` resolved or listed as unverified; counts recounted from the tables; every cross-reference checked by the audit script.
 - The honest limits page: what was tested on which agent and version, with n; the size estimate against actual lines.
-- A short plain-language guide for both operators (one page: daily commands, free work, entering a piece, adding a piece, what the seal means, what to do when something blocks).
+- Update the week-one guide that 07d wrote (adding a piece and anything learnt since); do not write a second one.
 - Tag a release and archive the review log.
 
 ## Tests (write first)

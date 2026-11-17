@@ -10,7 +10,7 @@ Reference blueprint 4.2 (G6 to G8), 5, 6 (agents), 13, 15 (T6b, T10b, T11, T15 t
 ## In scope
 - `attack` playbook and `eng open <room> attack` (bundle directory outside the repo; reviewers fidelity and cost realism, the client's advocate, then security and privacy after yield data; headless runner or the interactive bundle-directory fallback; success only with exit 0, `is_error` false and structured output); findings, triage, dispositions; `--continue` resume; run ledger.
 - `package` playbook: record-id tokens, "Our judgement" blocks, "How sure we are", derived conflict block, jargon scan; renderer outside the session; `eng approve --pack` (send-time re-check, sent-file digest).
-- Records: recommendation (revisioned), client-event (decision, message), approvals (sign, pack, exception); G6 to G8; `eng intake --sent` and `--client-decision`.
+- Records: recommendation (revisioned), client-event (decision, message), approvals (sign, pack, exception); G6 to G8; `eng approve --sent` (kind client-message; the same verb as outreach's) and `eng intake --client-decision`.
 - Away delegation and absence exception; the **internal-call** records (positions, `needed_by`, `owner_override`) with validate enforcement that nothing is built until the outcome says who decided.
 
 ## Out of scope

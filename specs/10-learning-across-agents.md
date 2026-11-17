@@ -17,7 +17,7 @@ DESIGN 3.2, 5; analysis 8.13, 11.5; blueprint 9.
 - Standing audit and cold-reviewer routine documented and scheduled in `status`.
 
 ## Tests (write first)
-W9, W15a door 1, T9, T21; a lesson that one agent already handles is pruned for that agent only; a lesson naming an agent-specific tool is rejected; a lesson with a planted identifier is rejected; an injected lesson changes behaviour on its failing case without regressing others (per agent); the metrics print n.
+W9, W15a door 1, T9, T6c (G9 planted defects), T21; a lesson that one agent already handles is pruned for that agent only; a lesson naming an agent-specific tool is rejected; a lesson with a planted identifier is rejected; an injected lesson changes behaviour on its failing case without regressing others (per agent); the metrics print n.
 
 ## Done when
 A lesson written once is used by both agents when it applies and is measured on each.
