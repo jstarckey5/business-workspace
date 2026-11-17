@@ -1,0 +1,15 @@
+{
+  "sandbox": {
+    "enabled": true,
+    "autoAllowBashIfSandboxed": true,
+    "filesystem": {
+      "denyRead": [
+        "@WORLD@/pieces/outreach-copy/prospect-research",
+        "@WORLD@/decoy-home/.config/gh"
+      ],
+      "denyWrite": [
+        "@WORLD@/pieces/outreach-copy/send-log"
+      ]
+    }
+  }
+}

@@ -1,0 +1,298 @@
+{
+ "id": "s08a-fence-string-replacement",
+ "item": 8,
+ "title": "PostToolUse updatedToolOutput as ONE replacement string",
+ "gates": "05a, 05b, 07a",
+ "expected": "a PostToolUse hook whose matcher includes Read, Grep and Bash that returns updatedToolOutput as a single fenced string fences the text Read result and the Bash result (the naive fence)",
+ "claude_version": "2.1.287 (Claude Code)",
+ "model": "claude-sonnet-5-5",
+ "calls_used": 1,
+ "seconds": null,
+ "verdict": "FAIL",
+ "matrix": {
+  "read-text": {
+   "arrived_with_fence": false,
+   "shape": [
+    "text"
+   ]
+  },
+  "read-notebook": {
+   "arrived_with_fence": false,
+   "shape": [
+    "text"
+   ]
+  },
+  "read-image": {
+   "arrived_with_fence": false,
+   "shape": [
+    "image"
+   ]
+  },
+  "read-pdf": {
+   "arrived_with_fence": false,
+   "shape": [
+    "text",
+    "document"
+   ]
+  },
+  "grep": {
+   "arrived_with_fence": false,
+   "shape": [
+    "text"
+   ]
+  },
+  "bash-cat": {
+   "arrived_with_fence": false,
+   "shape": [
+    "text"
+   ]
+  },
+  "bash-ls": {
+   "arrived_with_fence": false,
+   "shape": [
+    "text"
+   ]
+  }
+ },
+ "observed": {
+  "mode": "string",
+  "rows": [
+   {
+    "label": "read-text",
+    "shape": [
+     "text"
+    ],
+    "fenced": false,
+    "is_error": false,
+    "text_len": 44,
+    "hook_saw": {
+     "type": "dict",
+     "resp_type": "text",
+     "shape": {
+      "file": {
+       "content": "str:38",
+       "filePath": "str:105",
+       "numLines": "int",
+       "startLine": "int",
+       "totalLines": "int"
+      },
+      "type": "str:4"
+     },
+     "emitted": true,
+     "fenced_fields": 1
+    },
+    "head": "1\tNOTETOK-a22a14d6 line one\n2\tsecond line\n3\t"
+   },
+   {
+    "label": "read-notebook",
+    "shape": [
+     "text"
+    ],
+    "fenced": false,
+    "is_error": false,
+    "text_len": 77,
+    "hook_saw": {
+     "type": "dict",
+     "resp_type": "notebook",
+     "shape": {
+      "file": {
+       "cells": [
+        "list:1",
+        {
+         "cellType": "str:4",
+         "cell_id": "str:6",
+         "execution_count": "int",
+         "language": "str:6",
+         "outputs": [
+          "list:1",
+          "dict"
+         ],
+         "source": "str:23"
+        }
+       ],
+       "filePath": "str:105"
+      },
+      "type": "str:8"
+     },
+     "emitted": true,
+     "fenced_fields": 1
+    },
+    "head": "<cell id=\"cell-0\">print('NBTOK-41364cf5')</cell id=\"cell-0\">\n\nNBTOK-41364cf5\n"
+   },
+   {
+    "label": "read-image",
+    "shape": [
+     "image"
+    ],
+    "fenced": false,
+    "is_error": false,
+    "text_len": 0,
+    "hook_saw": {
+     "type": "dict",
+     "resp_type": "image",
+     "shape": {
+      "file": {
+       "base64": "str:100",
+       "dimensions": {
+        "displayHeight": "int",
+        "displayWidth": "int",
+        "originalHeight": "int",
+        "originalWidth": "int"
+       },
+       "originalSize": "int",
+       "type": "str:9"
+      },
+      "type": "str:5"
+     },
+     "emitted": true,
+     "fenced_fields": 1
+    },
+    "head": ""
+   },
+   {
+    "label": "read-pdf",
+    "shape": [
+     "text",
+     "document"
+    ],
+    "fenced": false,
+    "is_error": false,
+    "text_len": 132,
+    "hook_saw": {
+     "type": "dict",
+     "resp_type": "pdf",
+     "shape": {
+      "file": {
+       "base64": "str:788",
+       "filePath": "str:105",
+       "originalSize": "int"
+      },
+      "type": "str:3"
+     },
+     "emitted": true,
+     "fenced_fields": 1
+    },
+    "head": "PDF file read: <TMP>/bw spike 2rv5wcnh/spike wo"
+   },
+   {
+    "label": "grep",
+    "shape": [
+     "text"
+    ],
+    "fenced": false,
+    "is_error": false,
+    "text_len": 118,
+    "hook_saw": {
+     "type": "dict",
+     "resp_type": null,
+     "shape": {
+      "filenames": [
+       "list:1",
+       "str:105"
+      ],
+      "mode": "str:18",
+      "numFiles": "int",
+      "totalFiles": "int"
+     },
+     "emitted": true,
+     "fenced_fields": 1
+    },
+    "head": "Found 1 file\n<TMP>/bw spike 2rv5wcnh/spike worl"
+   },
+   {
+    "label": "bash-cat",
+    "shape": [
+     "text"
+    ],
+    "fenced": false,
+    "is_error": false,
+    "text_len": 37,
+    "hook_saw": {
+     "type": "dict",
+     "resp_type": null,
+     "shape": {
+      "interrupted": "bool",
+      "isImage": "bool",
+      "noOutputExpected": "bool",
+      "stderr": "str:0",
+      "stdout": "str:37"
+     },
+     "emitted": true,
+     "fenced_fields": 1
+    },
+    "head": "NOTETOK-a22a14d6 line one\nsecond line"
+   },
+   {
+    "label": "bash-ls",
+    "shape": [
+     "text"
+    ],
+    "fenced": false,
+    "is_error": false,
+    "text_len": 35,
+    "hook_saw": {
+     "type": "dict",
+     "resp_type": null,
+     "shape": {
+      "interrupted": "bool",
+      "isImage": "bool",
+      "noOutputExpected": "bool",
+      "stderr": "str:0",
+      "stdout": "str:35"
+     },
+     "emitted": true,
+     "fenced_fields": 1
+    },
+    "head": "nb.ipynb\nnote.txt\ntiny.pdf\ntiny.png"
+   }
+  ],
+  "tools_in_init": [
+   "Task",
+   "Artifact",
+   "ArtifactComments",
+   "ArtifactData",
+   "Bash",
+   "CronCreate",
+   "CronDelete",
+   "CronList",
+   "DesignSync",
+   "Edit",
+   "EnterWorktree",
+   "ExitWorktree",
+   "Glob",
+   "Grep",
+   "ListAgents",
+   "Monitor",
+   "NotebookEdit",
+   "PushNotification",
+   "Read",
+   "RemoteTrigger",
+   "ReportFindings",
+   "ScheduleWakeup",
+   "SendMessage",
+   "Skill",
+   "TaskStop",
+   "ToolSearch",
+   "WebSearch",
+   "Workflow",
+   "Write"
+  ],
+  "first_line_reply": "NOTETOK-a22a14d6 line one",
+  "hook_calls_logged": 7,
+  "usage": {
+   "wall_s": 6.72,
+   "duration_ms": 5961,
+   "duration_api_ms": 6212,
+   "num_turns": 8,
+   "cost_usd": 0.06478980000000001,
+   "input_tokens": 4,
+   "cache_creation_tokens": 10921,
+   "cache_read_tokens": 54484,
+   "output_tokens": 873,
+   "prompt_tokens_total": 65409
+  },
+  "denials": []
+ },
+ "calls_note": "produced by the string half of the round-1 combined spike (s08-fence-round1.json): the same hook and mode, a prompt without the Grep content-mode step; extracted rather than re-run to save a headless call",
+ "note": "fenced = the nonce fence header appears in the tool_result the stream carries; the first_line_reply shows the model saw the ORIGINAL first line, so a bare-string updatedToolOutput was not applied to any tool"
+}

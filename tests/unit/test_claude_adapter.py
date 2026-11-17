@@ -1,0 +1,174 @@
+"""Spec 02a PR2: the Claude adapter renders the neutral wall as --settings JSON and a launch argv."""
+import json
+import unittest
+from pathlib import Path
+
+from tests import support, canary
+from bwlib import claude_adapter, policy
+
+ROOT = support.ROOT
+PROFILES = ("free", "research", "crm", "drafting", "room", "admin")
+FORBIDDEN_BARE = {"Read", "Edit", "Write", "Bash", "Glob", "Grep"}
+
+
+class AdapterCase(support.TempCase):
+    def setUp(self):
+        super().setUp()
+        self.c = canary.build(self.tmp)
+
+    def wall(self, name):
+        room = "rm_0001" if name == "room" else None
+        return policy.generate(policy.load_profile(self.c.root, name), self.c.policy_env(room=room)), room
+
+    def cwd(self, name):
+        return {"room": self.c.sealed / "rm_0001", "crm": self.c.business, "drafting": self.c.outreach}.get(name, self.c.root)
+
+    def settings(self, name):
+        w, _ = self.wall(name)
+        return claude_adapter.build_settings(w, cwd=self.cwd(name), root=self.c.root), w
+
+
+class SettingsTests(AdapterCase):
+    def test_sandbox_section_mirrors_the_wall_for_every_profile(self):
+        for name in PROFILES:
+            s, w = self.settings(name)
+            sb = s["sandbox"]
+            self.assertTrue(sb["enabled"], name)
+            self.assertTrue(sb["autoAllowBashIfSandboxed"], name)
+            self.assertIs(sb["allowUnsandboxedCommands"], False, name)
+            fs = sb["filesystem"]
+            self.assertEqual(fs["denyRead"], w.deny_read, name)
+            self.assertEqual(fs["denyWrite"], w.deny_write, name)
+            self.assertEqual(fs.get("allowRead", []), w.allow_read, name)
+            self.assertEqual(fs.get("allowWrite", []), w.allow_write, name)
+
+    def test_connectors_off_and_dontask_default_mode(self):
+        for name in PROFILES:
+            s, _ = self.settings(name)
+            self.assertIs(s["disableClaudeAiConnectors"], True)
+            self.assertEqual(s["permissions"]["defaultMode"], "dontAsk")
+
+    def test_no_forbidden_keys_anywhere(self):
+        for name in PROFILES:
+            s, _ = self.settings(name)
+            flat = json.dumps(s)
+            for bad in ("excludedCommands", "allowedDomains"):
+                self.assertNotIn(bad, flat, name)
+
+    def test_permission_deny_is_the_policy_rule_list(self):
+        for name in PROFILES:
+            s, w = self.settings(name)
+            self.assertEqual(s["permissions"]["deny"], policy.permission_denies(w), name)
+
+    def test_allow_rules_are_never_bare_tool_names(self):
+        for name in PROFILES:
+            s, _ = self.settings(name)
+            for rule in s["permissions"].get("allow", []):
+                self.assertNotIn(rule, FORBIDDEN_BARE, (name, rule))
+                self.assertIn("(", rule, (name, rule))
+
+    def test_edit_allow_is_scoped_to_the_working_directory_only(self):
+        for name in ("free", "crm", "drafting", "room", "admin"):
+            s, _ = self.settings(name)
+            edits = [r for r in s["permissions"]["allow"] if r.startswith("Edit(")]
+            self.assertEqual(edits, ["Edit(/%s/**)" % self.cwd(name)], name)
+        s, _ = self.settings("research")
+        self.assertEqual([r for r in s["permissions"].get("allow", []) if r.startswith("Edit(")], [])
+
+    def test_bash_allow_rules_use_the_quoted_absolute_form(self):
+        s, w = self.settings("room")
+        self.assertEqual([r for r in s["permissions"]["allow"] if r.startswith("Bash(")], policy.bash_allow_rules(w))
+        s, w = self.settings("free")
+        self.assertEqual([r for r in s["permissions"]["allow"] if r.startswith("Bash(")], [])
+
+    def test_web_tools_only_where_the_profile_allows_web(self):
+        for name in PROFILES:
+            w, _ = self.wall(name)
+            self.assertEqual(any(t in w.tools for t in ("WebSearch", "WebFetch")), name in ("free", "research"), name)
+
+    def test_paths_with_spaces_are_preserved(self):
+        s, w = self.settings("free")
+        self.assertTrue(any(" " in p for p in s["sandbox"]["filesystem"]["denyRead"]))
+
+    def test_is_json_serialisable_and_deterministic(self):
+        a, _ = self.settings("room")
+        b, _ = self.settings("room")
+        self.assertEqual(json.dumps(a, sort_keys=True), json.dumps(b, sort_keys=True))
+
+    def test_repo_project_settings_are_absent_or_equal_the_template(self):
+        """The builder's own folder must NOT enforce the wall while building (PLAN 2a: it is installed after the
+        real-data gate by `eng doctor --install-wall`). If it is installed, it must equal the template exactly."""
+        t = (ROOT / "machinery" / "templates" / "claude-project-settings.json").read_bytes()
+        f = ROOT / ".claude" / "settings.json"
+        if f.exists() and f.read_bytes() not in (t, b"{}\n"):
+            self.fail(".claude/settings.json is neither absent, empty, nor the template")
+
+    def test_committed_template_is_generic_and_has_no_machine_paths(self):
+        text = (ROOT / "machinery" / "templates" / "claude-project-settings.json").read_text()
+        for needle in ("/Users", "/home", "/var/", "/private"):
+            self.assertNotIn(needle, text)
+        data = json.loads(text)
+        self.assertIs(data["sandbox"]["allowUnsandboxedCommands"], False)
+        self.assertNotIn("hooks", data)  # hooks arrive with spec 04b, referenced as "$CLAUDE_PROJECT_DIR"/...
+
+
+class ArgvTests(AdapterCase):
+    def argv(self, name, mode="interactive", **kw):
+        w, room = self.wall(name)
+        return claude_adapter.build_argv(
+            claude="/opt/c laude/claude", wall=w, settings_file="/s dir/settings.json", mcp_file="/s dir/mcp.json",
+            append_file="/s dir/context.md", model="claude-sonnet-5-5", prompt="Begin the frame phase for room rm_0001.",
+            mode=mode, **kw)
+
+    def test_interactive_argv_shape(self):
+        a = self.argv("room")
+        self.assertEqual(a[0], "/opt/c laude/claude")
+        self.assertEqual(a[1], "Begin the frame phase for room rm_0001.")  # prompt before any variadic flag
+        self.assertIn("--strict-mcp-config", a)
+        self.assertEqual(a[a.index("--setting-sources") + 1], "project")
+        self.assertEqual(a[a.index("--settings") + 1], "/s dir/settings.json")
+        self.assertEqual(a[a.index("--mcp-config") + 1], "/s dir/mcp.json")
+        self.assertEqual(a[a.index("--permission-mode") + 1], "dontAsk")
+        self.assertEqual(a[a.index("--append-system-prompt-file") + 1], "/s dir/context.md")
+        self.assertEqual(a[a.index("--model") + 1], "claude-sonnet-5-5")
+        self.assertNotIn("-p", a)
+        self.assertNotIn("--no-session-persistence", a)
+
+    def test_headless_adds_print_and_no_persistence(self):
+        a = self.argv("room", mode="headless")
+        self.assertEqual(a[1:3], ["-p", "Begin the frame phase for room rm_0001."])
+        self.assertIn("--no-session-persistence", a)
+        self.assertEqual(a[a.index("--output-format") + 1], "stream-json")
+
+    def test_tools_use_the_equals_form_with_an_explicit_list(self):
+        for name in PROFILES:
+            w, _ = self.wall(name)
+            a = self.argv(name)
+            self.assertIn("--tools=" + ",".join(w.tools), a, name)
+            self.assertNotIn("--tools", a)
+
+    def test_user_setting_source_is_never_used_and_no_bare_read_allow_flag(self):
+        for name in PROFILES:
+            a = self.argv(name)
+            self.assertEqual(a[a.index("--setting-sources") + 1], "project")
+            self.assertNotIn("--allowedTools", a)
+            self.assertNotIn("--allowed-tools", a)
+            self.assertNotIn("--dangerously-skip-permissions", a)
+            self.assertNotIn("--allow-dangerously-skip-permissions", a)
+
+    def test_prompt_must_not_look_like_it_carries_client_text(self):
+        w, _ = self.wall("room")
+        for bad in ("", "x" * 600, "line1\nline2", "see /Users/someone/file"):
+            with self.assertRaises(claude_adapter.AdapterError, msg=repr(bad)):
+                claude_adapter.build_argv(claude="/c", wall=w, settings_file="/s", mcp_file="/m", append_file=None,
+                                          model="m", prompt=bad, mode="interactive")
+
+    def test_relative_paths_are_refused(self):
+        w, _ = self.wall("room")
+        with self.assertRaises(claude_adapter.AdapterError):
+            claude_adapter.build_argv(claude="claude", wall=w, settings_file="/s", mcp_file="/m", append_file=None,
+                                      model="m", prompt="ok", mode="interactive")
+
+
+if __name__ == "__main__":
+    unittest.main()

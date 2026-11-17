@@ -127,3 +127,13 @@ def tree_hash(root, skip=(".git",)):
             h.update(str(p.relative_to(root)).encode() + b"\0")
             h.update(p.read_bytes() + b"\0" + (b"x" if os.access(p, os.X_OK) else b"-"))
     return h.hexdigest()
+
+
+def ps_available():
+    """The build sandbox may forbid /bin/ps; tests that need the real process table skip there (and run in a
+    normal terminal: see docs/checklists/OWNER-TODO.md)."""
+    try:
+        r = subprocess.run(["/bin/ps", "-o", "lstart=", "-p", str(os.getpid())], capture_output=True, text=True)
+        return r.returncode == 0 and bool(r.stdout.strip())
+    except OSError:
+        return False

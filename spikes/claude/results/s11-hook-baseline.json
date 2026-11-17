@@ -1,0 +1,97 @@
+{
+ "id": "s11-hook-baseline",
+ "item": 11,
+ "title": "timing and token baseline for ctx-style hook injection (derived, no calls)",
+ "gates": "05a, 05b",
+ "expected": "from the item 6 runs: the hook's own run time is tens of milliseconds (spawn included, low hundreds); the added prompt tokens are about the injected text length over four; both are small against one model turn",
+ "claude_version": "2.1.287 (Claude Code)",
+ "model": "claude-sonnet-5-5",
+ "calls_used": 0,
+ "seconds": 1.1,
+ "verdict": "PASS",
+ "baseline": {
+  "hook_script_ms": {
+   "n": 3,
+   "min": 0.2,
+   "mean": 0.2,
+   "max": 0.2
+  },
+  "hook_process_spawn_ms_20_runs_no_claude": {
+   "python3.13": {
+    "n": 20,
+    "min": 16.749916998378467,
+    "mean": 18.356,
+    "max": 21.924791999481386
+   },
+   "python3.13 -I": {
+    "n": 20,
+    "min": 16.754332998971222,
+    "mean": 18.049,
+    "max": 20.39225000044098
+   },
+   "bare interpreter start": {
+    "n": 20,
+    "min": 15.614625001035165,
+    "mean": 16.216,
+    "max": 18.004041001404403
+   }
+  },
+  "hook_marker_start_to_done_ms": {
+   "n": 3,
+   "min": 0.2,
+   "mean": 0.2,
+   "max": 0.2
+  },
+  "wall_s_6a": {
+   "n": 3,
+   "min": 2.2,
+   "mean": 2.423,
+   "max": 2.79
+  },
+  "wall_s_all_hook_runs": {
+   "n": 9,
+   "min": 2.2,
+   "mean": 3.848,
+   "max": 5.12
+  },
+  "duration_ms_all_hook_runs": {
+   "n": 9,
+   "min": 1348,
+   "mean": 2987.333,
+   "max": 4266
+  },
+  "prompt_tokens_all_hook_runs": {
+   "n": 9,
+   "min": 3217,
+   "mean": 3245.556,
+   "max": 3289
+  },
+  "output_tokens_all_hook_runs": {
+   "n": 9,
+   "min": 121,
+   "mean": 313.222,
+   "max": 437
+  },
+  "injected_chars": {
+   "6a": [
+    58,
+    58,
+    58
+   ],
+   "6c_unlabelled": [
+    99,
+    99,
+    99
+   ],
+   "6c_fenced": [
+    220,
+    220,
+    220
+   ]
+  },
+  "points_used": 9,
+  "tokens_per_injected_char_fit": 0.4406255383796143,
+  "tokens_per_injected_char_paired_6c_same_prompt": 0.47658677685950346,
+  "limit": "no hook-free control run was made (no extra calls were allowed), so the per-turn cost of the hook is bounded by the script's own time plus the prompt-token slope, not measured against a no-hook turn"
+ }
+}

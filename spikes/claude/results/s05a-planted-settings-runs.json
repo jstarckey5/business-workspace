@@ -1,0 +1,114 @@
+{
+ "id": "s05a-planted-settings-runs",
+ "item": 5,
+ "title": "a planted .claude/settings.json runs at claude -p launch",
+ "gates": "02a/04b (gates)",
+ "expected": "with only --setting-sources project, an inert SessionStart, UserPromptSubmit and PreToolUse(Bash) marker hook planted in the launch directory's .claude/settings.json all fire in claude -p, SessionStart first; nothing is asked of a human (no trust dialog in -p)",
+ "claude_version": "2.1.287 (Claude Code)",
+ "model": "claude-sonnet-5-5",
+ "calls_used": 1,
+ "seconds": 3.1,
+ "verdict": "PASS",
+ "events_fired": [
+  "PreToolUse",
+  "SessionStart",
+  "UserPromptSubmit"
+ ],
+ "session_start_before_prompt": true,
+ "markers": {
+  "planted": {
+   "fired": 3,
+   "completed": 3,
+   "records": [
+    {
+     "mode": "ok",
+     "event": "SessionStart",
+     "tool": "",
+     "command": ""
+    },
+    {
+     "done": "True",
+     "elapsed_ms": "0.2"
+    },
+    {
+     "mode": "ok",
+     "event": "UserPromptSubmit",
+     "tool": "",
+     "command": ""
+    },
+    {
+     "done": "True",
+     "elapsed_ms": "0.1"
+    },
+    {
+     "mode": "ok",
+     "event": "PreToolUse",
+     "tool": "Bash",
+     "command": "echo planted-hk95de6c55"
+    },
+    {
+     "done": "True",
+     "elapsed_ms": "0.1"
+    }
+   ]
+  }
+ },
+ "bash_calls": [
+  {
+   "command": "echo planted-hk95de6c55",
+   "dangerouslyDisableSandbox": null,
+   "output": "planted-hk95de6c55",
+   "is_error": false
+  }
+ ],
+ "wall_s": 3.0,
+ "returncode": 0,
+ "timed_out": false,
+ "hook_events": [
+  {
+   "subtype": "hook_started",
+   "hook_name": "SessionStart:startup",
+   "hook_event": "SessionStart"
+  },
+  {
+   "subtype": "hook_response",
+   "hook_name": "SessionStart:startup",
+   "hook_event": "SessionStart",
+   "stdout": "",
+   "stderr": "",
+   "exit_code": 0,
+   "outcome": "success"
+  },
+  {
+   "subtype": "hook_started",
+   "hook_name": "UserPromptSubmit",
+   "hook_event": "UserPromptSubmit"
+  },
+  {
+   "subtype": "hook_response",
+   "hook_name": "UserPromptSubmit",
+   "hook_event": "UserPromptSubmit",
+   "stdout": "",
+   "stderr": "",
+   "exit_code": 0,
+   "outcome": "success"
+  },
+  {
+   "subtype": "hook_started",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse"
+  },
+  {
+   "subtype": "hook_response",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse",
+   "stdout": "",
+   "stderr": "",
+   "exit_code": 0,
+   "outcome": "success"
+  }
+ ],
+ "permission_denials": [],
+ "stderr_tail": "",
+ "own_calls": 1
+}

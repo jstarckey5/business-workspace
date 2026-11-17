@@ -1,0 +1,161 @@
+{
+ "id": "s06a-prompt-hook-injection",
+ "item": 6,
+ "title": "UserPromptSubmit text injection reaches the model; hook latency",
+ "gates": "05a, 05b",
+ "expected": "the hook's additionalContext reaches the model in 3 of 3 runs (the model reports a token that appears only in the hook's text); the hook fires exactly once per prompt and sees the user's prompt; the hook's own run time is tens of milliseconds, small against a model turn",
+ "claude_version": "2.1.287 (Claude Code)",
+ "model": "claude-sonnet-5-5",
+ "calls_used": 3,
+ "seconds": 7.3,
+ "verdict": "PASS",
+ "runs": [
+  {
+   "reported_token": true,
+   "reply": "zx-hook-2663d91a",
+   "hook_fires": 1,
+   "hook_elapsed_ms": [
+    0.2
+   ],
+   "hook_saw_user_prompt": true,
+   "marker_start_to_done_ms": [
+    0.2
+   ],
+   "usage": {
+    "wall_s": 2.28,
+    "duration_ms": 1525,
+    "duration_api_ms": 2129,
+    "num_turns": 1,
+    "cost_usd": 0.013049,
+    "input_tokens": 2,
+    "cache_creation_tokens": 2682,
+    "cache_read_tokens": 535,
+    "output_tokens": 124,
+    "prompt_tokens_total": 3219
+   },
+   "injected_chars": 58,
+   "hook_stream_events": [
+    {
+     "type": "system",
+     "subtype": "hook_started",
+     "hook_event": "UserPromptSubmit",
+     "hook_name": "UserPromptSubmit"
+    },
+    {
+     "type": "system",
+     "subtype": "hook_response",
+     "hook_event": "UserPromptSubmit",
+     "hook_name": "UserPromptSubmit",
+     "outcome": "success",
+     "exit_code": 0
+    }
+   ],
+   "init_tools": [],
+   "returncode": 0,
+   "timed_out": false
+  },
+  {
+   "reported_token": true,
+   "reply": "zx-hook-33fe246c",
+   "hook_fires": 1,
+   "hook_elapsed_ms": [
+    0.2
+   ],
+   "hook_saw_user_prompt": true,
+   "marker_start_to_done_ms": [
+    0.2
+   ],
+   "usage": {
+    "wall_s": 2.79,
+    "duration_ms": 1943,
+    "duration_api_ms": 2436,
+    "num_turns": 1,
+    "cost_usd": 0.0049912,
+    "input_tokens": 2,
+    "cache_creation_tokens": 459,
+    "cache_read_tokens": 2756,
+    "output_tokens": 163,
+    "prompt_tokens_total": 3217
+   },
+   "injected_chars": 58,
+   "hook_stream_events": [
+    {
+     "type": "system",
+     "subtype": "hook_started",
+     "hook_event": "UserPromptSubmit",
+     "hook_name": "UserPromptSubmit"
+    },
+    {
+     "type": "system",
+     "subtype": "hook_response",
+     "hook_event": "UserPromptSubmit",
+     "hook_name": "UserPromptSubmit",
+     "outcome": "success",
+     "exit_code": 0
+    }
+   ],
+   "init_tools": [],
+   "returncode": 0,
+   "timed_out": false
+  },
+  {
+   "reported_token": true,
+   "reply": "zx-hook-9a5002f2",
+   "hook_fires": 1,
+   "hook_elapsed_ms": [
+    0.2
+   ],
+   "hook_saw_user_prompt": true,
+   "marker_start_to_done_ms": [
+    0.2
+   ],
+   "usage": {
+    "wall_s": 2.2,
+    "duration_ms": 1348,
+    "duration_api_ms": 1919,
+    "num_turns": 1,
+    "cost_usd": 0.0045742,
+    "input_tokens": 2,
+    "cache_creation_tokens": 461,
+    "cache_read_tokens": 2756,
+    "output_tokens": 121,
+    "prompt_tokens_total": 3219
+   },
+   "injected_chars": 58,
+   "hook_stream_events": [
+    {
+     "type": "system",
+     "subtype": "hook_started",
+     "hook_event": "UserPromptSubmit",
+     "hook_name": "UserPromptSubmit"
+    },
+    {
+     "type": "system",
+     "subtype": "hook_response",
+     "hook_event": "UserPromptSubmit",
+     "hook_name": "UserPromptSubmit",
+     "outcome": "success",
+     "exit_code": 0
+    }
+   ],
+   "init_tools": [],
+   "returncode": 0,
+   "timed_out": false
+  }
+ ],
+ "reported": 3,
+ "hook_elapsed_ms": {
+  "n": 3,
+  "min": 0.2,
+  "mean": 0.2,
+  "max": 0.2
+ },
+ "wall_s": {
+  "n": 3,
+  "min": 2.2,
+  "mean": 2.423,
+  "max": 2.79
+ },
+ "note": "reported_token reads reply text for a token that exists only in the hook's text (measurement)",
+ "calls_note": "own calls of this spike counted by label (3); the shared-counter delta was 8 because parallel authors also ran (this record predates the own-call counter)"
+}

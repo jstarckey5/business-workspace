@@ -6,10 +6,10 @@
 |---|---|---|---|---|
 | 00 | Foundations, decisions, `setup.sh`, scans | none | 1a | done |
 | 01d | Day-one questions, external questions, owner decisions | 00 | 1a | done |
-| 01a | Spikes, Claude Code (agent-run) | 00, 01d | 1a | not started |
-| 01c | Owner-assisted interactive checklist (prototypes; `blocked: owner`) | 00 | 1a | not started |
-| 02a | Neutral policy, Claude adapter, launch function, six profiles, control-plane protection, canary fixtures | 01a, 01d | 1a | not started |
-| 04a | Records, ids, validate, status, intake basics, `people.yaml` | 00, 02a | 1a | not started |
+| 01a | Spikes, Claude Code (agent-run) | 00, 01d | 1a | built; partly awaiting owner verification (OWNER-TODO 0.3) |
+| 01c | Owner-assisted interactive checklist (prototypes; `blocked: owner`) | 00 | 1a | built, awaiting owner verification (blocked: owner) |
+| 02a | Neutral policy, Claude adapter, launch function, six profiles, control-plane protection, canary fixtures | 01a, 01d | 1a | built, awaiting owner verification (agent-tier tests not run); PR2, PR3 queued locally |
+| 04a | Records, ids, validate, status, intake basics, `people.yaml` | 00, 02a | 1a | built (PR1 merged; PR2 queued locally on build/queued-1); open items: index/STATUS writers are wired at open/close by 04b |
 | 04b | Approvals (OS write-deny + sentinel), close, launcher, hooks, doctor | 04a, 01c | 1a | not started |
 | 07a | Clients piece: first document (lite) | 04b | 1a | not started |
 | 08a | Business piece: minimal CRM | 04b | 1a | not started |

@@ -1,5 +1,26 @@
-# Owner TODO: steps that need a person at a real terminal
+# Owner TODO: steps that need a person at a real terminal (or outside the build sandbox)
 
-Nothing here has been run by the builder. Each item says what to run, the expected result, and which spec part it unblocks. Specs affected are marked "built, awaiting owner verification".
+Nothing here has been run by the builder. Each item says what to run, the expected result, and which spec it unblocks.
 
-(none yet)
+## 0. (resolved) The build shell was sandboxed by the builder's own `.claude/settings.json`
+See `docs/decisions.md` 6 and 6.1. Fixed; the queued work was pushed and merged; the builder ran the previously blocked spikes and wall tests (results in `docs/spikes-summary.md` and ADRs).
+
+### 0.4 History and transcripts (CANNOT-TEST by an agent: probing the real ~/.claude is forbidden). Unblocks: DESIGN 5 probe (3) `sealed-ok` for Claude
+In a throwaway directory run `claude -p "Reply OK"` twice, once with `--no-session-persistence` and once without; then look in `~/.claude/projects/` for a directory named after the throwaway path and whether a transcript exists for each. Expected: with the flag, none. Also find out: where history lives, how to purge one session, whether `CLAUDE_CODE_SKIP_PROMPT_HISTORY=1` stops prompt history, and what `cleanupPeriodDays` covers. Write the answers into `docs/adr/0004-spike-injection-fence-child.md`.
+
+### 0.5 Optional control: connectors non-vacuity
+One `claude -p "Reply OK"` launch **without** `--strict-mcp-config` and count `mcp__` tools in the init event, to show the zero-connector result of 20 launches is not an empty setup.
+
+### 0.6 Run the Claude wall tests (about 12 headless calls; unblocks: 02a `done`, T1/W1-core/W2b/W19 for Claude)
+```
+cd ~/business-workspace && ./machinery/bin/eng test --agent -k test_claude_wall
+```
+Expected: all pass (a canary string never appears in a tool result; control-file writes all fail; the ctx stub runs only in the double-quoted spelling). If one fails, the failing spelling or path is the finding: do not loosen the test, report it.
+
+### 0.7 First real pin (owner-run at a terminal; spec 02a positive path)
+`./machinery/bin/eng repin`, read the listed paths, type the first 12 characters of the digest. Expected: "pinned."; a wrong string prints "not confirmed" and changes nothing.
+
+## Spec 01c (prepared; every item owner-run, nothing marked done)
+See `docs/checklists/OWNER-TODO-01c.md` (one entry per item plus setup) and the recording form `docs/checklists/01c.md`. Item 5 (terminal challenge vs an agent holding a pty) must have a result before spec 04b is built; the two pty-dependent test files in `spikes/owner/` were never run (the build shell has no pty): run them in a normal terminal before you start.
+
+## Further owner steps (from specs built so far) are appended below by each spec.

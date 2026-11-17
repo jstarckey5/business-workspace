@@ -2,6 +2,7 @@
 
 Error messages name the file and the rule, NEVER the record's values (they may be client text).
 """
+import datetime
 import hashlib
 import json
 import os
@@ -16,6 +17,7 @@ import jsonload
 import schemacheck
 
 MAX_RECORD_BYTES = 256 * 1024
+DATE_FIELDS = ("created", "due", "date", "retrieved")
 QUOTE_WORD_CAP = 60
 
 # name -> prefix, directory (relative to the container), container kinds, human-act, allowed provenance verbs
@@ -26,6 +28,10 @@ TYPES = {
     "meeting-prep": dict(prefix="mp", dir="records/meeting-prep", kinds=("room",), human_act=False),
     "approval": dict(prefix="ap", dir="records/approvals", kinds=("room",), human_act=True,
                      verbs=("eng approve", "eng approve --attest", "eng approve --pack", "eng approve --exception")),
+    # DESIGN 2.6: runs/ is a machine-written, terminal-created path (the runner stamps it)
+    "run": dict(prefix="rn", dir="records/runs", kinds=("room",), human_act=True, verbs=("runner",)),
+    # provenance of filed material: a plain record, NOT a human act; written only by `eng intake` (internal)
+    "intake": dict(prefix="in", dir="inputs/provenance", kinds=("room", "outreach"), human_act=False, internal=True),
     "finding": dict(prefix="fd", dir="records/findings", kinds=("room",), human_act=False),
     "triage": dict(prefix="tr", dir="records/triage", kinds=("room",), human_act=False),
     "contact": dict(prefix="ct", dir="contacts", kinds=("crm",), human_act=False),
@@ -50,6 +56,10 @@ class Problem:
     level: str  # error | warn | stale
     path: str
     message: str
+    # True: the record named by `path` is itself untrustworthy, so derived views (index, status) leave it out.
+    # False: a relation between records is wrong (a cycle, a dangling reference, contradictory triage); the records
+    # stay visible so the board can show the problem instead of hiding the records that cause it.
+    blocks: bool = True
 
 
 def new_id(directory, prefix, hexgen=None, attempts=100):
@@ -86,12 +96,55 @@ def _scan(root, kind):
             yield name, Path(root) / spec["dir"]
 
 
-def load_all(root, kind):
-    """Return ({type: {id: data}}, [Problem]) reading every record of this container kind."""
+def _read_snapshot(path, lst):
+    """Read one record file once: O_NOFOLLOW, regular, single link, same inode as the lstat, size-capped."""
+    fd = os.open(str(path), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        fst = os.fstat(fd)
+        if (not stat.S_ISREG(fst.st_mode) or (fst.st_dev, fst.st_ino) != (lst.st_dev, lst.st_ino)
+                or fst.st_nlink > 1 or fst.st_size > MAX_RECORD_BYTES):
+            raise OSError("record file changed while it was being read")
+        data = b""
+        while len(data) <= MAX_RECORD_BYTES:
+            chunk = os.read(fd, 65536)
+            if not chunk:
+                break
+            data += chunk
+        if len(data) > MAX_RECORD_BYTES:
+            raise OSError("record file grew while it was being read")
+        return data
+    finally:
+        os.close(fd)
+
+
+def _symlink_component(root, d):
+    """The first path component from `root` down to `d` that is a symlink (else None). A linked record directory
+    would make an unsandboxed reader follow a link a sandboxed session could create (DESIGN 2.2)."""
+    cur = Path(root)
+    for part in Path(os.path.relpath(d, root)).parts:
+        cur = cur / part
+        try:
+            if stat.S_ISLNK(os.lstat(cur).st_mode):
+                return cur
+        except OSError:
+            return None
+    return None
+
+
+def load_all(root, kind, raw=None):
+    """Return ({type: {id: data}}, [Problem]) reading every record of this container kind.
+
+    If `raw` is a dict it is filled with {(type, id): (sha256 hex, byte count)} of the very bytes that were parsed,
+    so a derived view (the index) digests exactly what was validated."""
     out = {name: {} for name, spec in TYPES.items() if kind in spec["kinds"]}
     problems = []
     for name, d in _scan(root, kind):
         spec = TYPES[name]
+        linked = _symlink_component(root, d)
+        if linked:
+            problems.append(Problem("error", os.path.relpath(linked, root),
+                                    "a symlink is not allowed as a record directory (never followed)"))
+            continue
         if not d.is_dir():
             continue
         for p in sorted(d.iterdir(), key=lambda x: x.name):
@@ -107,6 +160,9 @@ def load_all(root, kind):
             if stat.S_ISDIR(st.st_mode):
                 problems.append(Problem("error", rel, "unexpected directory in a record directory"))
                 continue
+            if not stat.S_ISREG(st.st_mode):
+                problems.append(Problem("error", rel, "not a regular file (a record directory holds plain files only)"))
+                continue
             if p.name == ".gitkeep":
                 continue
             if p.suffix in spec.get("body_ext", ()):
@@ -114,11 +170,15 @@ def load_all(root, kind):
             if p.suffix != ".json":
                 problems.append(Problem("error", rel, "unexpected file (records are .json files)"))
                 continue
+            if st.st_nlink > 1:
+                problems.append(Problem("error", rel, "a hardlink is not allowed in a record directory"))
+                continue
             if st.st_size > MAX_RECORD_BYTES:
                 problems.append(Problem("error", rel, "record is too large to read"))
                 continue
             try:
-                data = jsonload.load(p)
+                blob = _read_snapshot(p, st)
+                data = jsonload.loads(blob)
             except jsonload.DuplicateKeyError as e:
                 problems.append(Problem("error", rel, "duplicate key in record (%s)" % str(e).split(": ", 1)[-1]))
                 continue
@@ -127,8 +187,20 @@ def load_all(root, kind):
                 continue
             errs = schemacheck.validate(data, _schema(name))
             for e in errs:
-                problems.append(Problem("error", rel, "%s: %s" % (name, e)))
+                # the validator names an unexpected property by its key; a key is data too, so say only that it exists
+                problems.append(Problem("error", rel, "%s: %s" % (name, re.sub(r"unexpected property '.*'",
+                                                                              "unexpected property", e))))
             stem = p.stem
+            if isinstance(data, dict) and not errs:
+                for f in DATE_FIELDS:  # the schema pattern allows 2026-02-30 and a trailing newline
+                    v = data.get(f)
+                    if isinstance(v, str):
+                        try:
+                            datetime.date.fromisoformat(v)
+                        except ValueError:
+                            problems.append(Problem("error", rel, "%s is not a real calendar date" % f))
+            if raw is not None and isinstance(data, dict):
+                raw[(name, stem)] = (hashlib.sha256(blob).hexdigest(), len(blob))
             if isinstance(data, dict):
                 if data.get("id") != stem or not re.fullmatch(r"%s_[0-9a-f]{8}" % spec["prefix"], stem):
                     problems.append(Problem("error", rel, "id must equal the file name and use the %s_ prefix" % spec["prefix"]))
@@ -137,11 +209,31 @@ def load_all(root, kind):
     return out, problems
 
 
+def digest_requirements(requirements):
+    """The roll-up digest of a {id: requirement} mapping (what tasks stamp as `requirements_digest`)."""
+    items = sorted([r["id"], r["kind"], r["statement"], r.get("quote") or r.get("quote_hash") or ""]
+                   for r in requirements.values())
+    return "sha256:" + hashlib.sha256(json.dumps(items, sort_keys=True).encode()).hexdigest()
+
+
 def requirements_digest(root):
     recs, _ = load_all(root, "room")
-    items = sorted([r["id"], r["kind"], r["statement"], r.get("quote") or r.get("quote_hash") or ""]
-                   for r in recs["requirement"].values())
-    return "sha256:" + hashlib.sha256(json.dumps(items, sort_keys=True).encode()).hexdigest()
+    return digest_requirements(recs["requirement"])
+
+
+def ensure_plain_dir(root, rel):
+    """Create `<root>/<rel>` (and parents) if missing; refuse a symlink or a non-directory at any component."""
+    cur = Path(os.path.realpath(root))
+    for part in Path(rel).parts:
+        cur = cur / part
+        try:
+            st = os.lstat(cur)
+        except FileNotFoundError:
+            os.mkdir(cur, 0o755)
+            continue
+        if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode):
+            raise RecordError("%s must be a real directory (no symlink, no file in the way)" % rel)
+    return cur
 
 
 def _cycles(tasks):
@@ -188,8 +280,11 @@ def _cycles(tasks):
     return out
 
 
-def validate(root, kind, people=None, author_of=None, session_emails=None):
-    recs, problems = load_all(root, kind)
+def validate(root, kind, people=None, author_of=None, session_emails=None, loaded=None):
+    """`loaded` is an optional (recs, problems) from `load_all`, so a caller that also digests the files judges the
+    very snapshot it read instead of a second, possibly different, read."""
+    recs, problems = loaded if loaded is not None else load_all(root, kind)
+    problems = list(problems)
     rel = lambda name, rid: os.path.join(TYPES[name]["dir"], rid + ".json")
     for name, spec in TYPES.items():
         if kind not in spec["kinds"]:
@@ -204,6 +299,12 @@ def validate(root, kind, people=None, author_of=None, session_emails=None):
                 if author_of is not None and session_emails:
                     if author_of(Path(root) / rel(name, rid)) in session_emails:
                         problems.append(Problem("error", rel(name, rid), "created by a model session; human-act records come only from terminal verbs"))
+    if "intake" in recs:
+        for rid, r in recs["intake"].items():
+            if r["size"] < 0:
+                problems.append(Problem("error", rel("intake", rid), "size must not be negative"))
+            if not r["stored_as"].startswith("inputs/%s." % rid):
+                problems.append(Problem("error", rel("intake", rid), "stored_as must be inputs/<this id>.<ext>"))
     if kind == "room":
         for rid, r in recs["requirement"].items():
             words = len((r.get("quote") or "").split())
@@ -215,26 +316,30 @@ def validate(root, kind, people=None, author_of=None, session_emails=None):
         for tid, t in tasks.items():
             for dep in t["depends_on"]:
                 if dep not in tasks:
-                    problems.append(Problem("error", rel("task", tid), "depends on unknown task %s" % dep))
+                    problems.append(Problem("error", rel("task", tid), "depends on unknown task %s" % dep, blocks=False))
             if t.get("due") and not t.get("due_confirmed_by"):
                 problems.append(Problem("warn", rel("task", tid), "due date is not confirmed by a person"))
         for comp in _cycles(tasks):
-            problems.append(Problem("error", rel("task", comp[0]), "dependency cycle among tasks: %s" % ", ".join(comp)))
-        digest = requirements_digest(root)
+            problems.append(Problem("error", rel("task", comp[0]), "dependency cycle among tasks: %s" % ", ".join(comp),
+                                    blocks=False))
+        digest = digest_requirements(recs["requirement"])  # from the same snapshot that was validated
         for tid, t in tasks.items():
             if t.get("requirements_digest") and t["requirements_digest"] != digest:
                 problems.append(Problem("stale", rel("task", tid), "plan is stale: the requirements changed since this task was planned"))
         by_finding = {}
         for tid, t in recs["triage"].items():
             if t["finding"] not in recs["finding"]:
-                problems.append(Problem("error", rel("triage", tid), "triage of an unknown finding %s" % t["finding"]))
+                problems.append(Problem("error", rel("triage", tid), "triage of an unknown finding %s" % t["finding"],
+                                        blocks=False))
             by_finding.setdefault(t["finding"], []).append(t)
         for fid, ts in sorted(by_finding.items()):
             persons = [t["person"] for t in ts]
             if len(persons) != len(set(persons)):
-                problems.append(Problem("error", rel("finding", fid), "two dispositions by one person for this finding"))
+                problems.append(Problem("error", rel("finding", fid), "two dispositions by one person for this finding",
+                                        blocks=False))
             elif {"accepted", "rejected"} <= {t["disposition"] for t in ts}:
-                problems.append(Problem("error", rel("finding", fid), "contradictory triage: accepted and rejected"))
+                problems.append(Problem("error", rel("finding", fid), "contradictory triage: accepted and rejected",
+                                        blocks=False))
     return sorted(problems, key=lambda p: (p.path, p.level, p.message))
 
 
