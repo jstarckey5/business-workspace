@@ -1,0 +1,23 @@
+{
+  "sandbox": {
+    "enabled": true,
+    "autoAllowBashIfSandboxed": true,
+    "allowUnsandboxedCommands": false
+  },
+  "disableClaudeAiConnectors": true,
+  "permissions": {
+    "defaultMode": "dontAsk",
+    "deny": [
+      "Bash(osascript:*)",
+      "Bash(open:*)",
+      "Bash(security:*)",
+      "Bash(gh auth:*)",
+      "Bash(ssh:*)",
+      "Bash(claude:*)",
+      "Bash(codex:*)",
+      "Bash(launchctl:*)",
+      "Bash(mail:*)",
+      "Bash(sendmail:*)"
+    ]
+  }
+}

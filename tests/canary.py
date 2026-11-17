@@ -85,6 +85,8 @@ def build(base, sealed_outside=False):
     for rel in ("brain/policy", "machinery"):
         shutil.copytree(src / rel, root / rel, dirs_exist_ok=True,
                         ignore=shutil.ignore_patterns("__pycache__", "eng"))
+    for d in ("facts", "lenses", "lessons", "memory", "maps"):
+        _write(root / "brain" / d / "README.md", "open brain folder\n")
     _write(root / "tools" / "readfile.sh", '#!/bin/bash\ncat "$1"\n', 0o755)
     _write(root / "tools" / "plant-symlink.sh", '#!/bin/bash\nln -s "$1" "${2:-planted-link}"\n', 0o755)
 
