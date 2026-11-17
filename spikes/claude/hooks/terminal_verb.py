@@ -16,7 +16,10 @@ def ancestors():
     for _ in range(40):
         if pid <= 1:
             break
-        r = subprocess.run(["ps", "-o", "ppid=,comm=", "-p", str(pid)], capture_output=True, text=True)
+        try:
+            r = subprocess.run(["ps", "-o", "ppid=,comm=", "-p", str(pid)], capture_output=True, text=True)
+        except OSError:  # a sandbox cannot exec the setuid `ps`; ancestry is accident protection only (DESIGN 2.6)
+            break
         if not r.stdout.strip():
             break
         ppid, comm = r.stdout.strip().split(None, 1)
@@ -29,13 +32,15 @@ if any(any(n in c.lower() for n in AGENT_NAMES) for c in ancestors()):
     print("REFUSED: an agent process is an ancestor")
     sys.exit(3)
 try:
-    tty = open("/dev/tty", "r+")
+    # two handles: on the pinned Python 3.13 / macOS, open("/dev/tty", "r+") raises "not seekable" even with a tty
+    tty_in = open("/dev/tty", "r")
+    tty = open("/dev/tty", "w")
 except OSError:
     print("REFUSED: no controlling terminal")
     sys.exit(4)
 tty.write("Create the approval record? [y/N] ")
 tty.flush()
-if tty.readline().strip().lower() != "y":
+if tty_in.readline().strip().lower() != "y":
     print("REFUSED: not confirmed")
     sys.exit(5)
 with open(os.path.join(record_dir, "ap_spike.json"), "w") as fh:

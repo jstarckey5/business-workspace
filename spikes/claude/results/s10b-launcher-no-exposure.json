@@ -1,0 +1,106 @@
+{
+ "id": "s10b-launcher-no-exposure",
+ "item": 10,
+ "title": "Launcher prototype: opaque id only on argv and env (no model call)",
+ "gates": "04b launcher, W20",
+ "expected": "after exec, a SECOND process (the sysctl reader, ps, ps eww, lsof) finds NO alias, client text or planted token on the agent's argv or environment, only the opaque room id (and, in file mode, a path in the 0600 hand-off directory); the first prompt arrives intact by digest. In the window BEFORE exec the launcher's own argv shows an alias given on the command line (so the alias is read from stdin) and its environment is its parent's (documented residual)",
+ "claude_version": "2.1.287 (Claude Code)",
+ "model": "claude-sonnet-5-5",
+ "calls_used": 0,
+ "seconds": 0.2,
+ "verdict": "PASS",
+ "observed": {
+  "file": {
+   "ready": true,
+   "prompt_digest_matches": true,
+   "prompt_file_mode": "0600",
+   "prompt_file_consumed": true,
+   "stdin_isatty": false,
+   "opaque_id_on_argv": true,
+   "leaks": {
+    "sysctl": [],
+    "ps": [],
+    "ps_env": [],
+    "lsof": []
+   },
+   "controls": {
+    "sysctl_shows_argv_and_env": true,
+    "sysctl_shows_opaque_id": true,
+    "lsof_shows_cwd": true
+   },
+   "readers_available": {
+    "sysctl": true,
+    "ps": false,
+    "lsof": true
+   },
+   "handoff_dir_left_with": [],
+   "cwd_line": "4 129099577 /private/tmp/claude-501/bw spike 6nwwxr3p/launcher/rooms/rm_0a1b2c3d",
+   "cwd_reveals_only_opaque_id": true,
+   "agent_argv_shape": [
+    "<path>/Python",
+    "<path>/standin_agent.py",
+    "--room",
+    "rm_0a1b2c3d",
+    "--prompt-file",
+    "<path>/rm_0a1b2c3d-d944d8508758.prompt"
+   ]
+  },
+  "stdin": {
+   "ready": true,
+   "prompt_digest_matches": true,
+   "prompt_file_mode": null,
+   "prompt_file_consumed": null,
+   "stdin_isatty": false,
+   "opaque_id_on_argv": true,
+   "leaks": {
+    "sysctl": [],
+    "ps": [],
+    "ps_env": [],
+    "lsof": []
+   },
+   "controls": {
+    "sysctl_shows_argv_and_env": true,
+    "sysctl_shows_opaque_id": true,
+    "lsof_shows_cwd": true
+   },
+   "readers_available": {
+    "sysctl": true,
+    "ps": false,
+    "lsof": true
+   },
+   "handoff_dir_left_with": [],
+   "cwd_line": "4 129099577 /private/tmp/claude-501/bw spike 6nwwxr3p/launcher/rooms/rm_0a1b2c3d",
+   "cwd_reveals_only_opaque_id": true,
+   "agent_argv_shape": [
+    "<path>/Python",
+    "<path>/standin_agent.py",
+    "--room",
+    "rm_0a1b2c3d"
+   ]
+  }
+ },
+ "pre_exec_window": {
+  "alias_on_command_line": {
+   "alias_on_launcher_argv": true,
+   "client_text_on_launcher_argv": false,
+   "parents_planted_env_var_in_launcher_env": true
+  },
+  "alias_from_stdin": {
+   "alias_on_launcher_argv": false,
+   "client_text_on_launcher_argv": false,
+   "parents_planted_env_var_in_launcher_env": true
+  }
+ },
+ "window_matches_design": true,
+ "harness_capabilities": {
+  "pty": false,
+  "ps_exec": false,
+  "nested_sandbox": false
+ },
+ "readers_not_run": [
+  "ps",
+  "ps eww"
+ ],
+ "rerun_note": "the harness shell was sandboxed: the ps readers could not be exec'd, so the verdict rests on the sysctl reader (argv and environment) and lsof (cwd); re-run unsandboxed to add ps",
+ "note": "a 0600 file stops other USERS; against a sandboxed session of the same user the control is denyRead of the hand-off directory (s02a) and the no-argv/no-env rule shown here"
+}
