@@ -1,0 +1,54 @@
+# Decisions log
+
+Single record of owner decisions, defaults applied and overrides. Newest entries at the bottom of each section. Resolved items from `specs/NEXT.md` move here.
+
+## 1. Owner override (2026-11-17)
+On **2026-11-17** the owner (account `jstarckey5`, the person running this session) issued an **OWNER OVERRIDE** in the session:
+- It replaces PLAN.md rule 3.8's "stop after every spec", PLAN section 5's STOP step, and the stop points in `specs/00-index.md` for the rest of this build.
+- The builder builds the **entire framework, specs 00 to 12, in one session** without waiting for the owner's merge or go-ahead between specs or slices.
+- Defaults are applied for every day-one question (D1 to D10) and open item (O-1 to O-14) the owner has not answered. Each default used is listed below. The builder does not ask about anything that has a default.
+- After each spec: open the PR, run the unit suite and the pre-commit scan, then the **builder merges it** (merge commit, not squash), deletes the branch, sets the index to `done` and continues. A single account cannot approve its own PR, so the builder's merge stands in for the owner's. Self-review and the test run are never skipped.
+- At the end of every slice (1a, 1b, 2, 3, 4, 5) and before spec 12 an **independent cold review** with fresh subagents runs (security and mechanics, consistency, buildability); findings and dispositions go in `docs/reviews/`. Blockers and majors are fixed before the next slice.
+- Anything needing the owner at a real terminal is **not skipped, faked or simulated**: it goes in `docs/checklists/OWNER-TODO.md`, the spec part is marked "built, awaiting owner verification", and the build continues with everything that does not depend on it.
+- State survives compaction in `docs/progress.md`, `docs/decisions.md` and the index.
+- **One final report** at the end (or when everything left is blocked on the owner); none between specs.
+
+### Limits the override does NOT lift
+No real client data, contacts, credentials or mailbox content anywhere (07d is built on fixtures; `eng doctor --install-wall` is the owner's command). No collaborator, no sharing, nothing on Jake's account; no repo other than `bw-clients`, `bw-business`, `bw-outreach` (private, PLAN 4 recipe). Never send mail or messages; no mail or chat connector calls; nothing outward except git pushes and PRs on the owner's four repos. No `~/.config` or `~/.local/state` directories beyond D3; no global installs; no edits to `~/.claude`, `~/.codex` or the owner's settings; never probe real credential folders (decoys under a throwaway `HOME`). Scripted headless agent calls stay within the D4 budget (150) and are counted in `docs/progress.md`; ask before exceeding. The "no slice 3 before one real client pack" rule cannot be met without real data: slices 3 to 5 are built on synthetic packs and everything depending on real-world validation is marked **unvalidated**. If a spike FAILS on something a spec depends on, or a design assumption proves false: record it, propose the design change in `specs/NEXT.md`, build what does not depend on it.
+
+## 2. Day-one questions (specs/01d): answers or defaults used
+The owner answered "begin building" without individual answers; the override of 2026-11-17 says to apply the defaults. **Every row below is a default applied, not an owner-stated choice, unless marked otherwise.**
+
+| # | Decision | Value used | Source |
+|---|---|---|---|
+| D1 | Proceed (the `ready-to-build` tag is the owner's act) | Yes. Tag present at `b7be5ad` on `origin`; owner said "begin building" | owner |
+| D2 | Spec 00 through a PR | Yes, three PRs | default |
+| D3 | Create `~/.config/business-workspace` and `~/.local/state/business-workspace` | Yes (by `setup.sh`, mode 700); tests use `BW_CONFIG_DIR` and `BW_STATE_DIR` overrides in temp directories | default |
+| D4 | Headless budget for spike 01a, use of the owner's subscription | At most 150 scripted `claude -p` calls, yes (counted in `docs/progress.md`) | default |
+| D5 | Model and effort pin | `claude-sonnet-5-5` (the model in use at build start, recorded as an id); effort left at the agent default and recorded by spike 01a | default |
+| D6 | Commit email for `jstarckey5` | `301910805+jstarckey5@users.noreply.github.com` (id from `gh api user --jq .id`) | default |
+| D7 | Interpreter and loader | Homebrew Python 3.13 (`/opt/homebrew/bin/python3.13`, 3.13.13 at build start); JSON loader in slice 1a, no YAML | default |
+| D8 | Sealed repo location (O-8) | **In the tree** (`pieces/clients`) until answered; both locations tested in 02a and 07a | default |
+| D9 | Binary and terminal that builds | Claude Code 2.1.287 at `/opt/homebrew/bin/claude` (VS Code extension session; fine for building, unsupported for sealed rooms); Codex 0.169.0 at `/opt/homebrew/bin/codex`; sha256 recorded by `setup.sh` in the per-machine tools file | default |
+| D10 | Owner time for owner-run steps | Not available during the build: every owner-run step goes to `docs/checklists/OWNER-TODO.md` and the spec part is "built, awaiting owner verification" | override |
+
+## 3. Open design items (DESIGN section 13): defaults used
+| # | Item | Default used |
+|---|---|---|
+| O-1 | Engagement-content versus business-fact line | Stricter: a client's existence and status are door-2 data, not open context. `awaiting owner` |
+| O-2 | Format and branding of the first client document | HTML or Markdown in slice 1a; branded PDF from a template in 07e. `awaiting owner` (branding choices) |
+| O-3 | Anthropic and OpenAI answers on scripted use on subscription plans | Not answered. Headless tests are minimal, counted, and replaced by a manual checklist if the owner objects. Questions drafted in `docs/external-questions.md`, **never sent** |
+| O-4 | Counsel list | Drafted in `docs/external-questions.md`, never sent. `awaiting owner` |
+| O-5 | `eng doctor --fix` may add the user-level absolute deny | **Off.** Not built beyond the offer until tested and consented |
+| O-6 | Optional solo platform fix | **Off** |
+| O-7 | Per-agent model and effort pins | Model in use at build start as an id (see D5) |
+| O-8 | Sealed repo inside or outside the tree | Inside (the owner's picture) until answered; both tested. Reviewers recommend outside. `awaiting owner` |
+| O-9 | Is slice 1a the right first cut | Yes (as PLAN 7) |
+| O-10 | The CRM never holds a client; conversion is a terminal move | Yes |
+| O-11 | Sealed sessions as a separate macOS user | Spike only; until decided a **documented residual risk**; decision needed before real data. `awaiting owner` |
+| O-12 | Human-presence factor (Touch ID or second device) | Default: sandbox write-deny plus sentinel only. Spike is an owner-run step (OWNER-TODO) |
+| O-13 | Commit email | The account's GitHub no-reply address (see D6) |
+| O-14 | Headless-call budget for spike 01a | At most 150 |
+
+## 4. Other decisions made while building
+(Appended by the builder as they arise; each cites the spec.)

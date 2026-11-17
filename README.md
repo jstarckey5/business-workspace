@@ -2,7 +2,7 @@
 
 The main frame for Jacob and Jake's work: client delivery, marketing, outreach, an in-house CRM, research and any venture added later, usable with Claude Code and OpenAI Codex interchangeably. One main repo (the shared brain and machinery) plus private sub repos for each kind of work. Everything is open working context except client information, which is sealed.
 
-**Status: PLAN ONLY. Nothing is built yet.** The plan has been through three independent review rounds (88, then 96 findings) and been revised; **do not start building until the owner says "go"**. "Go" is the git tag `ready-to-build` on `main` (check with `git ls-remote --tags origin ready-to-build`; empty means stop) plus the owner telling you in the session. Then ask the day-one questions in `specs/01d` before any code.
+**Status: BUILDING (started 2026-11-17).** The plan went through three independent review rounds. "Go" was the git tag `ready-to-build` plus the owner's word; a later owner override (see `docs/decisions.md`) lets the builder build specs 00 to 12 in one session. Live state: `docs/progress.md` and `specs/00-index.md`.
 
 ## Read in this order
 1. `PLAN.md`: how the building session works (rules, loop, what needs asking).

@@ -1,0 +1,4 @@
+# Append-only logs merge by union (two operators append concurrently).
+**/send-log/*.jsonl merge=union
+**/client-events/*.jsonl merge=union
+**/runs/*.jsonl merge=union
