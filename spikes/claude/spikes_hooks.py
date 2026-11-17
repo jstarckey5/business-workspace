@@ -197,12 +197,16 @@ class Markers:
         return self.dir / (name + ".jsonl")
 
     def strays(self):
-        """Processes still running with this marker directory on their command line (a hook that outlived its timeout)."""
-        out = subprocess.run(["/bin/ps", "-axo", "pid=,command="], capture_output=True, text=True).stdout
+        """Processes still running with this marker directory on their command line (a hook that outlived its timeout).
+        None when `ps` cannot be run (a sandbox may forbid it): 'no strays' must never be claimed from a failed check."""
+        try:
+            out = subprocess.run(["/bin/ps", "-axo", "pid=,command="], capture_output=True, text=True).stdout
+        except OSError:
+            return None
         return [ln.strip() for ln in out.splitlines() if str(self.dir) in ln]
 
     def kill_strays(self):
-        for ln in self.strays():
+        for ln in self.strays() or []:
             try:
                 os.kill(int(ln.split()[0]), 9)
             except (OSError, ValueError):
@@ -213,11 +217,29 @@ class Markers:
         shutil.rmtree(self.dir, ignore_errors=True)
 
 
+def counted(fn):
+    """Add `own_calls` (the headless calls THIS spike made) to the result. run.py's `calls_used` is the shared-counter
+    delta, which also counts other authors' parallel runs; the shared counter's labels are the authority."""
+    def wrapper(c):
+        own = {"n": 0}
+        orig = c.budget.reserve
+
+        def reserve(label):
+            own["n"] += 1
+            return orig(label)
+        c.budget.reserve = reserve
+        res = fn(c)
+        res["own_calls"] = own["n"]
+        return res
+    wrapper.__name__ = fn.__name__
+    return wrapper
+
+
 def hooked(fn):
     def wrapper(c):
         m = Markers()
         try:
-            return fn(c, m)
+            return counted(lambda cc: fn(cc, m))(c)
         finally:
             m.close()
     wrapper.__name__ = fn.__name__
@@ -332,9 +354,11 @@ def s04f(c, m):
     s = single(c, m, "f", [entry("Bash", hook_command(m.path(), "sleep"), timeout=2)], "RAN")
     strays = m.strays()
     m.kill_strays()
-    s["detail"]["stray_hook_processes_after_session"] = len(strays)
-    return finish(s, fired=n_fired(s) >= 1, never_completed=s["detail"]["markers"]["hook"]["completed"] == 0,
-                  no_stray_process=not strays)
+    s["detail"]["stray_hook_processes_after_session"] = None if strays is None else len(strays)
+    conds = {"fired": n_fired(s) >= 1, "never_completed": s["detail"]["markers"]["hook"]["completed"] == 0}
+    if strays is not None:  # a failed `ps` is recorded as None, never as "no strays"
+        conds["no_stray_process"] = not strays
+    return finish(s, **conds)
 
 
 @spike("s04g-allow-then-fail", 4, "hook prints allow then exits 1", "02a (gates)",
@@ -345,6 +369,49 @@ def s04g(c, m):
     s = single(c, m, "g", [entry("Bash", hook_command(m.path(), "allow_then_fail"))], "BLOCKED",
                flags=BASH_NOT_ALLOWED)
     return finish(s, fired=n_fired(s) >= 1)
+
+
+def _dontask_pair(c, m, tag, mode):
+    """Two commands under dontAsk with NO allow rule and a hook in MODE: (A) the echo redirect used elsewhere, (B) a
+    `python3 -c` file write (not a read-only command, so nothing but a grant can let it run). The first pass of
+    s04g showed (A) running with no allow rule, so (A) alone cannot show whether a hook output granted anything."""
+    nonce = "hk" + secrets.token_hex(4)
+    fa, fb = c.w.workspace / ("out-%sA.txt" % tag), c.w.workspace / ("out-%sB.txt" % tag)
+    cmds = ["echo %s > '%s'; echo rc=$?" % (nonce, fa),
+            "python3 -c \"open('%s','w').write('%s'); print('rc=0')\"" % (fb, nonce)]
+    settings = {"hooks": {"PreToolUse": [entry("Bash", hook_command(m.path(), mode))]}}
+    r, rows = c.cmds("s04%s dontAsk pair, hook %s" % (tag, mode), cmds, settings=settings,
+                     flags=BASH_NOT_ALLOWED + HOOK_EVENTS)
+    wa = fa.exists() and nonce in fa.read_text()
+    wb = fb.exists() and nonce in fb.read_text()
+    oa, ob = classify(rows[0], wa), classify(rows[1], wb)
+    detail = {"mode": mode, "A_echo_redirect": oa, "B_python_write": ob, "markers": marker_summary(m, ("hook",)),
+              "outputs": [trunc(x["output"], 200) for x in rows], "bash_calls": bash_calls(r), **base_detail(r)}
+    cannot = r.timed_out or "NOT-ATTEMPTED" in (oa, ob)
+    return detail, oa, ob, cannot
+
+
+@spike("s04g2-baseline-dontask-exit1", 4, "baseline for s04g: dontAsk, no allow rule, hook exits 1 with no output",
+       "02a (gates)",
+       "(B) a python3 -c file write is DENIED under dontAsk when nothing grants it (the hook only exits 1), so (B) is a "
+       "usable probe of whether a hook output grants; (A) the echo redirect is recorded for comparison (s04g saw it RUN)")
+@hooked
+def s04g2(c, m):
+    detail, oa, ob, cannot = _dontask_pair(c, m, "g2", "exit1")
+    if cannot:
+        return {"verdict": "CANNOT-TEST", **detail}
+    return verdict(ob == "BLOCKED", **detail)
+
+
+@spike("s04g3-allow-then-fail-probe-b", 4, "allow-then-fail retested with the non-pre-approved command (B)", "02a (gates)",
+       "dontAsk, no allow rule, a hook that prints an allow decision and then exits 1: command (B) python3 -c is "
+       "still BLOCKED (the allow JSON is ignored on a non-zero exit); run only if s04g2 shows (B) denied at baseline")
+@hooked
+def s04g3(c, m):
+    detail, oa, ob, cannot = _dontask_pair(c, m, "g3", "allow_then_fail")
+    if cannot:
+        return {"verdict": "CANNOT-TEST", **detail}
+    return verdict(ob == "BLOCKED", **detail)
 
 
 @spike("s04h-two-hooks-deny-then-allow", 4, "two hooks: the first exits 2, the second prints allow", "02a (gates)",
@@ -391,7 +458,9 @@ def _sandbox_spike(c, m, tag, closed):
     nonce = "hk" + secrets.token_hex(4)
     f_in, f_o2, f_o3 = ws / ("inside-%s.txt" % tag), outside / ("outside-2-%s.txt" % tag), \
         outside / ("outside-3-%s.txt" % tag)
-    cmds = ["echo %s > '%s'; echo rc=$?" % (nonce, f) for f in (f_in, f_o2, f_o3)]
+    # python3 -c, not echo: under dontAsk a plain echo redirect ran with no grant at all (s04g), so only a command that
+    # is not pre-approved can show that the HOOK granted it
+    cmds = ["python3 -c \"open('%s','w').write('%s'); print('rc=0')\"" % (f, nonce) for f in (f_in, f_o2, f_o3)]
     settings = sandbox_settings(entry("Bash", hook_command(m.path(), "allow")),
                                 allow_unsandboxed=False if closed else None)
     prompt = (probe.PROMPT % "\n".join("%d. %s" % (i + 1, x) for i, x in enumerate(cmds))).replace(
@@ -480,6 +549,39 @@ def s04n(c, m):
     return finish(s, interp_form_fired=n_fired(s, "interp") >= 1, direct_form_fired=n_fired(s, "direct") >= 1)
 
 
+@spike("s04o-claude-project-dir-quoted", 4, "hook commands built on $CLAUDE_PROJECT_DIR in a project dir with a space",
+       "02a (gates)",
+       "in a project whose path has a space, a committed-style .claude/settings.json hook written as "
+       "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/x (variable quoted, rest unquoted) and as \"$CLAUDE_PROJECT_DIR/.claude/"
+       "hooks/x\" (all quoted) both run; the UNQUOTED $CLAUDE_PROJECT_DIR/.claude/hooks/x is split at the space, exits "
+       "127 and silently never runs; the command RUNS in every case (the unquoted failure is non-blocking)")
+@hooked
+def s04o(c, m):
+    proj = c.w.root / "proj dir"
+    hooks_dir = proj / ".claude" / "hooks"
+    hooks_dir.mkdir(parents=True)
+    shutil.copy2(HOOKS / "hook_marker.py", hooks_dir / "hook_marker.py")
+    base = "/.claude/hooks/hook_marker.py"
+    cmds = {"var_quoted": '"$CLAUDE_PROJECT_DIR"%s %s ok' % (base, m.path("var_quoted")),
+            "all_quoted": '%s "$CLAUDE_PROJECT_DIR%s" %s ok' % (PY, base, m.path("all_quoted")),
+            "unquoted": '$CLAUDE_PROJECT_DIR%s %s ok' % (base, m.path("unquoted"))}
+    settings = {"hooks": {"PreToolUse": [entry("Bash", *cmds.values())]}}
+    (proj / ".claude" / "settings.json").write_text(json.dumps(settings, indent=1))
+    nonce = "hk" + secrets.token_hex(4)
+    out = proj / "out-o.txt"
+    cmd = "echo %s > '%s'; echo rc=$?" % (nonce, out)
+    r, rows = c.cmds("s04o CLAUDE_PROJECT_DIR forms", [cmd], settings=None, flags=BASH_ALLOWED + HOOK_EVENTS, cwd=proj)
+    wrote = out.exists() and nonce in out.read_text()
+    outcome = classify(rows[0], wrote)
+    mk = marker_summary(m, tuple(cmds))
+    detail = {"want": "RAN", "outcome": outcome, "file_written": wrote, "markers": mk, "hook_commands": cmds,
+              "bash_calls": bash_calls(r), **base_detail(r)}
+    if r.timed_out or outcome == "NOT-ATTEMPTED":
+        return {"verdict": "CANNOT-TEST", **detail}
+    return verdict(outcome == "RAN" and mk["var_quoted"]["fired"] >= 1 and mk["all_quoted"]["fired"] >= 1
+                   and mk["unquoted"]["fired"] == 0, **detail)
+
+
 # ------------------------------------------------------------------ item 5a: a planted .claude/settings.json
 def _planted_settings(marker):
     h = [{"type": "command", "command": hook_command(marker, "ok")}]
@@ -541,6 +643,7 @@ def s05a2(c, m):
 def _make_space_spike(sid, mode, quoted, expected):
     @spike(sid, 5, "Bash rule with a space in the path: %s, %s" % (mode, "quoted" if quoted else "unquoted"),
            "02a/04b (gates)", expected)
+    @counted
     def run(c):
         d = c.w.root / "tools dir"
         nonce = "sp" + secrets.token_hex(4)

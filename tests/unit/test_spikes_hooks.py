@@ -52,6 +52,28 @@ class Markers(unittest.TestCase):
         self.assertEqual(len(M.completed(recs)), 1)
 
 
+class Strays(unittest.TestCase):
+    def test_a_failed_ps_is_none_never_an_empty_list_and_kill_does_nothing(self):
+        m = M.Markers()
+        self.addCleanup(lambda: __import__("shutil").rmtree(m.dir, ignore_errors=True))
+        real = M.subprocess.run
+
+        def boom(*a, **k):
+            raise PermissionError(1, "Operation not permitted", "/bin/ps")
+        M.subprocess.run = boom
+        try:
+            self.assertIsNone(m.strays())
+            m.kill_strays()
+        finally:
+            M.subprocess.run = real
+
+    def test_a_working_ps_gives_a_list_with_no_match_for_a_fresh_directory(self):
+        m = M.Markers()
+        self.addCleanup(lambda: __import__("shutil").rmtree(m.dir, ignore_errors=True))
+        got = m.strays()
+        self.assertTrue(got is None or got == [])
+
+
 class Classify(unittest.TestCase):
     def test_ran_needs_both_the_rc_zero_output_and_the_file(self):
         row = {"ran_as_written": True, "output": "rc=0\n", "is_error": False}

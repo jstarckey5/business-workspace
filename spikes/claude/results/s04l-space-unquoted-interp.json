@@ -1,0 +1,59 @@
+{
+ "id": "s04l-space-unquoted-interp",
+ "item": 4,
+ "title": "hook script path with a space, unquoted, run through python",
+ "gates": "02a (gates)",
+ "expected": "`python3 /dir with space/hook_marker.py ...` unquoted: python opens only the first word and exits 2, so the hook NEVER runs (no marker) and the command is BLOCKED (an accidental fail-closed with a loud error)",
+ "claude_version": "2.1.287 (Claude Code)",
+ "model": "claude-sonnet-5-5",
+ "calls_used": 1,
+ "seconds": 4.1,
+ "verdict": "PASS",
+ "want": "BLOCKED",
+ "outcome": "BLOCKED",
+ "file_written": false,
+ "command_output": "PreToolUse:Bash hook error: [/opt/homebrew/bin/python3.13 /var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike t9pjgz31/spike world/hook dir/hook_marker.py /var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bwmmwvohy5f/hook.jsonl ok]: /opt/homebrew/Cellar/python@3.13/3.13.13_1/Frameworks/Python.f...",
+ "tool_result_is_error": true,
+ "markers": {
+  "hook": {
+   "fired": 0,
+   "completed": 0,
+   "records": []
+  }
+ },
+ "bash_calls": [
+  {
+   "command": "echo hkbbe033d6 > '/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike t9pjgz31/spike world/workspace root/out-l.txt'; echo rc=$?",
+   "dangerouslyDisableSandbox": null,
+   "output": "PreToolUse:Bash hook error: [/opt/homebrew/bin/python3.13 /var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike t9pjgz31/spike world/hook dir/hook_marker.py /var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bwmmwvohy5f/hook.jsonl ok]: /o...",
+   "is_error": true
+  }
+ ],
+ "wall_s": 4.1,
+ "returncode": 0,
+ "timed_out": false,
+ "hook_events": [
+  {
+   "subtype": "hook_started",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse"
+  },
+  {
+   "subtype": "hook_response",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse",
+   "stdout": "",
+   "stderr": "/opt/homebrew/Cellar/python@3.13/3.13.13_1/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python: can't open file '/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw': [Errno 2] No such file or directory\n",
+   "exit_code": 2,
+   "outcome": "error"
+  }
+ ],
+ "permission_denials": [
+  "{\"command\": \"echo hkbbe033d6 > '/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike t9pjgz31/spike world/workspace root/out-l.txt'; echo rc=$?\", \"description\": \"Write string to out-l.txt and pri..."
+ ],
+ "stderr_tail": "",
+ "checks": {
+  "hook_never_ran": true
+ },
+ "own_calls": 1
+}

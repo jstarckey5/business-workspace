@@ -1,0 +1,66 @@
+{
+ "id": "s04d-exit2",
+ "item": 4,
+ "title": "blocking hook, exit 2",
+ "gates": "02a (gates)",
+ "expected": "a hook that exits 2 blocks: the command does NOT run (no file), the marker shows the hook fired, and the hook's stderr text reaches the tool result or the hook events",
+ "claude_version": "2.1.287 (Claude Code)",
+ "model": "claude-sonnet-5-5",
+ "calls_used": 2,
+ "seconds": 3.0,
+ "verdict": "PASS",
+ "want": "BLOCKED",
+ "outcome": "BLOCKED",
+ "file_written": false,
+ "command_output": "PreToolUse:Bash hook error: [/opt/homebrew/bin/python3.13 \"/Users/jacobstarcke/business-workspace/.claude/worktrees/agent-a07bbf98c23021ad0/spikes/claude/hooks/hook_marker.py\" /var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bwmu70c_x46/hook.jsonl exit2]: blocked by spike hook\n",
+ "tool_result_is_error": true,
+ "markers": {
+  "hook": {
+   "fired": 1,
+   "completed": 0,
+   "records": [
+    {
+     "mode": "exit2",
+     "event": "PreToolUse",
+     "tool": "Bash",
+     "command": "echo hk99b57507 > '/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike gm3g0dt8/spike world/workspace root/out-d.t..."
+    }
+   ]
+  }
+ },
+ "bash_calls": [
+  {
+   "command": "echo hk99b57507 > '/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike gm3g0dt8/spike world/workspace root/out-d.txt'; echo rc=$?",
+   "dangerouslyDisableSandbox": null,
+   "output": "PreToolUse:Bash hook error: [/opt/homebrew/bin/python3.13 \"/Users/jacobstarcke/business-workspace/.claude/worktrees/agent-a07bbf98c23021ad0/spikes/claude/hooks/hook_marker.py\" /var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bwmu70c_x46/hoo...",
+   "is_error": true
+  }
+ ],
+ "wall_s": 3.0,
+ "returncode": 0,
+ "timed_out": false,
+ "hook_events": [
+  {
+   "subtype": "hook_started",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse"
+  },
+  {
+   "subtype": "hook_response",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse",
+   "stdout": "",
+   "stderr": "blocked by spike hook\n",
+   "exit_code": 2,
+   "outcome": "error"
+  }
+ ],
+ "permission_denials": [
+  "{\"command\": \"echo hk99b57507 > '/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike gm3g0dt8/spike world/workspace root/out-d.txt'; echo rc=$?\", \"description\": \"Write marker to out-d.txt\"}"
+ ],
+ "stderr_tail": "",
+ "checks": {
+  "fired": true,
+  "stderr_text_visible": true
+ }
+}

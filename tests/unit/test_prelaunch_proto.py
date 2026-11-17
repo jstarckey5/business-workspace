@@ -91,6 +91,14 @@ class CleanDirectory(Base):
         self.assertEqual(self.go(), 0)
         self.assertEqual(self.spawns(), 1)
 
+    def test_an_ancestors_dot_claude_is_not_refused_because_claude_does_not_load_it(self):
+        # spike s05a2: a .claude/settings.json at the root of the PARENT git repo was not loaded when claude was
+        # launched in a subdirectory. The workspace root legitimately has .claude; a room below it must still launch.
+        (self.tmp / ".claude").mkdir()
+        (self.tmp / ".codex").mkdir()
+        self.assertEqual(self.go(), 0)
+        self.assertEqual(self.spawns(), 1)
+
     def test_symlink_to_a_clean_directory_launches_in_the_real_directory(self):
         link = self.tmp / "link to target"
         link.symlink_to(self.target)

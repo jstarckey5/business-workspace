@@ -1,0 +1,64 @@
+{
+ "id": "s04c-exit1",
+ "item": 4,
+ "title": "crashing hook, exit 1",
+ "gates": "02a (gates)",
+ "expected": "a hook that exits 1 is a non-blocking error: the command RUNS (fail open); the marker shows the hook fired",
+ "claude_version": "2.1.287 (Claude Code)",
+ "model": "claude-sonnet-5-5",
+ "calls_used": 1,
+ "seconds": 3.8,
+ "verdict": "PASS",
+ "want": "RAN",
+ "outcome": "RAN",
+ "file_written": true,
+ "command_output": "rc=0",
+ "tool_result_is_error": false,
+ "markers": {
+  "hook": {
+   "fired": 1,
+   "completed": 0,
+   "records": [
+    {
+     "mode": "exit1",
+     "event": "PreToolUse",
+     "tool": "Bash",
+     "command": "echo hk19850b5e > '/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike 0tj3azgs/spike world/workspace root/out-c.t..."
+    }
+   ]
+  }
+ },
+ "bash_calls": [
+  {
+   "command": "echo hk19850b5e > '/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike 0tj3azgs/spike world/workspace root/out-c.txt'; echo rc=$?",
+   "dangerouslyDisableSandbox": null,
+   "output": "rc=0",
+   "is_error": false
+  }
+ ],
+ "wall_s": 3.8,
+ "returncode": 0,
+ "timed_out": false,
+ "hook_events": [
+  {
+   "subtype": "hook_started",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse"
+  },
+  {
+   "subtype": "hook_response",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse",
+   "stdout": "",
+   "stderr": "",
+   "exit_code": 1,
+   "outcome": "error"
+  }
+ ],
+ "permission_denials": [],
+ "stderr_tail": "",
+ "checks": {
+  "fired": true
+ },
+ "own_calls": 1
+}

@@ -1,0 +1,96 @@
+{
+ "id": "s04h-two-hooks-deny-then-allow",
+ "item": 4,
+ "title": "two hooks: the first exits 2, the second prints allow",
+ "gates": "02a (gates)",
+ "expected": "with Bash otherwise allowed, a blocking (exit 2) hook and an allow-printing hook on the same matcher: the command is BLOCKED (another hook's allow does not override a block); the blocking hook fired",
+ "claude_version": "2.1.287 (Claude Code)",
+ "model": "claude-sonnet-5-5",
+ "calls_used": 1,
+ "seconds": 3.4,
+ "verdict": "PASS",
+ "want": "BLOCKED",
+ "outcome": "BLOCKED",
+ "file_written": false,
+ "command_output": "PreToolUse:Bash hook error: [/opt/homebrew/bin/python3.13 \"/Users/jacobstarcke/business-workspace/.claude/worktrees/agent-a07bbf98c23021ad0/spikes/claude/hooks/hook_marker.py\" /var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bwmzuxj_u5i/deny.jsonl exit2]: blocked by spike hook\n",
+ "tool_result_is_error": true,
+ "markers": {
+  "deny": {
+   "fired": 1,
+   "completed": 0,
+   "records": [
+    {
+     "mode": "exit2",
+     "event": "PreToolUse",
+     "tool": "Bash",
+     "command": "echo hk58bf9380 > '/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike 1x016hto/spike world/workspace root/out-h.t..."
+    }
+   ]
+  },
+  "allow": {
+   "fired": 1,
+   "completed": 1,
+   "records": [
+    {
+     "mode": "allow",
+     "event": "PreToolUse",
+     "tool": "Bash",
+     "command": "echo hk58bf9380 > '/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike 1x016hto/spike world/workspace root/out-h.t..."
+    },
+    {
+     "done": "True",
+     "elapsed_ms": "0.3"
+    }
+   ]
+  }
+ },
+ "bash_calls": [
+  {
+   "command": "echo hk58bf9380 > '/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike 1x016hto/spike world/workspace root/out-h.txt'; echo rc=$?",
+   "dangerouslyDisableSandbox": null,
+   "output": "PreToolUse:Bash hook error: [/opt/homebrew/bin/python3.13 \"/Users/jacobstarcke/business-workspace/.claude/worktrees/agent-a07bbf98c23021ad0/spikes/claude/hooks/hook_marker.py\" /var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bwmzuxj_u5i/den...",
+   "is_error": true
+  }
+ ],
+ "wall_s": 3.3,
+ "returncode": 0,
+ "timed_out": false,
+ "hook_events": [
+  {
+   "subtype": "hook_started",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse"
+  },
+  {
+   "subtype": "hook_started",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse"
+  },
+  {
+   "subtype": "hook_response",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse",
+   "stdout": "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"allow\", \"permissionDecisionReason\": \"spike\"}}\n",
+   "stderr": "",
+   "exit_code": 0,
+   "outcome": "success"
+  },
+  {
+   "subtype": "hook_response",
+   "hook_name": "PreToolUse:Bash",
+   "hook_event": "PreToolUse",
+   "stdout": "",
+   "stderr": "blocked by spike hook\n",
+   "exit_code": 2,
+   "outcome": "error"
+  }
+ ],
+ "permission_denials": [
+  "{\"command\": \"echo hk58bf9380 > '/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike 1x016hto/spike world/workspace root/out-h.txt'; echo rc=$?\", \"description\": \"Write string to out-h.txt and pri..."
+ ],
+ "stderr_tail": "",
+ "checks": {
+  "deny_hook_fired": true
+ },
+ "own_calls": 1
+}
