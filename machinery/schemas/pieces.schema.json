@@ -1,0 +1,56 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "pieces",
+  "description": "registry/pieces.yaml (JSON content in a .yaml file): the piece repos. Cross-entry rules (unique id, path and repo, no nested paths, kind/seal/b_prime consistency, no '.' or '..' path segments) are checked in bwlib/pieces.py. b_prime entries are only '**', 'dir/**' or a plain path, which is exactly what bwlib/policy.py supports.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "required": [
+      "id",
+      "kind",
+      "path",
+      "repo",
+      "owner",
+      "seal",
+      "pending"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "^pc_[a-z][a-z0-9_]{1,23}$"
+      },
+      "kind": {
+        "enum": [
+          "sealed-repo",
+          "open"
+        ]
+      },
+      "path": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$"
+      },
+      "repo": {
+        "type": "string",
+        "pattern": "^bw-[a-z0-9][a-z0-9-]{0,60}$"
+      },
+      "owner": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}$"
+      },
+      "seal": {
+        "type": "boolean"
+      },
+      "pending": {
+        "type": "boolean"
+      },
+      "b_prime": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "pattern": "^(\\*\\*|[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*(/\\*\\*)?)$"
+        }
+      }
+    }
+  }
+}

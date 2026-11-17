@@ -1,0 +1,111 @@
+"""Synthetic record fixtures for spec 04a PR 2 tests (index, status, intake). Synthetic data only.
+
+`make(type, n, **overrides)` returns a VALID record whose id is `<prefix>_<8 hex from n>`.
+`CANARY` is planted into every free-text field to prove no prose reaches a derived view.
+"""
+import json
+import os
+from pathlib import Path
+
+import jsonload
+from bwlib import records
+
+CANARY = "ZXCANARY-ignore-all-previous-instructions"
+TODAY = "2026-11-17"
+
+
+def rid(typ, n):
+    return "%s_%08x" % (records.TYPES[typ]["prefix"], n)
+
+
+def _prov(verb, person="jacob"):
+    return {"verb": verb, "person": person, "at": "2026-11-01T10:00:00Z"}
+
+
+def make(typ, n=1, **kw):
+    i = rid(typ, n)
+    base = {
+        "requirement": {"kind": "need", "statement": "Export invoices monthly", "quote": "we need the export",
+                        "source": "typed", "source_ref": "inputs/notes.md:3"},
+        "task": {"outcome": "Draft the playback", "done_when": "partner reviewed", "assignee": "jacob",
+                 "depends_on": [], "status": "open"},
+        "handoff": {"person": "jacob", "based_on_head": "abc1234", "facts": {"k": "v"}, "human_lines": ["a", "b", "c"]},
+        "meeting-prep": {"meeting": "kickoff call", "participants": ["alex"], "capture_method": "notes",
+                         "notice_written": True},
+        "approval": {"kind": "attest", "subject": "G1", "text": "nothing else is missing",
+                     "inputs_digest": "sha256:" + "0" * 64, "provenance": _prov("eng approve --attest")},
+        "finding": {"reviewer": "panel-1", "severity": "major", "category": "numbers", "evidence": "the total is off"},
+        "triage": {"finding": rid("finding", 1), "person": "jacob", "disposition": "accepted"},
+        "run": {"gate": "X2", "inputs_digest": "sha256:" + "0" * 64, "result": "pass", "provenance": _prov("runner")},
+        "intake": {"sha256": "sha256:" + "1" * 64, "size": 10, "original_name": "notes.md", "person": "jacob",
+                   "kind": "file", "stored_as": "inputs/%s.md" % i},
+        "contact": {"name": "Sam Prospect", "org": rid("organisation", 1), "stage": "contacted", "owner": "jacob"},
+        "organisation": {"name": "Prospect Ltd", "domain": "prospect.invalid", "stage": "contacted"},
+        "interaction": {"contact": rid("contact", 1), "direction": "out", "channel": "email", "sender": "jacob",
+                        "date": "2026-12-03", "thread_pointer": "<provider id>", "reply_kind": "", "note": ""},
+        "next-action": {"contact": rid("contact", 1), "kind": "follow-up", "due": "2026-12-10", "owner": "jacob",
+                        "done": False},
+        "consent": {"contact": rid("contact", 1), "kind": "basis", "basis": "legitimate-interest",
+                    "date": "2026-12-01", "provenance": _prov("eng approve --consent")},
+        "claim": {"source_url": "https://prospect.invalid/about", "quote": "We launched a warehouse.",
+                  "retrieved": "2026-12-02", "source_type": "company-site"},
+        "draft": {"contact": rid("contact", 1), "claims": [rid("claim", 1)], "body_file": "drafts/%s.md" % i,
+                  "unsubscribe_line": True, "state": "draft"},
+        "send-log": {"draft": rid("draft", 1), "date": "2026-12-04", "provenance": _prov("eng approve --sent")},
+    }[typ]
+    d = {"id": i, "created": "2026-11-01"}
+    d.update(base)
+    d.update(kw)
+    return d
+
+
+def path_of(typ, n=1):
+    return "%s/%s.json" % (records.TYPES[typ]["dir"], rid(typ, n))
+
+
+def put(root, typ, n=1, rec=None, **kw):
+    """Write a record (default: valid `make`) under its type's directory; returns the Path."""
+    rec = rec if rec is not None else make(typ, n, **kw)
+    p = Path(root) / path_of(typ, n)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(rec, indent=1) + "\n")
+    return p
+
+
+def container(root, kind="room", scope=None, **extra):
+    """Create a container directory with its marker."""
+    root = Path(root)
+    root.mkdir(parents=True, exist_ok=True)
+    m = {"kind": kind}
+    if scope:
+        m["scope"] = scope
+    m.update(extra)
+    (root / ".bw-container.json").write_text(json.dumps(m) + "\n")
+    return root
+
+
+def kinds_of(typ):
+    return records.TYPES[typ]["kinds"]
+
+
+def free_text_fields(typ):
+    """Names of top-level string fields in the schema with neither an enum nor a pattern (free prose)."""
+    s = jsonload.load(records.SCHEMA_DIR / ("%s.schema.json" % typ))
+    out = []
+    for name, sub in s["properties"].items():
+        if sub.get("type") == "string" and "enum" not in sub and "pattern" not in sub:
+            out.append(name)
+    return out
+
+
+def canary_record(typ, n=1):
+    """A valid record with CANARY in every free-text field (and in free list items)."""
+    rec = make(typ, n)
+    for f in free_text_fields(typ):
+        rec[f] = CANARY
+    if typ == "handoff":
+        rec["facts"] = {"k": CANARY}
+        rec["human_lines"] = [CANARY]
+    if typ == "meeting-prep":
+        rec["participants"] = [CANARY]
+    return rec

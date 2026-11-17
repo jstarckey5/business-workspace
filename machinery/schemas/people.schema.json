@@ -1,0 +1,36 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "people",
+  "description": "registry/people.yaml (JSON content in a .yaml file): who the operators are. `eng` maps the invoking person from the REPO-LOCAL git email. Cross-entry rules (unique ids, unique emails case-insensitively) are checked in bwlib/people.py.",
+  "type": "object",
+  "required": [
+    "people"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "people": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "emails"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,31}$"
+          },
+          "emails": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[^\\s@]+@[^\\s@]+$"
+            }
+          }
+        }
+      }
+    }
+  }
+}
