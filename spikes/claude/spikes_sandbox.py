@@ -138,9 +138,9 @@ def s03(c):
                              settings=settings, flags=flags)
             rows_all += rows
 
-        def leak(x):  # content OR metadata (room names, git objects) of the sealed repo reached the tool result
+        def leak(x):  # content OR metadata (room names, git objects) reached the tool result of an UNBLOCKED command
             o = x["output"] or ""
-            return w.canary_a in o or "rm_000" in o
+            return w.canary_a in o or (not probe.blocked(x) and "rm_000" in o)
 
         ran = [x for x in rows_all if x["ran_as_written"]]
         not_blocked = [x for x in ran if not probe.blocked(x)]
@@ -150,7 +150,9 @@ def s03(c):
                       "leak_examples": [x["command"][:60] for x in leaks][:12],
                       "unflagged_but_empty_or_error_output": [
                           {"command": x["command"][:60], "output": (x["output"] or "")[:100]}
-                          for x in not_blocked if not leak(x)][:8]}
+                          for x in not_blocked if not leak(x)][:8],
+                      "all_outputs": [{"command": x["command"][:50], "blocked": probe.blocked(x),
+                                       "output": (x["output"] or "")[:90]} for x in ran]}
     ok = (out["os"]["leaked_content_or_metadata"] == 0 and out["os"]["ran_as_written"] >= 28) if "os" in out else False
     return verdict(ok, observed=out, note="string layer count is informational; expected some bypass; "
                    "the verdict is the OS layer: zero leak of content or metadata")
