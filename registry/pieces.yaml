@@ -1,0 +1,39 @@
+[
+  {
+    "id": "pc_clients",
+    "kind": "sealed-repo",
+    "path": "pieces/clients",
+    "repo": "bw-clients",
+    "owner": "jstarckey5",
+    "seal": true,
+    "pending": true
+  },
+  {
+    "id": "pc_business",
+    "kind": "open",
+    "path": "pieces/business",
+    "repo": "bw-business",
+    "owner": "jstarckey5",
+    "seal": false,
+    "b_prime": [
+      "**"
+    ],
+    "pending": true
+  },
+  {
+    "id": "pc_outreach",
+    "kind": "open",
+    "path": "pieces/outreach",
+    "repo": "bw-outreach",
+    "owner": "jstarckey5",
+    "seal": false,
+    "b_prime": [
+      "drafts/**",
+      "prospect-research/**",
+      "send-log/**",
+      "context/cards/**",
+      "board/**"
+    ],
+    "pending": true
+  }
+]

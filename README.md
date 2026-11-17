@@ -15,6 +15,14 @@ Open Claude Code (or Codex) in this folder and paste:
 
 > Read README.md, PLAN.md (section 0 first: run the go check and stop if the tag is absent), design/DESIGN.md, then specs/00-index.md. You are the building session. After the day-one questions in specs/01d are answered, start with specs/00-foundations.md and follow PLAN.md exactly: tests first, one branch and pull request per spec (several PRs per spec when it says so), ask before any outward action, use only the GitHub account jstarckey5 (verify with gh api user --jq .login before every push; push through machinery/bw-push), quote every path (the folder name has a space), never probe real credential folders, report honestly, and stop at each stop point.
 
+## Everyday commands
+```
+./setup.sh --yes            # once per clone/machine (checks gh account, writes per-machine config, hooks, identity)
+./machinery/bin/eng doctor  # health check; proves the pre-commit hook fires; runs the unit tests
+./machinery/bin/eng test --all   # unit + integration
+machinery/bin/bw-push       # the only way to push (checks the GitHub account first)
+```
+
 ## Layout
 ```
 PLAN.md        how to build            design/        DESIGN.md + reference/

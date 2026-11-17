@@ -3,7 +3,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import VERSION, jsonio, paths, scan, vendorsums
+from . import VERSION, doctor, jsonio, paths, pieces, scan, tools, vendorsums
 
 GIT_FALLBACK = "/usr/bin/git"
 
@@ -119,14 +119,81 @@ def cmd_vendor(argv):
     return 2
 
 
+def cmd_doctor(argv):
+    known = {"--skip-tests", "--online"}
+    if any(a not in known for a in argv):
+        print("usage: eng doctor [--skip-tests] [--online]", file=sys.stderr)
+        return 2
+    return doctor.run(skip_tests="--skip-tests" in argv, online="--online" in argv)
+
+
+def _opts(argv, names):
+    out, i = {}, 0
+    while i < len(argv):
+        if argv[i] in names and i + 1 < len(argv):
+            out[argv[i][2:].replace("-", "_")] = argv[i + 1]
+            i += 2
+        else:
+            raise ValueError("bad option %r" % argv[i])
+    return out
+
+
+def cmd_setup_record(argv):
+    """Internal: called by setup.sh. Records tools, writes the tools file, the wrapper and the registry."""
+    from . import wrapper
+    try:
+        o = _opts(argv, {"--python", "--git", "--gh", "--jq", "--claude", "--codex", "--github-id", "--email",
+                         "--model-pin"})
+        root = paths.tool_root()
+        fresh = {k: tools.describe_tool(o[k]) for k in ("python", "git", "gh", "jq")}
+        for k in ("claude", "codex"):
+            fresh[k] = tools.describe_tool(o[k]) if o.get(k) else None
+        cfg_file = paths.config_dir() / "tools.json"
+        old = tools.read_config(cfg_file)
+        email = o.get("email")
+        if email is None and not old.get("commit_email"):
+            email = tools.noreply_email(o["github_id"])
+        if email is not None and not tools.valid_email(email):
+            raise ValueError("invalid commit email")
+        cfg = tools.merge_config(old, fresh, email, o.get("model_pin"))
+        tools.write_config(cfg_file, cfg)
+        wrapper.write(root / "machinery" / "bin" / "eng", cfg["python"]["path"], str(root))
+        pieces.ensure_registry(root)
+    except (ValueError, KeyError, OSError) as e:
+        print("setup-record: %s" % e, file=sys.stderr)
+        return 1
+    return 0
+
+
+def cmd_config_get(argv):
+    cfg = tools.read_config(paths.config_dir() / "tools.json")
+    value = cfg.get(argv[0]) if argv else None
+    if value is None:
+        return 1
+    print(value)
+    return 0
+
+
+def cmd_pieces(argv):
+    try:
+        cfg = tools.read_config(paths.config_dir() / "tools.json")
+        for pid, repo, dest in pieces.destinations(paths.tool_root(), cfg):
+            print("%s\t%s\t%s" % (pid, repo, dest))
+    except (ValueError, OSError) as e:
+        print("pieces: %s" % e, file=sys.stderr)
+        return 1
+    return 0
+
+
 def main(argv):
     if not argv or argv[0] in ("-h", "--help"):
-        print("usage: eng <--version | check-staged | test [--unit|--integration|--agent|--all] | vendor [--check|--write]>")
+        print("usage: eng <--version | doctor [--skip-tests] [--online] | test [--unit|--integration|--agent|--all] | vendor [--check|--write] | check-staged>")
         return 0 if argv else 2
     if argv[0] == "--version":
         print("business-workspace eng %s" % VERSION)
         return 0
-    verbs = {"check-staged": cmd_check_staged, "test": cmd_test, "vendor": cmd_vendor}
+    verbs = {"check-staged": cmd_check_staged, "test": cmd_test, "vendor": cmd_vendor, "doctor": cmd_doctor,
+             "setup-record": cmd_setup_record, "config-get": cmd_config_get, "pieces": cmd_pieces}
     if argv[0] not in verbs:
         print("eng: unknown verb %r. Next: eng --help" % argv[0], file=sys.stderr)
         return 2

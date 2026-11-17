@@ -10,6 +10,7 @@ import sys
 import unittest
 from pathlib import Path
 
+sys.dont_write_bytecode = True
 _LIB = Path(__file__).resolve().parents[1]
 for _p in (_LIB, _LIB.parent / "vendor"):
     if str(_p) not in sys.path:
