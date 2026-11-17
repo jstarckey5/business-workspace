@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.dont_write_bytecode = True  # never leave __pycache__ in the control plane (the pin refuses it)
 for _p in (ROOT / "machinery" / "lib", ROOT / "machinery" / "vendor"):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
@@ -112,6 +113,13 @@ def copy_repo_files(dest):
             continue
         (dest / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dest / rel)
+    reg = dest / "registry" / "pieces.yaml"
+    if reg.exists():  # fixtures never have the real sub repos: the registry copy must say they are pending
+        import json
+        data = json.loads(reg.read_text())
+        for piece in data:
+            piece["pending"] = True
+        reg.write_text(json.dumps(data, indent=2) + "\n")
     return dest
 
 

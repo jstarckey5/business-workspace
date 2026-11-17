@@ -1,0 +1,13 @@
+#!/bin/bash
+# pre-merge-commit (same scan as pre-commit; git does not run pre-commit for a merge commit): scan the staged changes (secrets, forbidden instruction files, size, identifiers).
+# Fails closed. Works from any path (quoted); shared by the main repo and every sub repo.
+hook_dir=$(cd "$(dirname "$0")" && pwd) || { echo "pre-merge-commit: cannot locate the hook directory" >&2; exit 1; }
+if [ -n "${BW_HOOK_MARKER:-}" ]; then
+  printf 'pre-merge-commit fired\n' >> "$BW_HOOK_MARKER" || exit 1
+fi
+eng="$hook_dir/../machinery/bin/eng"
+if [ ! -x "$eng" ]; then
+  echo "pre-merge-commit: the eng wrapper is missing, so the scan cannot run. Next: run ./setup.sh" >&2
+  exit 1
+fi
+exec "$eng" check-staged

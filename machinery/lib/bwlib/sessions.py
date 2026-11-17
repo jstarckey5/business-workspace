@@ -3,6 +3,8 @@
 A sealed session and a web-capable session of the same user never run together: another process can read the
 sealed session's argv and environment, and a web-capable one is a way out.
 """
+import contextlib
+import fcntl
 import json
 import os
 import secrets
@@ -125,3 +127,12 @@ def check_conflict(state_dir, profile, table_fn=ps_table):
                             "runs beside a web-capable session" % ", ".join(sorted({r["profile"] for r in recs if r["web"]})))
     if profile in WEB_PROFILES and any(r["profile"] in SEALED_PROFILES for r in recs):
         raise ConflictError("a sealed-room session is running. Next: close it before starting a web-capable session")
+
+
+@contextlib.contextmanager
+def locked(state_dir):
+    """Serialise check-then-register so two launches cannot both pass the concurrency check (review m4)."""
+    d = _dir(state_dir)
+    with open(str(d / ".lock"), "w") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        yield

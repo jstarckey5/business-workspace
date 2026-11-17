@@ -571,7 +571,7 @@ def _repin(deps):
         finally:
             tty.close()
     try:
-        ok = pin.repin(deps.root, pcs, cfg_dir, (cfg.get("python") or {}).get("sha256") or "", confirm)
+        ok = pin.repin(deps.root, pcs, cfg_dir, pin.interpreter_sha(cfg), confirm)
     except pin.PinError as e:
         raise Refusal("repin: %s" % e) from None
     if not ok:

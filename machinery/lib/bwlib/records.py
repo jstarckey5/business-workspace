@@ -184,10 +184,17 @@ def load_all(root, kind, raw=None):
             except jsonload.DuplicateKeyError as e:
                 problems.append(Problem("error", rel, "duplicate key in record (%s)" % str(e).split(": ", 1)[-1]))
                 continue
+            except RecursionError:
+                problems.append(Problem("error", rel, "record is nested too deeply"))
+                continue
             except (ValueError, OSError):
                 problems.append(Problem("error", rel, "not a valid JSON record"))
                 continue
-            errs = schemacheck.validate(data, _schema(name))
+            try:
+                errs = schemacheck.validate(data, _schema(name))
+            except RecursionError:
+                problems.append(Problem("error", rel, "record is nested too deeply"))
+                continue
             for e in errs:
                 # the validator names an unexpected property by its key; a key is data too, so say only that it exists
                 problems.append(Problem("error", rel, "%s: %s" % (name, re.sub(r"unexpected property '.*'",

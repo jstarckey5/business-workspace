@@ -13,7 +13,7 @@ from pathlib import Path
 
 from . import policy, terminal
 
-SKIP_DIRS = {"__pycache__", ".git"}
+SKIP_DIRS = {".git"}
 SKIP_SUFFIX = (".pyc",)
 MANIFEST = "pin-manifest.json"
 CONFIRM_LEN = 12
@@ -31,6 +31,17 @@ def _hash(path):
     return h.hexdigest()
 
 
+def interpreter_sha(cfg):
+    """The interpreter's REAL hash when its path is recorded (recomputed every time), else the recorded value."""
+    py = (cfg or {}).get("python") or {}
+    if py.get("path"):
+        try:
+            return _hash(os.path.realpath(py["path"]))
+        except OSError:
+            raise PinError("the recorded Python interpreter cannot be read. Next: ./setup.sh") from None
+    return py.get("sha256") or ""
+
+
 def _walk(base, rel, out):
     full = Path(base) / rel
     try:
@@ -44,6 +55,9 @@ def _walk(base, rel, out):
             out[rel] = _hash(full)
         return
     if stat.S_ISDIR(st.st_mode):
+        if os.path.basename(rel) == "__pycache__":
+            raise PinError("a __pycache__ folder inside the control plane (compiled code is not hashed): %s. "
+                           "Next: find machinery -name __pycache__ -type d -prune -exec rm -rf {} +" % rel)
         for name in sorted(os.listdir(full)):
             if name in SKIP_DIRS:
                 continue

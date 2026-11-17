@@ -22,8 +22,7 @@ class World(support.TempCase):
         shutil.copy(support.ROOT / "registry" / "people.yaml", self.root / "registry" / "people.yaml")
         pcs = json.loads((support.ROOT / "registry" / "pieces.yaml").read_text())
         for p in pcs:
-            if p["id"] in ("pc_clients", "pc_business"):
-                p["pending"] = False
+            p["pending"] = p["id"] not in ("pc_clients", "pc_business")  # outreach stays pending in this fixture
         (self.root / "registry" / "pieces.yaml").write_text(json.dumps(pcs, indent=2) + "\n")
         support.init_repo(self.root, self.env, email=OWNER)
         self.sealed = support.init_repo(self.root / "pieces" / "clients", self.env, email=OWNER)

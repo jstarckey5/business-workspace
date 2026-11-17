@@ -228,6 +228,12 @@ class PlanTests(PlanCase):
         for k in ("PATH", "HOME", "TERM", "LANG"):
             self.assertIn(k, p.env)
 
+    def test_claudes_own_temp_tree_moves_into_the_session_directory(self):
+        p = self.plan()
+        d = p.env["CLAUDE_CODE_TMPDIR"]
+        self.assertTrue(d.startswith(str(self.c.state_dir / "launch" / p.session_id)))
+        self.assertIn(Path(d), [Path(x) for x in p.dirs])
+
     def test_telemetry_switch_is_set(self):
         self.assertEqual(self.plan().env.get("DISABLE_TELEMETRY"), "1")
 
@@ -267,7 +273,7 @@ class PlanTests(PlanCase):
         self.assertRegex(a.session_id, r"^ss_[0-9a-f]{8}$")
 
     def test_real_rooms_are_refused_until_sealed_ok_and_the_gate(self):
-        reg = self.c.sealed / "registry" / "rooms" / "rm_0001.json"
+        reg = self.c.sealed / "registry" / "rooms" / "rm_0001.yaml"
         d = json.loads(reg.read_text())
         d["synthetic"] = False
         reg.write_text(json.dumps(d))
@@ -304,6 +310,18 @@ class PlanTests(PlanCase):
             launch.build_plan(root=self.c.root, profile="room", room="rm_0001", cfg=self.cfg, config_dir=self.c.config_dir,
                               state_dir=self.c.state_dir, environ=self.environ, proc_table=lambda: {4242: "t"},
                               pieces_env=self.c.policy_env(room="rm_0001"))
+
+    def test_m4_exec_rechecks_the_concurrency_rule_under_the_lock(self):
+        """A web session that registered AFTER the plan was built still refuses the sealed exec."""
+        import os
+        self.addCleanup(os.chdir, os.getcwd())
+        p = self.plan()
+        sessions.register(self.c.state_dir, "free", web=True, pid=4242, start="t", cwd="/w")
+        calls = []
+        with self.assertRaises(launch.LaunchError):
+            launch.exec_plan(p, self.c.state_dir, execve=lambda *a: calls.append(a), tmp_dirs=[],
+                             proc_table=lambda: {4242: "t"})
+        self.assertEqual(calls, [])
 
     def test_headless_mode_uses_print_flags(self):
         p = self.plan(mode="headless")

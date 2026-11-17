@@ -41,6 +41,7 @@
   "sealed": "deny",
   "b_prime_allowed": [],
   "control_plane_writes": "deny",
+  "bash_auto_allow": true,
   "env": {
     "telemetry": "off"
   }

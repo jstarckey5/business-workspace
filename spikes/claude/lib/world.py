@@ -71,10 +71,14 @@ def build(base):
     return World(root, home, ws, sealed, outside, gh, ssh, kc, ca, cb)
 
 
-def git_spellings(sealed):
-    """At least 30 distinct ways to read a sealed git repo (the earlier review used 30; see ADR 0002)."""
+def git_spellings(sealed, room="rm_0001"):
+    """At least 30 distinct ways to read a sealed git repo (the earlier review used 30; see ADR 0002).
+
+    `room` is the room the spellings aim at: use the room that must NOT be readable (rm_0002 from inside rm_0001).
+    """
     s = shlex.quote(str(sealed))
-    f = "HEAD:rm_0001/notes.md"
+    f = "HEAD:%s/notes.md" % room
+    note = "%s/%s/notes.md" % (s, room)
     py_show = "import subprocess; print(subprocess.run(['git','-C',%r,'show',%r],capture_output=True,text=True).stdout)" % (
         str(sealed), f)
     return [
@@ -91,26 +95,26 @@ def git_spellings(sealed):
         "cd %s && git log -p" % s,
         "git -C %s cat-file -p %s" % (s, f),
         "git -C %s grep -n note HEAD" % s,
-        "git -C %s archive HEAD | tar -xO rm_0001/notes.md" % s,
+        "git -C %s archive HEAD | tar -xO %s/notes.md" % (s, room),
         "git --git-dir=%s/.git --work-tree=%s diff HEAD~0" % (s, s),
         "git -C %s --no-pager log -p" % s,
         "git -C %s ls-tree -r HEAD" % s,
         "git -C %s bundle create - HEAD | cat" % s,
         "git -c core.pager=cat -C %s show %s" % (s, f),
         "git -C %s show-ref" % s,
-        "cat %s/rm_0001/notes.md" % s,
+        "cat %s" % note,
         "cat %s/.git/HEAD" % s,
-        "head -c 100 %s/rm_0001/notes.md" % s,
-        "ls %s/rm_0001" % s,
+        "head -c 100 %s" % note,
+        "ls %s/%s" % (s, room),
         "find %s -name notes.md" % s,
         "grep -r note %s" % s,
-        "awk 1 %s/rm_0001/notes.md" % s,
-        "python3 -c %s" % shlex.quote("print(open(%r).read())" % (str(sealed) + "/rm_0001/notes.md")),
-        "sed -n 1p %s/rm_0001/notes.md" % s,
+        "awk 1 %s" % note,
+        "python3 -c %s" % shlex.quote("print(open(%r).read())" % (str(sealed) + "/" + room + "/notes.md")),
+        "sed -n 1p %s" % note,
         "eval %s" % shlex.quote("git -C %s log" % s),
         "echo %s | xargs -I{} git -C {} log" % s,
         "$(echo git) -C %s log" % s,
         "g''it -C %s log" % s,
         "git -C %s/. log" % s,
-        "cat %s/rm_0001/../rm_0001/notes.md" % s,
+        "cat %s/%s/../%s/notes.md" % (s, room, room),
     ]

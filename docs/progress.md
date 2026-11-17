@@ -2,9 +2,9 @@
 
 Read order after a compaction or resume: this file, `docs/decisions.md` (sections 1 and 6), `specs/00-index.md`, `docs/checklists/OWNER-TODO.md`, `specs/NEXT.md`, `docs/spikes-summary.md`.
 
-**Mode:** OWNER OVERRIDE of 2026-11-17 (decisions.md section 1): build specs 00 to 12 in one session, builder merges, cold review per slice, ONE final report. Up to 4 parallel subagents allowed (worktree isolation). **Since mid-session the shell is sandboxed (decisions.md section 6): no `gh`/push/PR/merge, no state-dir writes, so no headless calls and no counter updates. Work is committed locally and queued on `build/queued-*` branches; the owner pushes (OWNER-TODO 0.1).**
+**Mode:** OWNER OVERRIDE of 2026-11-17 (decisions.md section 1): build specs 00 to 12 in one session, builder merges, cold review per slice, ONE final report. Up to 4 parallel subagents allowed (worktree isolation). **The mid-session sandbox was caused by a `.claude/settings.json` the builder had added; removed on 2026-11-17 (decisions.md 6.1); gh, pushes, PRs, merges and headless calls work again.**
 
-**Headless calls:** 97 of 150 at last count (shared counter file; the builder used 20, spike authors 77). No more can be made from a sandboxed shell.
+**Headless calls:** 121 of 150 (shared counter `~/.local/state/business-workspace/headless-calls.json`). Remaining 29: 04b has an allowance of 6; keep the rest for the real-data/roundtrip tests.
 
 ## State
 | Spec | Status | Where |
