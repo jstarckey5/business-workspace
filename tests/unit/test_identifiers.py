@@ -50,9 +50,19 @@ class ProviderTests(support.TempCase):
             identifiers.provider(self.root, {})()
         self.assertIn("Next:", str(cm.exception))
 
-    def test_unreadable_registry_fails_closed(self):
+    def test_a_cloned_sealed_repo_with_no_rooms_yet_has_no_names(self):
         sealed = self.root / "pieces" / "clients"
         (sealed / ".git").mkdir(parents=True)
+        self.assertEqual(identifiers.provider(self.root, {})(), [])
+
+    def test_unreadable_registry_fails_closed(self):
+        import os
+        sealed = self.root / "pieces" / "clients"
+        (sealed / ".git").mkdir(parents=True)
+        d = sealed / "registry" / "rooms"
+        d.mkdir(parents=True)
+        os.chmod(d, 0o000)
+        self.addCleanup(os.chmod, d, 0o755)
         with self.assertRaises(identifiers.IdentifiersUnavailable):
             identifiers.provider(self.root, {})()
 
