@@ -1,0 +1,221 @@
+"""Neutral policy -> the ONE generated wall (deny lists, rules). Adapters (Claude, later Codex) render it.
+
+Fail closed: an unsupported glob, a piece path outside the root or a bad room id raises PolicyError.
+Nothing here reads the real home or any real credential folder; it only builds path strings.
+"""
+import os
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from . import jsonio
+import schemacheck
+
+PROFILES = ("free", "research", "crm", "drafting", "room", "admin")
+ROOM_ID = re.compile(r"^rm_[0-9a-f]{4,8}$")
+CONTROL_PLANE = ("AGENTS.md", "CLAUDE.md", "brain/policy", "brain/skills", "machinery", "registry", ".claude",
+                 ".codex", ".agents", ".githooks", ".gitattributes", "setup.sh", "design/standing-orders.txt")
+GENERATED_CONTROL = ("AGENTS.md", "CLAUDE.md", ".claude", ".codex", ".agents", ".githooks", ".gitattributes")
+GIT_INTERNALS = (".git/refs", ".git/objects", ".git/packed-refs")
+HUMAN_ACT = ("approvals", "client-events", "runs", "consent", "send-log")
+ROOM_HUMAN_ACT = ("approvals", "client-events", "runs")
+SEALED_REGISTRY = ("registry", "rates.yaml")
+
+# category -> (phrase DESIGN must contain, phrase spec 02a must contain): W18 keeps the prose honest
+CATEGORY_DOCS = {
+    "claude-state": ("~/.claude", "~/.claude"), "codex-state": ("~/.codex", "~/.codex"),
+    "gh-config": ("~/.config/gh", "~/.config/gh"), "ssh": ("~/.ssh", "~/.ssh"),
+    "keychains": ("~/Library/Keychains", "~/Library/Keychains"),
+    "bw-config": ("config and state", "config and state"), "bw-state": ("config and state", "config and state"),
+    "sealed-repo": ("sealed repo", "sealed repo"), "sealed-git": (".git", ".git"),
+    "sealed-registry": ("registry and rates", "registry and rates"), "b-prime": ("B' path set", "B' sets"),
+    "control-plane": ("control plane", "control plane"), "human-act": ("human-act", "human-act"),
+    "git-internals": (".git/refs", ".git/refs"), "generated-control": ("generated control files",
+                                                                       "generated control files"),
+    "room-control": ("generated control files", "generated control files"),
+}
+
+
+class PolicyError(ValueError):
+    pass
+
+
+@dataclass
+class Env:
+    root: Path
+    home: Path
+    sealed: Path
+    config_dir: Path
+    state_dir: Path
+    pieces: list
+    rooms: list = field(default_factory=list)
+    room: object = None
+
+
+@dataclass
+class Wall:
+    profile: str
+    deny_read: list
+    allow_read: list
+    deny_write: list
+    allow_write: list
+    tool_read_denies: list
+    deny_commands: list
+    allow_commands: list
+    tools: list
+    web: str
+    categories: dict
+
+
+def load_profile(root, name):
+    if name not in PROFILES:
+        raise PolicyError("unknown profile %r" % name)
+    data = jsonio.load_json(Path(root) / "brain" / "policy" / ("%s.yaml" % name))
+    schema = jsonio.load_json(Path(root) / "machinery" / "schemas" / "policy.schema.json")
+    errs = schemacheck.validate(data, schema)
+    if errs or data.get("profile") != name:
+        raise PolicyError("policy %s is invalid: %s" % (name, "; ".join(errs) or "profile name differs"))
+    return data
+
+
+def _norm(p):
+    return os.path.normpath(str(p))
+
+
+def _bprime_paths(piece, base):
+    out = []
+    for pat in piece.get("b_prime", []):
+        if pat == "**":
+            out.append(base)
+        elif re.search(r"[*?\[]", pat.removesuffix("/**")):
+            raise PolicyError("unsupported b_prime pattern for piece %s (only 'dir/**', a plain path or '**')" % piece["id"])
+        else:
+            out.append(_norm(Path(base) / pat.removesuffix("/**")))
+    return out
+
+
+def _piece_base(root, piece):
+    rel = piece["path"]
+    if os.path.isabs(rel) or ".." in Path(rel).parts or not rel:
+        raise PolicyError("piece %s has a path outside the repo root" % piece["id"])
+    return _norm(Path(root) / rel)
+
+
+def generate(profile, env):
+    name = profile["profile"]
+    if name == "room":
+        if not isinstance(env.room, str) or not ROOM_ID.match(env.room):
+            raise PolicyError("the room profile needs an opaque room id like rm_0001")
+        if env.room not in env.rooms:
+            raise PolicyError("that room does not exist in the sealed repo")
+    elif env.room is not None:
+        raise PolicyError("only the room profile takes a room")
+    cats = {}
+
+    def add(lst, path, cat):
+        p = _norm(path)
+        if p not in cats:
+            cats[p] = cat
+        if p not in lst:
+            lst.append(p)
+
+    deny_read, allow_read, deny_write, allow_write, tool_reads = [], [], [], [], []
+    root, home, sealed = Path(env.root), Path(env.home), Path(env.sealed)
+    for sub, cat in ((".claude", "claude-state"), (".codex", "codex-state"), (".config/gh", "gh-config"),
+                     (".ssh", "ssh"), ("Library/Keychains", "keychains")):
+        add(deny_read, home / sub, cat)
+    add(deny_read, env.config_dir, "bw-config")
+    add(deny_read, env.state_dir, "bw-state")
+
+    # sealed repo
+    add(deny_read, sealed, "sealed-repo")
+    if profile["sealed"] == "deny":
+        add(deny_read, sealed / ".git", "sealed-git")
+        add(deny_write, sealed, "sealed-repo")
+    else:
+        room_dir = sealed / env.room
+        allow_read.append(_norm(room_dir))
+        allow_write.append(_norm(room_dir))
+        for n in SEALED_REGISTRY:
+            add(deny_read, sealed / n, "sealed-registry")
+            add(tool_reads, sealed / n, "sealed-registry")
+        add(tool_reads, sealed / ".git", "sealed-git")
+        for other in sorted(set(env.rooms) - {env.room}):
+            add(tool_reads, sealed / other, "sealed-repo")
+        for n in ROOM_HUMAN_ACT:
+            add(deny_write, room_dir / n, "human-act")
+        for n in GENERATED_CONTROL:
+            add(deny_write, room_dir / n, "room-control")
+
+    # pieces: B' and human-act records and generated control files of every repo
+    allowed_bp = set(profile["b_prime_allowed"])
+    for piece in env.pieces:
+        if piece.get("seal"):
+            continue
+        base = _piece_base(root, piece)
+        if piece["id"] not in allowed_bp:
+            for p in _bprime_paths(piece, base):
+                add(deny_read, p, "b-prime")
+                add(deny_write, p, "b-prime")
+        for d in HUMAN_ACT:
+            add(deny_write, Path(base) / d, "human-act")
+        for n in GENERATED_CONTROL:
+            add(deny_write, Path(base) / n, "generated-control")
+        for n in GIT_INTERNALS:
+            add(deny_write, Path(base) / n, "git-internals")
+
+    # the main repo: control plane (unless admin) and git internals
+    if profile["control_plane_writes"] == "deny":
+        for n in CONTROL_PLANE:
+            add(deny_write, root / n, "control-plane")
+    for n in GIT_INTERNALS:
+        add(deny_write, root / n, "git-internals")
+
+    cmds, subs = {}, {}
+    for c in profile["commands"]:
+        binary, _, sub = c.partition(" ")
+        cmds[binary] = _norm(root / "machinery" / "bin" / binary)
+        if sub:
+            subs.setdefault(binary, []).append(sub)
+    wall = Wall(profile=name, deny_read=sorted(set(deny_read)), allow_read=allow_read, deny_write=sorted(set(deny_write)),
+                allow_write=allow_write, tool_read_denies=sorted(set(tool_reads)),
+                deny_commands=list(profile["deny_commands"]), allow_commands=sorted(set(cmds.values())),
+                tools=list(profile["tools"]), web=profile["web"], categories=cats)
+    return wall
+
+
+def permission_denies(wall):
+    rules = []
+    for p in wall.deny_write:
+        rules += ["Edit(/%s)" % p, "Edit(/%s/**)" % p]
+    for p in (wall.tool_read_denies or wall.deny_read):
+        rules += ["Read(/%s)" % p, "Read(/%s/**)" % p]
+    return rules + bash_deny_rules(wall)
+
+
+def bash_allow_rules(wall):
+    return ['Bash("%s":*)' % p for p in wall.allow_commands]
+
+
+def bash_deny_rules(wall):
+    return ["Bash(%s:*)" % c for c in wall.deny_commands]
+
+
+def check_docs(root):
+    """W18: the prose describing the deny list must mention every category the generator emits."""
+    root = Path(root)
+    problems = []
+    try:
+        design = (root / "design" / "DESIGN.md").read_text()
+        spec = (root / "specs" / "02a-policy-claude-root.md").read_text()
+        formats = (root / "specs" / "formats.md").read_text()
+    except OSError as e:
+        return ["cannot read %s" % e.filename]
+    for cat, (d_phrase, s_phrase) in sorted(CATEGORY_DOCS.items()):
+        if d_phrase not in design:
+            problems.append("DESIGN.md does not mention %r (deny category %s)" % (d_phrase, cat))
+        if s_phrase not in spec:
+            problems.append("specs/02a-policy-claude-root.md does not mention %r (deny category %s)" % (s_phrase, cat))
+    if "generated" not in formats:
+        problems.append("specs/formats.md must say the deny list is generated, not restate it")
+    return problems

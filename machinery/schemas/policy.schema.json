@@ -1,0 +1,108 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Neutral policy profile (JSON, in a .yaml file)",
+  "type": "object",
+  "required": [
+    "profile",
+    "description",
+    "started",
+    "reads",
+    "writes",
+    "tools",
+    "commands",
+    "deny_commands",
+    "web",
+    "connectors",
+    "sealed",
+    "b_prime_allowed",
+    "control_plane_writes",
+    "env"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "profile": {
+      "enum": [
+        "free",
+        "research",
+        "crm",
+        "drafting",
+        "room",
+        "admin"
+      ]
+    },
+    "description": {
+      "type": "string"
+    },
+    "started": {
+      "type": "string"
+    },
+    "reads": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "writes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "tools": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z]+$"
+      }
+    },
+    "commands": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]*( [a-z][a-z0-9-]*)?$"
+      }
+    },
+    "deny_commands": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]*( [a-z][a-z0-9-]*)?$"
+      }
+    },
+    "web": {
+      "enum": [
+        "none",
+        "yes",
+        "allowlist"
+      ]
+    },
+    "connectors": {
+      "enum": [
+        "none"
+      ]
+    },
+    "sealed": {
+      "enum": [
+        "deny",
+        "room"
+      ]
+    },
+    "b_prime_allowed": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^pc_[a-z0-9_]+$"
+      }
+    },
+    "control_plane_writes": {
+      "enum": [
+        "deny",
+        "allow"
+      ]
+    },
+    "env": {
+      "type": "object",
+      "additionalProperties": true
+    }
+  }
+}
