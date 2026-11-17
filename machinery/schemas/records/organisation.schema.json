@@ -1,0 +1,39 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "organisation",
+  "type": "object",
+  "required": [
+    "id",
+    "created",
+    "name",
+    "domain",
+    "stage"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "domain": {
+      "type": "string"
+    },
+    "stage": {
+      "enum": [
+        "lead",
+        "contacted",
+        "in-conversation",
+        "proposal",
+        "not-now",
+        "closed"
+      ]
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^og_[0-9a-f]{8}$"
+    },
+    "created": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    }
+  }
+}

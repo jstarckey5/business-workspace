@@ -7,6 +7,7 @@ __pycache__/
 .venv/
 # machine-specific generated wrapper (holds absolute paths); setup.sh writes it
 machinery/bin/eng
+machinery/bin/engctl
 # NOTE: `results/` is deliberately NOT ignored (a spike may commit results).
 # agent worktrees (parallel subagents)
 .claude/worktrees/

@@ -1,0 +1,65 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "task",
+  "type": "object",
+  "required": [
+    "id",
+    "created",
+    "outcome",
+    "done_when",
+    "assignee",
+    "depends_on",
+    "status"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "outcome": {
+      "type": "string"
+    },
+    "done_when": {
+      "type": "string"
+    },
+    "assignee": {
+      "type": "string"
+    },
+    "depends_on": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^tk_[0-9a-f]{8}$"
+      }
+    },
+    "estimate_likely": {
+      "type": "number"
+    },
+    "estimate_bad_day": {
+      "type": "number"
+    },
+    "due": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "due_confirmed_by": {
+      "type": "string"
+    },
+    "requirements_digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "status": {
+      "enum": [
+        "open",
+        "done",
+        "blocked"
+      ]
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^tk_[0-9a-f]{8}$"
+    },
+    "created": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    }
+  }
+}

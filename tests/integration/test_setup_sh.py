@@ -134,6 +134,10 @@ class HappyPathTests(SetupCase):
         eng = self.root / "machinery" / "bin" / "eng"
         out = support.run([eng, "--version"], env=dict(self.env, PATH=""))
         self.assertEqual(out.returncode, 0, out.stderr)
+        # the engctl wrapper too
+        engctl = self.root / "machinery" / "bin" / "engctl"
+        self.assertTrue(engctl.is_file() and engctl.stat().st_mode & 0o111)
+        self.assertIn(" engctl ", engctl.read_text())
         # registry generated as pending
         pieces = json.loads((self.root / "registry" / "pieces.yaml").read_text())
         self.assertEqual([p["id"] for p in pieces], ["pc_clients", "pc_business", "pc_outreach"])
