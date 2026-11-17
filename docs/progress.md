@@ -2,14 +2,14 @@
 
 Read order after a compaction or resume: this file, `docs/decisions.md`, `specs/00-index.md`, `docs/checklists/OWNER-TODO.md`, `specs/NEXT.md`.
 
-**Mode:** OWNER OVERRIDE of 2026-11-17 (see `docs/decisions.md` section 1): build specs 00 to 12 in one session, self-merge (merge commit) after each spec, cold review per slice in `docs/reviews/`, one final report at the end.
+**Mode:** OWNER OVERRIDE of 2026-11-17 (see `docs/decisions.md` section 1): build specs 00 to 12 in one session, builder merges each PR (merge commit) after tests pass, independent cold review per slice in `docs/reviews/`, ONE final report at the end (none between specs). PR helper: scratchpad `pr.sh` (push via bw-push, create PR, merge, sync main); always `gh api user --jq .login` = jstarckey5 first.
 
 **Headless agent calls used so far:** 0 of 150
 
 ## State
 | Spec | Status | PRs | Notes |
 |---|---|---|---|
-| 00 | in progress | PR1 `spec/00-foundations` (skeleton, scanner, runner) | PR2 vendor+loader+validator; PR3 setup.sh, bw-push, doctor |
+| 00 | done | #1, #2, #3 | 129 unit + 70 integration tests; real `setup.sh` run once; doctor green |
 
 ## Next
-Finish spec 00 PRs 2 and 3, then 01d, 01a, 01c ...
+01d (decisions and external questions docs), then 01a (Claude spikes; headless budget), 01c (owner checklist -> OWNER-TODO), 02a ...

@@ -4,7 +4,7 @@
 
 | Spec | Title | Depends on | Slice | Status |
 |---|---|---|---|---|
-| 00 | Foundations, decisions, `setup.sh`, scans | none | 1a | in progress (PR 1 of 3) |
+| 00 | Foundations, decisions, `setup.sh`, scans | none | 1a | done |
 | 01d | Day-one questions, external questions, owner decisions | 00 | 1a | not started |
 | 01a | Spikes, Claude Code (agent-run) | 00, 01d | 1a | not started |
 | 01c | Owner-assisted interactive checklist (prototypes; `blocked: owner`) | 00 | 1a | not started |

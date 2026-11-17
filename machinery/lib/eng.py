@@ -2,6 +2,8 @@
 import pathlib
 import sys
 
+sys.dont_write_bytecode = True  # keep the control plane free of generated files
+
 _lib = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(_lib), str(_lib.parent / "vendor")]
 

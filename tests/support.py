@@ -74,3 +74,56 @@ class TempCase(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp(prefix="bw test ")).resolve()
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.env = clean_env(self.tmp)
+
+
+FAKE_GH = """#!/bin/bash
+# fake gh for tests: answers only `gh api user --jq .login` and `... .id`
+if [ "$1 $2" = "api user" ]; then
+  case "$*" in
+    *.login*) [ -n "${FAKE_GH_FAIL:-}" ] && exit 1; echo "${FAKE_GH_LOGIN-jstarckey5}"; exit 0;;
+    *.id*) echo "${FAKE_GH_ID:-4242}"; exit 0;;
+  esac
+fi
+echo "fake gh: unsupported: $*" >&2
+exit 1
+"""
+
+
+def make_fake_gh(dirpath):
+    d = Path(dirpath)
+    d.mkdir(parents=True, exist_ok=True)
+    f = d / "gh"
+    f.write_text(FAKE_GH)
+    f.chmod(0o755)
+    return f
+
+
+def copy_repo_files(dest):
+    """Copy every tracked or untracked-not-ignored file of this repo into dest (a tree to run setup.sh in)."""
+    dest = Path(dest)
+    out = subprocess.run([GIT, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+                         cwd=str(ROOT), capture_output=True, check=True).stdout
+    for raw in out.split(b"\0"):
+        if not raw:
+            continue
+        rel = raw.decode("utf-8", "surrogateescape")
+        src = ROOT / rel
+        if not src.is_file():
+            continue
+        (dest / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dest / rel)
+    return dest
+
+
+def tree_hash(root, skip=(".git",)):
+    """Hash of every file (path + bytes + exec bit) under root, skipping git dirs."""
+    import hashlib
+    h = hashlib.sha256()
+    root = Path(root)
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(d for d in dirnames if d not in skip)
+        for fn in sorted(filenames):
+            p = Path(dirpath) / fn
+            h.update(str(p.relative_to(root)).encode() + b"\0")
+            h.update(p.read_bytes() + b"\0" + (b"x" if os.access(p, os.X_OK) else b"-"))
+    return h.hexdigest()
