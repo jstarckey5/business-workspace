@@ -1,0 +1,19 @@
+{
+ "id": "s10e-sandbox-sentinel",
+ "item": 10,
+ "title": "The sandbox sentinel proceeds unsandboxed and refuses inside the sandbox",
+ "gates": "04b, W16 layer 2",
+ "expected": "run from this (unsandboxed) harness the sentinel reads the decoy under the throwaway home and PROCEEDS (exit 0); inside a sandboxed Claude session whose profile denies reading that decoy it REFUSES (exit 6, the read failed) while the same script on a readable path in the same session PROCEEDS (exit 0, so the refusal is the denied read, not a broken interpreter)",
+ "claude_version": "2.1.287 (Claude Code)",
+ "model": "claude-sonnet-5-5",
+ "calls_used": 0,
+ "seconds": 0.0,
+ "verdict": "CANNOT-TEST",
+ "reason": "the harness shell is itself sandboxed, so a headless session could not apply its own sandbox or the shared call counter could not be written; no call was reserved. Re-run from an unsandboxed terminal: python3.13 -I spikes/claude/run.py run <id>",
+ "harness_capabilities": {
+  "pty": false,
+  "ps_exec": false,
+  "nested_sandbox": false
+ },
+ "call_counter_writable": false
+}
