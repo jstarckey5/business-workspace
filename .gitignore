@@ -3,5 +3,8 @@ pieces/*
 !pieces/.gitkeep
 *.log
 __pycache__/
+*.pyc
 .venv/
-results/
+# machine-specific generated wrapper (holds absolute paths); setup.sh writes it
+machinery/bin/eng
+# NOTE: `results/` is deliberately NOT ignored (a spike may commit results).
