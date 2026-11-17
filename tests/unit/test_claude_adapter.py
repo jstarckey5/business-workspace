@@ -34,7 +34,7 @@ class SettingsTests(AdapterCase):
             s, w = self.settings(name)
             sb = s["sandbox"]
             self.assertTrue(sb["enabled"], name)
-            self.assertTrue(sb["autoAllowBashIfSandboxed"], name)
+            self.assertEqual(sb["autoAllowBashIfSandboxed"], name in ("free", "research", "admin"), name)
             self.assertIs(sb["allowUnsandboxedCommands"], False, name)
             fs = sb["filesystem"]
             self.assertEqual(fs["denyRead"], w.deny_read, name)

@@ -32,7 +32,8 @@ class DefaultsTests(unittest.TestCase):
     def test_committed_registry_validates_and_equals_the_defaults(self):
         data = json.loads((support.ROOT / "registry" / "pieces.yaml").read_text())
         self.assertEqual(pieces.validate(data), [])
-        self.assertEqual(data, DEFAULTS)
+        strip = lambda ds: [{k: v for k, v in d.items() if k != "pending"} for d in ds]  # `pending` flips when a repo is created
+        self.assertEqual(strip(data), strip(DEFAULTS))
 
     def test_the_schema_file_exists_is_well_formed_and_accepts_the_defaults(self):
         schema = json.loads((support.ROOT / "machinery" / "schemas" / "pieces.schema.json").read_text())

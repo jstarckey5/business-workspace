@@ -53,6 +53,7 @@
   "sealed": "room",
   "b_prime_allowed": [],
   "control_plane_writes": "deny",
+  "bash_auto_allow": false,
   "env": {
     "telemetry": "off"
   }

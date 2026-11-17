@@ -65,6 +65,7 @@ class Wall:
     tools: list
     web: str
     categories: dict
+    bash_auto_allow: bool = True
 
 
 def load_profile(root, name):
@@ -180,7 +181,8 @@ def generate(profile, env):
     wall = Wall(profile=name, deny_read=sorted(set(deny_read)), allow_read=allow_read, deny_write=sorted(set(deny_write)),
                 allow_write=allow_write, tool_read_denies=sorted(set(tool_reads)),
                 deny_commands=list(profile["deny_commands"]), allow_commands=sorted(set(cmds.values())),
-                tools=list(profile["tools"]), web=profile["web"], categories=cats)
+                tools=list(profile["tools"]), web=profile["web"], categories=cats,
+                bash_auto_allow=bool(profile["bash_auto_allow"]))
     return wall
 
 
