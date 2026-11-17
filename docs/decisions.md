@@ -52,3 +52,9 @@ The owner answered "begin building" without individual answers; the override of 
 
 ## 4. Other decisions made while building
 (Appended by the builder as they arise; each cites the spec.)
+
+## 5. GitHub facts (verified read-only on 2026-11-17)
+- Accounts logged in on this machine (from `gh auth status`, tokens never printed): `jstarckey5` (active, the owner's account for this project) and `jstarcke5` (inactive; **never push, create repos or share as `jstarcke5`**). This project only ever acts as `jstarckey5`; `bw-push` and `setup.sh` re-check the active account before every write or push and never run `gh auth switch`.
+- `business-workspace` is private, owned by `jstarckey5`. **Free-plan limits:** branch protection is unavailable on a private repo on the free plan (`GET .../branches/main/protection` answers 403 "Upgrade to GitHub Pro or make this repository public"), so "no pushes to main" is a convention the builder keeps, not a server rule. A single account cannot approve its own pull request, so during the build **the builder's merge (owner override of 2026-11-17) stands in for approval**; once a second operator is a collaborator, control-plane changes need a non-author `Approved-by` (DESIGN 2.5).
+- **Observed, not caused by the builder:** the main repo already lists a second collaborator (`JakePilly`) besides `jstarckey5`. The builder added no collaborator and will not. Consequence: the single per-machine `expected_collaborators` value (default 1) cannot describe this; proposed in `specs/NEXT.md` to make it per repo (main repo 2, new sub repos 1 until the owner shares them).
+

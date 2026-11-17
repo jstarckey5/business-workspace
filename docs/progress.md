@@ -10,6 +10,7 @@ Read order after a compaction or resume: this file, `docs/decisions.md`, `specs/
 | Spec | Status | PRs | Notes |
 |---|---|---|---|
 | 00 | done | #1, #2, #3 | 129 unit + 70 integration tests; real `setup.sh` run once; doctor green |
+| 01d | done | #4 | docs/decisions.md, docs/external-questions.md; 11 tests |
 
 ## Next
-01d (decisions and external questions docs), then 01a (Claude spikes; headless budget), 01c (owner checklist -> OWNER-TODO), 02a ...
+01a (Claude spikes; headless budget), 01c (owner checklist), 02a ...
