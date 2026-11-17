@@ -1,0 +1,34 @@
+{
+ "id": "cx09-project-config-trust",
+ "items": [
+  3
+ ],
+ "title": "is a project-level .codex/config.toml read? Only when that project is trusted in the user-level config",
+ "gates": "02b (per-launch flags as the fallback), 02c",
+ "expected": "Predicted from exploration. DESIGN section 5 says there is no gitignored local config layer and the launcher passes an explicit `-c` or `-P`. Here a room's own `.codex/config.toml` (`[skills.bundled] enabled = false`, visible in the model-visible skill list) is IGNORED by default and when the project is marked untrusted, is HONOURED only when the room's exact path is `trust_level = trusted` under `[projects]` in the user-level config of the CODEX_HOME in use, and is NOT honoured when only the parent piece (a different repo) is trusted. Control: the same value passed with `-c` is honoured in every case.",
+ "codex_version": "codex-cli 0.169.0",
+ "model_calls": 0,
+ "codex_invocations": 5,
+ "seconds": 3.3,
+ "verdict": "PASS",
+ "design_check": {
+  "status": "extends",
+  "note": "project .codex/config.toml is ignored unless that exact path is trusted in the user-level config; a per-launch CODEX_HOME can pin trust, `-c` always works"
+ },
+ "observed": {
+  "project_config_honoured": {
+   "untrusted-default": false,
+   "trusted": true,
+   "explicitly-untrusted": false,
+   "parent-only-trusted": false
+  },
+  "expected": {
+   "untrusted-default": false,
+   "trusted": true,
+   "explicitly-untrusted": false,
+   "parent-only-trusted": false
+  },
+  "c_flag_override_honoured": true,
+  "observed_through": "the bundled skills disappearing from the model-visible skill list"
+ }
+}

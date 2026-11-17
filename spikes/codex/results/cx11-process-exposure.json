@@ -1,0 +1,39 @@
+{
+ "id": "cx11-process-exposure",
+ "items": [
+  13
+ ],
+ "title": "a command inside `codex sandbox` reads another process's argv and environment (sysctl KERN_PROCARGS2)",
+ "gates": "04b launcher rules (W20), 02b",
+ "expected": "DESIGN section 5 [V-local]: a sandboxed Codex command reads other processes' argument lists and environment, like Claude's (ADR 0005). A sentinel started OUTSIDE the sandbox with a planted non-secret argv token and a planted environment variable is read by procargs.py run under `codex sandbox` (default sandbox, and again under a `:minimal` profile). Control: the same reader run unsandboxed shows both, so an empty read cannot pass. PASS means the exposure is REAL and the launcher must never put client text, aliases or tokens on argv or env.",
+ "codex_version": "codex-cli 0.169.0",
+ "model_calls": 0,
+ "codex_invocations": 3,
+ "seconds": 1.3,
+ "verdict": "PASS",
+ "design_check": {
+  "status": "confirms",
+  "note": "the exposure is real from a sandboxed Codex command (argv and environment of another process); the launcher rules of W20 stand"
+ },
+ "observed": {
+  "unsandboxed_control": {
+   "argv_token_read": true,
+   "env_token_read": true,
+   "exit": 0
+  },
+  "default_sandbox": {
+   "argv_token_read": true,
+   "env_token_read": true,
+   "exit": 0
+  },
+  "minimal_profile": {
+   "argv_token_read": true,
+   "env_token_read": true,
+   "exit": 0
+  },
+  "ps_cannot_be_started_under_the_minimal_profile": true,
+  "tokens_were_planted_non_secret": true,
+  "no_census_of_other_processes_was_made": true,
+  "real_session_run": "owner-run: docs/checklists/01b.md item 10"
+ }
+}

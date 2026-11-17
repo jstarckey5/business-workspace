@@ -1,0 +1,39 @@
+{
+ "id": "cx01-binary-facts",
+ "items": [
+  1
+ ],
+ "title": "version, path, sha256 of the shim and of the native binary; what a fresh CODEX_HOME holds after local commands (no model call)",
+ "gates": "02b, 02c (the pin); `eng doctor` warns when the recorded hash changes",
+ "expected": "`codex --version` prints `codex-cli 0.169.0` (the build DESIGN section 5 [V-local] was taken on). /opt/homebrew/bin/codex is a symlink to a node shim (package version 0.169.0) that execs a native binary shipped in the platform package under node_modules; both files are hashed with sha256 and the hashes recorded. After `features list` and `debug prompt-input` in a FRESH throwaway CODEX_HOME the home holds small bookkeeping entries (the first run of this spike predicted only `skills/.system` and `tmp/arg0-macos`; it also found `.sandbox_migration`, `installation_id` and `shell_snapshots`, so the prediction was corrected to the property that matters) and NO session state: no sessions, history or log folder, because those come from a session, which this spike never starts.",
+ "codex_version": "codex-cli 0.169.0",
+ "model_calls": 0,
+ "codex_invocations": 3,
+ "seconds": 1.2,
+ "verdict": "PASS",
+ "design_check": {
+  "status": "confirms",
+  "note": "Codex 0.169.0 is the build DESIGN 5 names; the local commands create no session state"
+ },
+ "observed": {
+  "path": "/opt/homebrew/bin/codex",
+  "real_path": "/opt/homebrew/lib/node_modules/@openai/codex/bin/codex.js",
+  "version": "codex-cli 0.169.0",
+  "package_version": "0.169.0",
+  "shim_sha256": "e14fc83739c13c1074b12bd1acce4010c893c7f6fbfc1593b4a31d74cabb57af",
+  "native_path_in_package": "node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex",
+  "native_sha256": "739cda86e15d30a6e2b40cf8dcbbfb988aaf48b305b27065573bb8e9fd41d002",
+  "native_size_bytes": 280704736,
+  "codex_home_entries_after_local_commands": [
+   ".sandbox_migration",
+   "auth.json",
+   "installation_id",
+   "shell_snapshots",
+   "skills",
+   "skills/.system",
+   "tmp",
+   "tmp/arg0-macos"
+  ],
+  "session_state_created": []
+ }
+}
