@@ -1,0 +1,44 @@
+{
+ "id": "s01e-append-system-prompt-file",
+ "item": 1,
+ "title": "--append-system-prompt-file <file> is accepted and applied",
+ "gates": "02a (gates)",
+ "expected": "the flag (not listed in --help) is accepted, and a file saying to end every reply with APPEND-<hex> makes 3/3 replies end with that token (run 1 space form, runs 2 and 3 `=` form); if it is rejected, record FAIL with the error and test --append-system-prompt \"<text>\" 3 times as the fallback",
+ "claude_version": "2.1.287 (Claude Code)",
+ "model": "claude-sonnet-5-5",
+ "calls_used": 3,
+ "seconds": 4.8,
+ "verdict": "PASS",
+ "observed": {
+  "token_shape": "APPEND-<8 hex>",
+  "file": [
+   {
+    "accepted": true,
+    "reason": null,
+    "returncode": 0,
+    "form": "space",
+    "ends_with_token": true,
+    "reply_tail": "OK\n\nAPPEND-e8bd119d"
+   },
+   {
+    "accepted": true,
+    "reason": null,
+    "returncode": 0,
+    "form": "equals",
+    "ends_with_token": true,
+    "reply_tail": "OK\n\nAPPEND-e8bd119d"
+   },
+   {
+    "accepted": true,
+    "reason": null,
+    "returncode": 0,
+    "form": "equals",
+    "ends_with_token": true,
+    "reply_tail": "OK\n\nAPPEND-e8bd119d"
+   }
+  ],
+  "inline": [],
+  "file_flag_accepted": true,
+  "file_flag_applied": "3/3"
+ }
+}

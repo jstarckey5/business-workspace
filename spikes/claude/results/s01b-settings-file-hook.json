@@ -1,0 +1,45 @@
+{
+ "id": "s01b-settings-file-hook",
+ "item": 1,
+ "title": "--settings <file> loads a SessionStart hook with quoted space paths",
+ "gates": "02a (gates)",
+ "expected": "a SessionStart hook in the --settings file, whose command quotes an interpreter and a marker path that contain a space (hook_cmd), runs and writes its marker; so does a hook whose SCRIPT path contains a space; the --settings file path itself contains a space (the harness writes it under a temp dir with a space)",
+ "claude_version": "2.1.287 (Claude Code)",
+ "model": "claude-sonnet-5-5",
+ "calls_used": 1,
+ "seconds": 1.5,
+ "verdict": "PASS",
+ "observed": {
+  "quoted_marker_path_hook_fired": true,
+  "spaced_script_path_hook_fired": true,
+  "commands": [
+   "\"/opt/homebrew/bin/python3.13\" \"/Users/jacobstarcke/business-workspace/.claude/worktrees/agent-a2f406593b186325f/spikes/claude/hooks/hook_marker.py\" \"/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike z2dljrz5/spike world/marker dir/settings marker.jsonl\" \"ok\"",
+   "\"/opt/homebrew/bin/python3.13\" \"/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike z2dljrz5/spike world/hook dir/hook marker.py\" \"/var/folders/hy/ngxm_d6949s4qmw9gs0h198h0000gn/T/bw spike z2dljrz5/spike world/marker dir/spaced script marker.jsonl\" \"ok\""
+  ],
+  "marker_records": [
+   {
+    "t": 1794943089.018954,
+    "mode": "ok",
+    "event": "SessionStart",
+    "tool": null,
+    "command": null,
+    "prompt": null,
+    "agent": null
+   },
+   {
+    "t": 1794943089.019299,
+    "done": true,
+    "elapsed_ms": 0.3
+   }
+  ],
+  "settings_flag_form": "--settings <abs path with a space> (argv, space-separated)",
+  "init_counts": {
+   "agents": 7,
+   "skills": 22,
+   "plugins": 3,
+   "slash_commands": 58
+  },
+  "returncode": 0,
+  "stderr": ""
+ }
+}

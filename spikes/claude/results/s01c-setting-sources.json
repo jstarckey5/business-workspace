@@ -1,0 +1,50 @@
+{
+ "id": "s01c-setting-sources",
+ "item": 1,
+ "title": "--setting-sources project vs project,local (settings.local.json)",
+ "gates": "02a (gates)",
+ "expected": "under `project` only the .claude/settings.json hook fires (marker project); under `project,local` both fire (markers project and local), i.e. settings.local.json does NOT load under `project`; the `user` source is never passed; the same two launches observe the `=` forms `--tools=` (zero tools) and `--tools=Read`",
+ "claude_version": "2.1.287 (Claude Code)",
+ "model": "claude-sonnet-5-5",
+ "calls_used": 2,
+ "seconds": 3.5,
+ "verdict": "PASS",
+ "observed": {
+  "project": {
+   "project_marker": true,
+   "local_marker": false,
+   "has_init": true,
+   "tools_flag": "--tools=",
+   "init_tools": [],
+   "tools_flag_ok": true,
+   "init_counts": {
+    "agents": 7,
+    "skills": 22,
+    "plugins": 3,
+    "slash_commands": 58
+   },
+   "returncode": 0,
+   "stderr": ""
+  },
+  "project,local": {
+   "project_marker": true,
+   "local_marker": true,
+   "has_init": true,
+   "tools_flag": "--tools=Read",
+   "init_tools": [
+    "Read"
+   ],
+   "tools_flag_ok": true,
+   "init_counts": {
+    "agents": 7,
+    "skills": 22,
+    "plugins": 3,
+    "slash_commands": 58
+   },
+   "returncode": 0,
+   "stderr": ""
+  }
+ },
+ "local_loads_under_project": false,
+ "equals_forms_ok": true
+}
