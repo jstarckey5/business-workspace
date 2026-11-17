@@ -1,0 +1,52 @@
+{
+ "id": "cx03-nested-agents-md",
+ "items": [
+  2
+ ],
+ "title": "nested-repo AGENTS.md discovery with a path that contains a space (debug prompt-input)",
+ "gates": "02b (per-piece AGENTS.md copies), 02c (root probe)",
+ "expected": "DESIGN section 5 [V-local]: with the working directory inside pieces/<x>/<room>, only the NEAREST repo's own AGENTS.md loads: started in a room that is its own git repo the model-visible instructions hold the room's marker and not the piece's or the workspace root's; started in the piece, the piece's marker only; started at the root, the root's only. Control: a plain sub-folder of the root (no .git of its own) gets the root's AND its own AGENTS.md (the walk runs from the repo root down to the working directory). Every path in the fixture contains a space.",
+ "codex_version": "codex-cli 0.169.0",
+ "model_calls": 0,
+ "codex_invocations": 4,
+ "seconds": 3.3,
+ "verdict": "PASS",
+ "design_check": {
+  "status": "confirms",
+  "note": "only the nested repo's own AGENTS.md loads; each piece's own copy works when started in it"
+ },
+ "observed": {
+  "marks_by_cwd": {
+   "root": [
+    "root"
+   ],
+   "piece": [
+    "piece"
+   ],
+   "room": [
+    "room"
+   ],
+   "plain": [
+    "root",
+    "plain"
+   ]
+  },
+  "expected_marks_by_cwd": {
+   "root": [
+    "root"
+   ],
+   "piece": [
+    "piece"
+   ],
+   "room": [
+    "room"
+   ],
+   "plain": [
+    "root",
+    "plain"
+   ]
+  },
+  "every_fixture_path_has_a_space": true,
+  "not_tested": "a real agent session (owner checklist item 6); this is the model-visible input only"
+ }
+}

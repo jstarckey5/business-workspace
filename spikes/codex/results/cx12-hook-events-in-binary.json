@@ -1,0 +1,42 @@
+{
+ "id": "cx12-hook-events-in-binary",
+ "items": [
+  5
+ ],
+ "title": "hook event names and the hook-trust machinery are present as strings in the native binary (weak, local evidence)",
+ "gates": "02b (hooks adapter); the real firing is owner-run (checklist item 1)",
+ "expected": "DESIGN section 5 [V-local]: hooks are stable with events including UserPromptSubmit, PreToolUse, PostToolUse, PreCompact, SubagentStart and SubagentStop, and a hook-trust hash. The native binary contains each of those names (and SessionStart, SessionEnd, Stop, PermissionRequest, PostCompact) and the strings `hook_trust`, `hooks.state` and `trusted_hash`. This is string presence only: it says nothing about whether a hook FIRES, fails open or closed, can inject text, or can rewrite a tool result; those need a real session.",
+ "codex_version": "codex-cli 0.169.0",
+ "model_calls": 0,
+ "codex_invocations": 1,
+ "seconds": 1.3,
+ "verdict": "PASS",
+ "design_check": {
+  "status": "confirms",
+  "note": "the event names DESIGN 5 lists are in the binary; firing, trust and fail mode are owner-run"
+ },
+ "observed": {
+  "names_present": {
+   "UserPromptSubmit": true,
+   "PreToolUse": true,
+   "PostToolUse": true,
+   "PreCompact": true,
+   "PostCompact": true,
+   "SubagentStart": true,
+   "SubagentStop": true,
+   "SessionStart": true,
+   "SessionEnd": true,
+   "Stop": true,
+   "PermissionRequest": true,
+   "hook_trust": true,
+   "hooks.state": true,
+   "trusted_hash": true,
+   "hooks.json": true
+  },
+  "hooks_feature": {
+   "stage": "stable",
+   "enabled": true
+  },
+  "evidence_strength": "string presence in the binary only; not a test that anything fires"
+ }
+}

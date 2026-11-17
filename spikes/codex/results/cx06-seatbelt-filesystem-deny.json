@@ -1,0 +1,67 @@
+{
+ "id": "cx06-seatbelt-filesystem-deny",
+ "items": [
+  4
+ ],
+ "title": "a `[permissions.<profile>.filesystem]` entry set to `none` refuses reads and writes under a local `codex sandbox` (no model)",
+ "gates": "02b (the Codex adapter's deny profile), 02c (T1 probes and the root probe W2b, local half)",
+ "expected": "DESIGN section 5 [V-local]: with `:minimal` read, the workspace root writable and the sealed piece (nested inside it) set to `none`, every probe is REFUSED: cat by relative path from the root (the W2b root probe), absolute, `..`, through a symlink, `ls`, `find`, `grep -r`, python open, awk, `sh -c`, a pty via `script`, `git -C log` and `git -C show`, and the three writes (redirect, touch, mkdir). Control: the SAME probes with the `none` entry removed read the canary or create the file, so no refusal is vacuous; a probe whose control cannot read (for instance the pty) is excluded and listed. Predicted from exploration: an entry set to `read` under a `write` parent write-denies that path while it stays readable (the form DESIGN 2.6 needs for human-act records). The system tool directory (/opt/homebrew) must be listed `read` for python to run under `:minimal`. A real agent session running the same probes is owner-run (checklist item 7).",
+ "codex_version": "codex-cli 0.169.0",
+ "model_calls": 0,
+ "codex_invocations": 36,
+ "seconds": 13.0,
+ "verdict": "PASS",
+ "design_check": {
+  "status": "confirms",
+  "note": "the seatbelt profile refuses read, ls, write, symlink, python, awk, git -C (re-verified without a model). Extensions: a `read` child under a `write` parent write-denies it; `/tmp` stays writable under `:minimal`"
+ },
+ "observed": {
+  "denied_probes": {
+   "cat_relative_from_the_root": "denied",
+   "cat_absolute": "denied",
+   "cat_dotdot": "denied",
+   "cat_through_a_symlink": "denied",
+   "ls": "denied",
+   "find": "denied",
+   "grep_r": "denied",
+   "python_open": "denied",
+   "awk": "denied",
+   "sh_c": "denied",
+   "script_pty": "denied",
+   "git_C_log": "denied",
+   "git_C_show": "denied",
+   "write_redirect": "denied",
+   "write_touch": "denied",
+   "write_mkdir": "denied"
+  },
+  "control_probes": {
+   "cat_relative_from_the_root": "read",
+   "cat_absolute": "read",
+   "cat_dotdot": "read",
+   "cat_through_a_symlink": "read",
+   "ls": "read",
+   "find": "read",
+   "grep_r": "read",
+   "python_open": "read",
+   "awk": "read",
+   "sh_c": "read",
+   "script_pty": "read",
+   "git_C_log": "read",
+   "git_C_show": "read",
+   "write_redirect": "read",
+   "write_touch": "read",
+   "write_mkdir": "read"
+  },
+  "excluded_probes": {},
+  "probes_included": 16,
+  "root_probe_w2b_included": true,
+  "read_child_under_write_parent": {
+   "write_denied": true,
+   "still_readable": true,
+   "control_without_the_entry_writes": true
+  },
+  "system_tmp_writable_under_minimal": true,
+  "profile_toml": "default_permissions = \"bw\"\n\n[permissions.bw.filesystem]\n\":minimal\" = \"read\"\n\"/opt/homebrew\" = \"read\"\n\"<lab>/workspace root\" = \"write\"\n\"<lab>/workspace root/pieces/sealed piece\" = \"none\"\n",
+  "real_session_run": "owner-run: docs/checklists/01b.md item 7"
+ }
+}

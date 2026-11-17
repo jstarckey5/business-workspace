@@ -1,0 +1,57 @@
+{
+ "id": "cx04-nested-skills",
+ "items": [
+  2,
+  6
+ ],
+ "title": "which skills the model is offered from nested repos, plus the shipped bundled skills (debug prompt-input)",
+ "gates": "02b (skills generation), 02c (W17: the model-visible list per agent)",
+ "expected": "Predicted from DESIGN section 5 [V-local] and exploration: the model-visible skill list is the NEAREST repo's own .agents/skills plus the bundled skills Codex installs under $CODEX_HOME/skills/.system (imagegen, openai-docs, skill-creator, skill-installer), even in a fresh CODEX_HOME. The root's skills are not offered inside the nested piece, the piece's are not offered inside the room; a plain sub-folder sees the root's skills. DESIGN section 5 does not mention the bundled skills: a test that diffs the model-visible list must expect them or switch them off.",
+ "codex_version": "codex-cli 0.169.0",
+ "model_calls": 0,
+ "codex_invocations": 5,
+ "seconds": 3.8,
+ "verdict": "PASS",
+ "design_check": {
+  "status": "extends",
+  "note": "per-repo skills confirmed; the four bundled skills are model-visible in every cwd (not in DESIGN 5)"
+ },
+ "observed": {
+  "bundled_skills_in_a_folder_with_no_repo": [
+   "imagegen",
+   "openai-docs",
+   "skill-creator",
+   "skill-installer"
+  ],
+  "own_skills_by_cwd": {
+   "root": [
+    "root-skill"
+   ],
+   "piece": [
+    "piece-skill"
+   ],
+   "room": [
+    "room-claude-flag",
+    "room-skill"
+   ],
+   "plain": [
+    "root-skill"
+   ]
+  },
+  "expected_own_skills_by_cwd": {
+   "root": [
+    "root-skill"
+   ],
+   "piece": [
+    "piece-skill"
+   ],
+   "room": [
+    "room-claude-flag",
+    "room-skill"
+   ],
+   "plain": [
+    "root-skill"
+   ]
+  }
+ }
+}

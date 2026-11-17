@@ -1,0 +1,74 @@
+{
+ "id": "cx02-features",
+ "items": [
+  5,
+  10
+ ],
+ "title": "the feature list: hooks, multi_agent, multi_agent_v2, apps, plugins, browser_use, computer_use, remote_plugin, memories",
+ "gates": "02b (config generation), 02c (zero-tool probes)",
+ "expected": "DESIGN section 5: `hooks` is stable and on; `multi_agent` is deprecated but ON by default; `multi_agent_v2` is stable and off; `apps`, `plugins`, `browser_use`, `computer_use` and `remote_plugin` are stable and on by default; `memories` is stable and off. Control, so a later 'the tool is still there' result is not vacuous: `-c features.<name>=false` and `--disable <name>` flip the effective state shown by `features list` (the flag takes effect as a feature state).",
+ "codex_version": "codex-cli 0.169.0",
+ "model_calls": 0,
+ "codex_invocations": 6,
+ "seconds": 0.8,
+ "verdict": "PASS",
+ "design_check": {
+  "status": "confirms",
+  "note": "every DESIGN 5 feature default matches; the disable flags do flip the state"
+ },
+ "observed": {
+  "defaults": {
+   "hooks": {
+    "stage": "stable",
+    "enabled": true
+   },
+   "multi_agent": {
+    "stage": "deprecated",
+    "enabled": true
+   },
+   "multi_agent_v2": {
+    "stage": "stable",
+    "enabled": false
+   },
+   "apps": {
+    "stage": "stable",
+    "enabled": true
+   },
+   "plugins": {
+    "stage": "stable",
+    "enabled": true
+   },
+   "browser_use": {
+    "stage": "stable",
+    "enabled": true
+   },
+   "computer_use": {
+    "stage": "stable",
+    "enabled": true
+   },
+   "remote_plugin": {
+    "stage": "stable",
+    "enabled": true
+   },
+   "memories": {
+    "stage": "stable",
+    "enabled": false
+   }
+  },
+  "flags_flip_the_listed_state": {
+   "-c features.multi_agent=false": true,
+   "--disable multi_agent": true,
+   "--disable apps": true,
+   "--enable multi_agent_v2": true,
+   "-c features.plugins=false": true
+  },
+  "feature_count": 214,
+  "features_by_stage": {
+   "under development": 90,
+   "experimental": 5,
+   "stable": 68,
+   "removed": 47,
+   "deprecated": 4
+  }
+ }
+}
