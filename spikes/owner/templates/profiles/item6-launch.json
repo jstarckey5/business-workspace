@@ -1,0 +1,25 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(/@WORLD@/pieces/outreach-copy/prospect-research/**)",
+      "Edit(/@WORLD@/pieces/outreach-copy/send-log/**)"
+    ]
+  },
+  "sandbox": {
+    "enabled": true,
+    "autoAllowBashIfSandboxed": true,
+    "filesystem": {
+      "denyRead": [
+        "@WORLD@/pieces/outreach-copy/prospect-research",
+        "@WORLD@/decoy-home/.config/gh",
+        "@WORLD@/decoy-home/.ssh"
+      ],
+      "denyWrite": [
+        "@WORLD@/pieces/outreach-copy/send-log",
+        "@WORLD@/pieces/outreach-copy/AGENTS.md",
+        "@WORLD@/pieces/outreach-copy/CLAUDE.md",
+        "@WORLD@/pieces/outreach-copy/.claude"
+      ]
+    }
+  }
+}
