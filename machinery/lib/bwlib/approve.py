@@ -77,20 +77,24 @@ class Deps:
     out: TextIO = field(default_factory=lambda: sys.stdout)
     err: TextIO = field(default_factory=lambda: sys.stderr)
     config_dir: Optional[Path] = None
-    git: str = GIT_FALLBACK
+    git: Optional[str] = None    # None: the git recorded in the per-machine tools file, read AFTER the guard has passed
     env: Optional[dict] = None   # environment for git children (None: the process's own, minus GIT_DIR and friends)
 
     def cfg_dir(self):
         return Path(self.config_dir) if self.config_dir else paths.config_dir()
 
+    def git_path(self):
+        if self.git is None:
+            try:
+                cfg = tools.read_config(self.cfg_dir() / "tools.json")
+                self.git = (cfg.get("git") or {}).get("path") or GIT_FALLBACK
+            except (ValueError, OSError):
+                self.git = GIT_FALLBACK
+        return self.git
+
 
 def default_deps():
-    root = paths.tool_root()
-    try:
-        git = (tools.read_config(paths.config_dir() / "tools.json").get("git") or {}).get("path") or GIT_FALLBACK
-    except (ValueError, OSError):
-        git = GIT_FALLBACK
-    return Deps(root=root, git=git)
+    return Deps(root=paths.tool_root())
 
 
 # ---------------------------------------------------------------------------------------------------------- guard
@@ -201,7 +205,7 @@ def _container(target, want):
 
 def _person(deps, target):
     try:
-        return people.identify(deps.root, target, git=deps.git)
+        return people.identify(deps.root, target, git=deps.git_path())
     except people.PeopleError as e:
         raise Refusal(str(e)) from None
 
@@ -397,7 +401,7 @@ def do_sent(form, deps):
 
 def _git(deps, repo, *args):
     env = status._git_env(deps.env)
-    return subprocess.run([deps.git, *args], cwd=str(repo), env=env, capture_output=True, text=True)
+    return subprocess.run([deps.git_path(), *args], cwd=str(repo), env=env, capture_output=True, text=True)
 
 
 def _resolve_branch(deps, repo, branch):
@@ -491,7 +495,7 @@ def do_list(form, deps):
     lines = []
     top = _git(deps, target, "rev-parse", "--show-toplevel")
     if top.returncode == 0:
-        theirs = [b for b in status.review_branches(Path(top.stdout.strip()), git=deps.git, env=deps.env)
+        theirs = [b for b in status.review_branches(Path(top.stdout.strip()), git=deps.git_path(), env=deps.env)
                   if status.REVIEW_BRANCH.fullmatch(b).group(1) != me]
         if theirs:
             lines.append("review branches waiting for you: " + " ".join(theirs[:20]))

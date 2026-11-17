@@ -30,6 +30,12 @@ class GuardTests(support.TempCase):
         self.assertEqual(self.w.opened, 0)
         self.assertIn("sandboxed", self.w.err.getvalue())
 
+    def test_nothing_in_the_config_directory_is_read_before_the_sentinel_passes(self):
+        deps = self.w.deps(sentinel_result=(False, sentinel.EXIT_SANDBOXED, "REFUSED: looks sandboxed. Next: x"))
+        self.assertIsNone(deps.git)  # the git path comes from the tools file, which is read only after the guard
+        approve.run(self.argv, deps)
+        self.assertIsNone(deps.git)
+
     def test_a_sentinel_that_cannot_tell_refuses_too(self):
         rc = self.w.run(self.argv, sentinel_result=(False, sentinel.EXIT_UNSURE, "REFUSED: cannot tell. Next: x"))
         self.assertNothingHappened(rc, sentinel.EXIT_UNSURE)
