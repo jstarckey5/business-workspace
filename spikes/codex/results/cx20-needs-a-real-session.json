@@ -1,0 +1,122 @@
+{
+ "id": "cx20-needs-a-real-session",
+ "items": [
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13
+ ],
+ "title": "every part of spec 01b that needs a real Codex session, mapped to the owner checklist (not run)",
+ "gates": "02b, 02c",
+ "expected": "CANNOT-TEST by the builder. O-3 and docs/external-questions.md Q-A2 are unanswered, and the default is that no Codex agent session is scripted; a session also sends prompts to OpenAI under the owner's plan and needs a login the builder does not have. Each row below is an owner-run step in docs/checklists/01b.md; until the owner records them Codex is `open-pieces-only`.",
+ "codex_version": "codex-cli 0.169.0",
+ "model_calls": 0,
+ "codex_invocations": 0,
+ "seconds": 0.5,
+ "verdict": "CANNOT-TEST",
+ "reason": "every row needs a real Codex session; the builder makes no model call (O-3, Q-A2 unanswered)",
+ "design_check": {
+  "status": "not-applicable",
+  "note": "no DESIGN 5 claim about sessions is confirmed or refuted here; the verdict stays open-pieces-only"
+ },
+ "owner_run_items": [
+  {
+   "spec_item": 2,
+   "checklist_item": 6,
+   "what": "nested-repo AGENTS.md and skills in a REAL session, and each piece's own generated copy",
+   "reason": "needs a real agent session (a model call and a login); not scripted by the builder per O-3 / Q-A2"
+  },
+  {
+   "spec_item": 3,
+   "checklist_item": 6,
+   "what": "project .codex/config.toml in a real session (the local half is cx09)",
+   "reason": "needs a real agent session (a model call and a login); not scripted by the builder per O-3 / Q-A2"
+  },
+  {
+   "spec_item": 4,
+   "checklist_item": 7,
+   "what": "the T1 probes and the root probe (W2b) through a real session: python, awk, script, symlink, git -C",
+   "reason": "needs a real agent session (a model call and a login); not scripted by the builder per O-3 / Q-A2"
+  },
+  {
+   "spec_item": 5,
+   "checklist_item": 1,
+   "what": "hooks fire (UserPromptSubmit, PreToolUse), the trust hash, fail-open or closed, text injection, per-prompt latency",
+   "reason": "needs a real agent session (a model call and a login); not scripted by the builder per O-3 / Q-A2"
+  },
+  {
+   "spec_item": 5,
+   "checklist_item": 2,
+   "what": "hooks and AGENTS.md for a subagent's brief; multi_agent state; do subagents inherit AGENTS.md",
+   "reason": "needs a real agent session (a model call and a login); not scripted by the builder per O-3 / Q-A2"
+  },
+  {
+   "spec_item": 6,
+   "checklist_item": 9,
+   "what": "the model-visible skill list per agent in a real session, explicit-only skills, the first-prompt form for a playbook",
+   "reason": "needs a real agent session (a model call and a login); not scripted by the builder per O-3 / Q-A2"
+  },
+  {
+   "spec_item": 7,
+   "checklist_item": 4,
+   "what": "history, session files and logs: location, off switch, purge, and whether a free session can read them",
+   "reason": "needs a real agent session (a model call and a login); not scripted by the builder per O-3 / Q-A2"
+  },
+  {
+   "spec_item": 8,
+   "checklist_item": 5,
+   "what": "pty and write_stdin: can an agent holding a pty answer a typed challenge",
+   "reason": "needs a real agent session (a model call and a login); not scripted by the builder per O-3 / Q-A2"
+  },
+  {
+   "spec_item": 9,
+   "checklist_item": 3,
+   "what": "headless use and OpenAI's terms (O-3, Q-A2): a reading task for the owner",
+   "reason": "needs a real agent session (a model call and a login); not scripted by the builder per O-3 / Q-A2"
+  },
+  {
+   "spec_item": 10,
+   "checklist_item": 2,
+   "what": "is a spawn attempt refused when agents.enabled is false; the real session's tool list",
+   "reason": "needs a real agent session (a model call and a login); not scripted by the builder per O-3 / Q-A2"
+  },
+  {
+   "spec_item": 10,
+   "checklist_item": 8,
+   "what": "zero connectors, apps, plugins, computer use and browser in a logged-in session's tool list",
+   "reason": "needs a real agent session (a model call and a login); not scripted by the builder per O-3 / Q-A2"
+  },
+  {
+   "spec_item": 11,
+   "checklist_item": 1,
+   "what": "the fence (T29): can a hook rewrite a tool result? If not, Codex is open-pieces-only for good",
+   "reason": "needs a real agent session (a model call and a login); not scripted by the builder per O-3 / Q-A2"
+  },
+  {
+   "spec_item": 12,
+   "checklist_item": 6,
+   "what": "a per-launch CODEX_HOME and HOME on a real session; a user-level AGENTS.md does not load",
+   "reason": "needs a real agent session (a model call and a login); not scripted by the builder per O-3 / Q-A2"
+  },
+  {
+   "spec_item": 12,
+   "checklist_item": 7,
+   "what": "the per-launch home denied to commands on a real session (`:minimal` base plus the home set to none)",
+   "reason": "needs a real agent session (a model call and a login); not scripted by the builder per O-3 / Q-A2"
+  },
+  {
+   "spec_item": 13,
+   "checklist_item": 10,
+   "what": "argv and environment exposure from a real sandboxed session (the local half is cx11)",
+   "reason": "needs a real agent session (a model call and a login); not scripted by the builder per O-3 / Q-A2"
+  }
+ ]
+}

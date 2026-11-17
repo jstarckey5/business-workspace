@@ -1,0 +1,109 @@
+{
+ "id": "cx10-subagent-tools",
+ "items": [
+  5,
+  10
+ ],
+ "title": "can the spawn and messaging tools be removed from the model-visible tool list? (debug prompt-input, five variants)",
+ "gates": "02b (launcher flags), 02c (zero subagent tools probe); sealed-ok probe 6",
+ "expected": "DESIGN section 5 [V-local]: the spawn and messaging tools (spawn_agent, list_agents, send_message, followup_task, wait_agent, interrupt_agent) stay model-visible with `multi_agent` or `multi_agent_v2` disabled, in four spellings (`-c features.multi_agent=false`, `--disable multi_agent`, and the same for multi_agent_v2), so 'no local way to remove them was found'. Predicted from exploration, and from a string in the binary ('`[agents].enabled = false` disables subagent tools even when the model selects a subagent version, unless `[features].multi_agent_v2` is enabled'): `-c agents.enabled=false` removes all six tools and the multi_agent_role prompt block from the model-visible input, and does NOT when multi_agent_v2 is enabled. Control: the feature flags did flip the state shown by `features list`.",
+ "codex_version": "codex-cli 0.169.0",
+ "model_calls": 0,
+ "codex_invocations": 11,
+ "seconds": 5.7,
+ "verdict": "PASS",
+ "design_check": {
+  "status": "contradicts",
+  "note": "DESIGN 5 says no local way to remove the spawn tools was found; `-c agents.enabled=false` removes them from the model-visible input. Whether a real session then refuses a spawn is owner-run (checklist item 2); `agents.max_depth=0` does not remove them"
+ },
+ "observed": {
+  "spawn_tools_visible": {
+   "default": true,
+   "features.multi_agent=false": true,
+   "--disable multi_agent": true,
+   "features.multi_agent_v2=false": true,
+   "--disable multi_agent_v2": true,
+   "agents.enabled=false": false,
+   "agents.enabled=false with multi_agent_v2 enabled": true,
+   "agents.max_depth=0": true
+  },
+  "spawn_tools_present": {
+   "default": [
+    "followup_task",
+    "interrupt_agent",
+    "list_agents",
+    "send_message",
+    "spawn_agent",
+    "wait_agent"
+   ],
+   "features.multi_agent=false": [
+    "followup_task",
+    "interrupt_agent",
+    "list_agents",
+    "send_message",
+    "spawn_agent",
+    "wait_agent"
+   ],
+   "--disable multi_agent": [
+    "followup_task",
+    "interrupt_agent",
+    "list_agents",
+    "send_message",
+    "spawn_agent",
+    "wait_agent"
+   ],
+   "features.multi_agent_v2=false": [
+    "followup_task",
+    "interrupt_agent",
+    "list_agents",
+    "send_message",
+    "spawn_agent",
+    "wait_agent"
+   ],
+   "--disable multi_agent_v2": [
+    "followup_task",
+    "interrupt_agent",
+    "list_agents",
+    "send_message",
+    "spawn_agent",
+    "wait_agent"
+   ],
+   "agents.enabled=false": [],
+   "agents.enabled=false with multi_agent_v2 enabled": [
+    "followup_task",
+    "interrupt_agent",
+    "list_agents",
+    "send_message",
+    "spawn_agent",
+    "wait_agent"
+   ],
+   "agents.max_depth=0": [
+    "followup_task",
+    "interrupt_agent",
+    "list_agents",
+    "send_message",
+    "spawn_agent",
+    "wait_agent"
+   ]
+  },
+  "multi_agent_role_block_present": {
+   "default": true,
+   "features.multi_agent=false": true,
+   "--disable multi_agent": true,
+   "features.multi_agent_v2=false": true,
+   "--disable multi_agent_v2": true,
+   "agents.enabled=false": false,
+   "agents.enabled=false with multi_agent_v2 enabled": true,
+   "agents.max_depth=0": true
+  },
+  "other_tools_listed": [
+   "exec",
+   "request_user_input",
+   "request_user_input_async",
+   "sleep",
+   "wait"
+  ],
+  "control_flag_took_effect": true,
+  "not_tested": "apps, plugins, connectors, browser and computer use do not appear in a no-login prompt input at all; checklist item 8 checks a logged-in session"
+ }
+}

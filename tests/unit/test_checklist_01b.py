@@ -177,7 +177,7 @@ class ChecklistStructureTests(unittest.TestCase):
         flagged = 0
         text = read(CHECKLIST)
         pre = text[:text.find("## Item 1:")]
-        blocks = [("setup", h, b) for h, b in re.findall(r"^#### (Step .+)\n(.*?)(?=^#### |\Z)", pre, flags=re.M | re.S)]
+        blocks = [("setup", h, b) for h, b in re.findall(r"^#### (Step [^\n]+)\n(.*?)(?=^#### |\Z)", pre, flags=re.M | re.S)]
         for n, it in items().items():
             blocks += [(n, h, b) for h, b in steps(it)]
         for n, head, body in blocks:

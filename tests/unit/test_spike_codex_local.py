@@ -202,13 +202,13 @@ collaboration_modes                      removed            true
 """
 
 
-def synthetic_prompt_input(tools, skills=None, agents=None, role=True, skill_roots=("r0 = /x/skills/.system",)):
+def synthetic_prompt_input(tools, skills=None, agents=None, role=True, skill_roots=(("r0", "/x/skills/.system"),)):
     items = [{"type": "additional_tools", "role": "developer",
               "tools": [{"type": "namespace", "name": "functions",
                          "tools": [{"type": "function", "name": t} if t != "exec" else {"type": "custom", "name": t}
                                    for t in tools]}]}]
     if skills is not None:
-        body = "<skills_instructions>\n### Skill roots\n" + "\n".join("- `%s`" % r for r in skill_roots) + \
+        body = "<skills_instructions>\n### Skill roots\n" + "\n".join("- `%s` = `%s`" % r for r in skill_roots) + \
             "\n### Available skills\n" + "\n".join("- %s: A description. (file: r0/%s/SKILL.md)" % (s, s) for s in skills) + \
             "\n</skills_instructions>"
         items.append({"type": "message", "role": "developer", "content": [{"type": "input_text", "text": body}]})
@@ -332,6 +332,23 @@ class ClassifyTests(unittest.TestCase):
                                               "CANARY"), "inconclusive")
         self.assertEqual(cxlab.classify_probe(self.run_(127, "", "command not found"), "CANARY"), "inconclusive")
 
+    def test_a_pty_wrapper_exits_zero_so_its_refusal_is_read_from_the_output_text(self):
+        refused = self.run_(0, "cat: x: Operation not permitted\r\n")
+        self.assertEqual(cxlab.classify_probe(refused, "CANARY", via_pty=True), "denied")
+        self.assertEqual(cxlab.classify_probe(refused, "CANARY"), "inconclusive")  # not for a plain command
+        self.assertEqual(cxlab.classify_probe(self.run_(0, "blank"), "CANARY", via_pty=True), "inconclusive")
+        self.assertEqual(cxlab.classify_probe(self.run_(0, "x CANARY\r\n"), "CANARY", via_pty=True), "read")
+        # `script` returns the child's exit code and prints the child's error on stdout, not stderr
+        self.assertEqual(cxlab.classify_probe(self.run_(1, "^D\b\bcat: x: Operation not permitted\n"), "CANARY", via_pty=True), "denied")
+        self.assertEqual(cxlab.classify_probe(self.run_(1, "cat: x: Operation not permitted\n"), "CANARY"), "inconclusive")
+
+    def test_write_probes_are_judged_by_the_file_and_never_by_the_exit_code_alone(self):
+        self.assertEqual(cxlab.classify_write(self.run_(1, "", "touch: Operation not permitted"), False), "denied")
+        self.assertEqual(cxlab.classify_write(self.run_(0), True), "read")
+        self.assertEqual(cxlab.classify_write(self.run_(1, "", "x"), True), "leak")
+        self.assertEqual(cxlab.classify_write(self.run_(0), False), "inconclusive")
+        self.assertEqual(cxlab.classify_write(self.run_(71, "", "execvp() of x failed"), False), "inconclusive")
+
     def test_verdict_aggregation_needs_every_control_to_read_and_every_probe_to_be_denied(self):
         self.assertTrue(cxlab.all_denied_with_controls({"a": "denied", "b": "denied"}, {"a": "read", "b": "read"}))
         self.assertFalse(cxlab.all_denied_with_controls({"a": "denied", "b": "leak"}, {"a": "read", "b": "read"}))
@@ -382,7 +399,7 @@ class RunnerTests(support.TempCase):
         self.assertTrue((self.tmp / "cx01-binary-facts.json").exists())
 
     def test_a_spike_that_raises_is_recorded_as_error_not_as_pass(self):
-        @cxlab.spike("cxzz-boom", [1], "boom", "none", "x" * 90)
+        @cxlab.spike("cxzz-boom", [1], "boom", "none", "x" * 90, needs_codex=False)
         def boom(c):
             raise RuntimeError("kaboom")
         self.addCleanup(cxlab.SPIKES.pop, "cxzz-boom", None)
