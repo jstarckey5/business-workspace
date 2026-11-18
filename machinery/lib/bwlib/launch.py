@@ -17,7 +17,7 @@ import secrets
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import (claude_adapter, codex_adapter, controlfiles, jsonio, pin, policy, prelaunch, roomkit, sessions, skillsgen,
+from . import (claude_adapter, codex_adapter, controlfiles, gitconfigcheck, jsonio, pin, policy, prelaunch, roomkit, sessions, skillsgen,
                tmpguard, tools)
 
 ENV_ALLOW = ("PATH", "HOME", "USER", "LOGNAME", "SHELL", "TERM", "COLORTERM", "LANG", "TMPDIR")
@@ -98,6 +98,18 @@ def extra_read_dirs(root, pieces, prof):
     for pid in prof.get("read_only_pieces", ()):
         out.append(str(_piece_dir(root, pieces, pid)))
     return out
+
+
+def _git_top(start):
+    """The working tree that holds `start` (the nearest folder with a `.git`), or None."""
+    d = Path(os.path.realpath(str(start)))
+    for _ in range(24):
+        if os.path.lexists(d / ".git"):
+            return d
+        if d.parent == d:
+            return None
+        d = d.parent
+    return None
 
 
 def _pinned_binary(cfg, key, label, version=None):
@@ -256,6 +268,15 @@ def build_plan(root, profile, room, cfg, config_dir, state_dir, environ, proc_ta
             problems = ["the generated files could not be checked (%s). Next: ./machinery/bin/eng brain skills" % e]
     if problems:
         raise LaunchError(" ".join(problems))
+    if profile != "research" and not fresh:     # a session that wrote `.git/config` left a key that runs code for the PERSON's next git use
+        gh_dir = (cfg or {}).get("gh_config_dir")
+        bad = []
+        for repo in dict.fromkeys([str(root), str(_git_top(start) or start)]):
+            bad += gitconfigcheck.problems(repo, gh_dir)
+        if bad:
+            raise LaunchError("the repo-local git config holds settings this project did not make: %s. Next: inspect `.git/config` "
+                              "yourself (a model session never does) and remove them, then run ./machinery/bin/eng doctor"
+                              % "; ".join(bad[:5]))
 
     if agent == "codex":
         argv, env_out, files, dirs, notes = _codex_plan(c, root, profile, cfg, environ, wall, start, session_dir, dirs, mode,
@@ -310,6 +331,7 @@ def build_plan(root, profile, room, cfg, config_dir, state_dir, environ, proc_ta
 
 
 def exec_plan(plan, state_dir, execve=os.execve, tmp_dirs=None, proc_table=sessions.ps_table):
+    real_tmp = tmp_dirs is None             # tests inject their own temp tree and must not read the machine's process table
     tmp_dirs = tmpguard.claude_tmp_dirs() if tmp_dirs is None else tmp_dirs
     old = os.umask(0o077)
     try:
@@ -324,7 +346,8 @@ def exec_plan(plan, state_dir, execve=os.execve, tmp_dirs=None, proc_table=sessi
         os.umask(old)
     with sessions.locked(state_dir):
         # sessions may run together (CR-1), so the shared temp tree is purged only when no other launcher session is live
-        tmpguard.before_launch(state_dir, plan.profile, tmp_dirs, lambda: sessions.live(state_dir, proc_table))
+        tmpguard.before_launch(state_dir, plan.profile, tmp_dirs, lambda: sessions.live(state_dir, proc_table),
+                               agents_running=tmpguard.running_agents if real_tmp else None)
         sessions.register(state_dir, plan.profile, plan.web, os.getpid(), sessions.start_of(os.getpid()), plan.cwd,
                           sid=plan.session_id)
     os.chdir(str(plan.cwd))

@@ -204,6 +204,28 @@ class PlanCase(support.TempCase):
 
 
 class PlanTests(PlanCase):
+    def test_a_planted_git_config_key_that_runs_code_refuses_the_launch_and_prints_no_value(self):
+        """Round 3, M5: a session that wrote `.git/config` left a key that runs a program for the PERSON's next git command."""
+        cfg = self.c.root / ".git" / "config"
+        clean = cfg.read_text()
+        for planted in ("[core]\n\tfsmonitor = /tmp/evil-program\n", "[alias]\n\tst = !evil-program\n",
+                        "[credential]\n\thelper = !evil-program\n"):
+            cfg.write_text(clean + planted)
+            with self.assertRaises(launch.LaunchError) as cm:
+                self.plan("free", None)
+            self.assertIn("git config", str(cm.exception))
+            self.assertIn("Next:", str(cm.exception))
+            self.assertNotIn("evil-program", str(cm.exception))
+        cfg.write_text(clean)
+        self.assertEqual(self.plan("free", None).profile, "free")
+
+    def test_the_isolated_gh_credential_helper_does_not_refuse_a_launch(self):
+        cfg = self.c.root / ".git" / "config"
+        gh = str(self.tmp / "gh config")
+        cfg.write_text(cfg.read_text() + '[credential "https://github.com"]\n\thelper =\n\thelper = !GH_CONFIG_DIR=%s gh auth git-credential\n' % gh)
+        self.cfg["gh_config_dir"] = gh
+        self.assertEqual(self.plan("free", None).profile, "free")
+
     def test_room_plan_shape(self):
         p = self.plan()
         self.assertEqual(p.cwd, self.c.sealed / "rm_0001")

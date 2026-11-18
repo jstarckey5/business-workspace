@@ -21,7 +21,8 @@
     "mail",
     "sendmail",
     "mutt",
-    "mailx"
+    "mailx",
+    "gh"
   ],
   "web": "allowlist",
   "connectors": "none",

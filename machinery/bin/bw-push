@@ -81,6 +81,9 @@ done <<EOF2
 $bad
 EOF2
 
+# the pre-push hook refuses `main` unless this marker is set: every push that is meant to happen comes through here
+export BW_PUSH_VIA=bw-push
+
 # https pushes may only use gh's credential for the account verified above, never the keychain or another helper (M2)
 case "$eff" in
   https://*) GIT_TERMINAL_PROMPT=0 "$git" -c credential.helper= -c "credential.helper=!\"$gh\" auth git-credential" \

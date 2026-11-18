@@ -258,5 +258,22 @@ class RefusalTests(PushCase):
         self.assertRefused(self.push())
 
 
+class MarkerTests(PushCase):
+    def test_the_git_push_bw_push_runs_carries_the_marker_the_pre_push_hook_looks_for(self):
+        """Round 3, M1: the hook refuses `main` unless BW_PUSH_VIA=bw-push; every push bw-push makes carries it."""
+        hook = self.repo / ".git" / "hooks" / "pre-push"
+        out = self.tmp / "seen marker"
+        hook.write_text('#!/bin/bash\nprintf "%%s" "${BW_PUSH_VIA:-unset}" > "%s"\nexit 0\n' % out)
+        hook.chmod(0o755)
+        r = self.push()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(out.read_text(), "bw-push")
+
+    def test_bw_push_still_never_pushes_main_so_the_marker_never_unlocks_main_by_itself(self):
+        r = self.push("main")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("never push", r.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
