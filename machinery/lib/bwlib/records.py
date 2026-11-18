@@ -367,6 +367,9 @@ def _crm_problems(recs, so_far, rel):
         for rid, r in recs[typ].items():
             if r["contact"] not in contacts:
                 out.append(Problem("warn", rel(typ, rid), "refers to an unknown contact", blocks=False))
+    for rid, r in recs["interaction"].items():          # the vendored schema checker has no minimum or maximum
+        if "attendees_count" in r and not 0 <= r["attendees_count"] <= 10000:
+            out.append(Problem("error", rel("interaction", rid), "attendees_count must be between 0 and 10000"))
     untrusted = crm.untrusted_consents(so_far)
     for sid, s in consents.items():
         if s["kind"] == "basis":

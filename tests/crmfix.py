@@ -3,6 +3,8 @@ remote. EVERYTHING is generated at run time in a temp directory whose path conta
 person, a real domain or a real mail (`.invalid` domains only), and the aliases, domains and canaries that stand in
 for a client are random per run (they never appear in a repository file).
 """
+import datetime as dt
+import email.utils
 import io
 import json
 import secrets
@@ -15,6 +17,12 @@ G = support.git
 
 def tok(n=3):
     return secrets.token_hex(n)
+
+
+def yesterday():
+    """A date that is plausible for an import whatever the clock says (the verb refuses a future message date)."""
+    from bwlib import clock
+    return clock.today() - dt.timedelta(days=1)
 
 
 def provenance(at="2026-12-01T10:00:00Z", person="jacob", verb="eng approve --consent"):
@@ -33,10 +41,13 @@ def put_consent(root, n, contact, kind="basis", basis="legitimate-interest", at=
     return recfix.put(root, "consent", n, rec=rec)
 
 
+_UNSET = object()
+
+
 class Mail:
     """One synthetic message. Every free-text part carries its own canary so a test can prove none of it is stored."""
 
-    def __init__(self, sender=None, to=None, cc=None, date="Thu, 03 Dec 2026 09:30:00 +0000", message_id=None,
+    def __init__(self, sender=None, to=None, cc=None, date=_UNSET, message_id=_UNSET,
                  domain=None, extra_headers=(), reply_to=None, references=None):
         self.domain = domain or "prospect-%s.invalid" % tok()
         self.sender = sender or "sam.%s@%s" % (tok(), self.domain)
@@ -46,8 +57,13 @@ class Mail:
         self.to = to or ["me.%s@us.invalid" % tok()]
         self.to_display = "ToName %s" % tok()
         self.cc = cc or []
+        if date is _UNSET:
+            when = dt.datetime.combine(yesterday(), dt.time(9, 30), tzinfo=dt.timezone.utc)
+            date, self.day = email.utils.format_datetime(when), when.date().isoformat()
+        else:
+            self.day = None
         self.date = date
-        self.message_id = message_id or "<%s@mail.%s>" % (tok(6), self.domain)
+        self.message_id = "<%s@mail.%s>" % (tok(6), self.domain) if message_id is _UNSET else message_id
         self.reply_to = reply_to
         self.references = references
         self.extra = list(extra_headers)
@@ -76,10 +92,11 @@ class Mail:
 
 
 class Cal:
-    def __init__(self, uid=None, dtstart="20261203T100000Z", attendees=None, summary=None, domain=None):
+    def __init__(self, uid=None, dtstart=None, attendees=None, summary=None, domain=None):
         self.domain = domain or "prospect-%s.invalid" % tok()
         self.uid = uid if uid is not None else "%s@calendar.%s" % (tok(6), self.domain)
-        self.dtstart = dtstart
+        self.day = yesterday().isoformat()
+        self.dtstart = dtstart or "%sT100000Z" % self.day.replace("-", "")
         self.attendees = attendees if attendees is not None else ["a.%s@%s" % (tok(), self.domain),
                                                                   "b.%s@us.invalid" % tok()]
         self.summary = summary or "Meeting title %s" % tok()

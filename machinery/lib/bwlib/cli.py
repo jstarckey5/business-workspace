@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import (VERSION, approve, audit, brain, budgets, checks, clock, close, coldreview, container, contextmd, crm, doctor,
+from . import (VERSION, approve, audit, brain, budgets, checks, clock, close, coldreview, container, contextmd, crm, crmimport, doctor,
                engctl, identifiers, index, intake, jsonio, launcher, maintenance, memory, paths, people, pieces, pin,
                records, scan, sentinel, status, tools, vendorsums)
 
@@ -284,7 +284,10 @@ def cmd_index(argv):
 
 
 def cmd_intake(argv):
-    """`eng intake <file> [--to <container>]` or `eng intake --paste [--to <container>]`. A person runs it."""
+    """`eng intake <file> [--to <container>]` or `eng intake --paste [--to <container>]`. A person runs it.
+    The CRM forms (`--eml`, `--ics`, `--mark-client`, spec 08a) keep typed fields only and live in `crmimport`."""
+    if any(a in ("--eml", "--ics", "--mark-client") for a in argv):
+        return crmimport.run(argv, crmimport.default_deps())
     usage = "usage: eng intake <file> [--to <container folder>] | eng intake --paste [--to <container folder>]"
     paste, to, rest, i = False, None, [], 0
     while i < len(argv):
@@ -429,7 +432,7 @@ def cmd_cold_review(argv):
 
 def main(argv):
     if not argv or argv[0] in ("-h", "--help"):
-        print("usage: eng <--version | doctor [--skip-tests] [--online] | test [--unit|--integration|--agent|--all] | vendor [--check|--write] | check-staged | status [piece] | intake <file>|--paste [--to <folder>] | index build [<folder>] | brain context|lookup|check | audit [--budgets|--no-record] | cold-review <base> <head> --cost-note <file> | open [<alias>] [<phase>] [--free] | approve [forms] | admin repin | close [--checkpoint|--for-review] [--trap L] [--away D [--delegate W]] | repin>")
+        print("usage: eng <--version | doctor [--skip-tests] [--online] | test [--unit|--integration|--agent|--all] | vendor [--check|--write] | check-staged | status [piece] | intake <file>|--paste [--to <folder>]|--eml|--ics|--mark-client (CRM) | index build [<folder>] | brain context|lookup|check | audit [--budgets|--no-record] | cold-review <base> <head> --cost-note <file> | open [<alias>] [<phase>] [--free] | approve [forms] | admin repin | close [--checkpoint|--for-review] [--trap L] [--away D [--delegate W]] | repin>")
         return 0 if argv else 2
     if argv[0] == "--version":
         print("business-workspace eng %s" % VERSION)
