@@ -16,6 +16,7 @@ Fail closed: a registry that cannot be read refuses every import.
 Every refusal happens before anything is written, names the rule, never a value from the message, and ends with `Next:`.
 """
 import datetime as dt
+import hashlib
 import email.parser
 import email.policy
 import email.utils
@@ -29,7 +30,7 @@ from typing import Callable, Optional
 
 import jsonload
 
-from . import approve, clock, container, intake, paths, people, pieces, records, tombstone, tools
+from . import approve, clock, container, crm, intake, paths, people, pieces, records, tombstone, tools
 
 MAX_HEADER_BYTES = 64 * 1024
 MAX_MAIL_BYTES = 25 * 1024 * 1024
@@ -42,8 +43,12 @@ DIRECTIONS = ("in", "out")
 REPLY_KINDS = ("positive", "negative", "question", "out-of-office", "unsubscribe", "other")
 CONTACT = re.compile(r"ct_[0-9a-f]{8}")
 INTERACTION = re.compile(r"ix_[0-9a-f]{8}")
-ADDR = re.compile(r"[a-z0-9._%+\-]{1,64}@(?:[a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}")
+# an author chooses the sender's address, so it is bounded: 40 characters of local part, 120 in all (an address is kept in the
+# clear because the tombstone digests and a person reading the record need it; what it can carry is limited, not eliminated)
+ADDR = re.compile(r"[a-z0-9._%+\-]{1,40}@(?:[a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}")
+MAX_ADDR = 120
 MSG_ID = re.compile(r"<(?:(?![<>])[\x21-\x7e]){3,296}>")
+POINTER_KINDS = ("mid", "uid")
 ROOM_ID = re.compile(r"rm_[0-9a-f]{4,8}")
 USAGE = ("usage: eng intake --eml <staged file> --contact <ct id> [--direction in|out] [--reply-kind <kind>] [--to <crm folder>]\n"
          "       eng intake --ics <staged file> --contact <ct id> [--direction in|out] [--to <crm folder>]\n"
@@ -57,6 +62,16 @@ class ImportRefused(ValueError):
 def _refuse(msg, nxt):
     return ImportRefused("%s. Next: %s" % (msg, nxt))
 
+
+def pointer_of(raw_id, kind):
+    """The thread pointer that is STORED for a provider's message id (`mid`) or a calendar event UID (`uid`): a type prefix and
+    32 hex characters of the id's plain SHA-256. The id is chosen by whoever wrote the mail, so it is never stored as text (a
+    sentence in an id would reach every session that reads the record); an id is not a low-entropy secret, so a PLAIN hash does
+    (the same on both operators' machines, so one message imported twice is one interaction), and the person finds the mail by
+    its sender and date. The same function maps an id to its pointer wherever a pointer is compared (the reply import, 09a)."""
+    if kind not in POINTER_KINDS:
+        raise ValueError("kind is mid or uid")
+    return "%s:%s" % (kind, hashlib.sha256(str(raw_id).strip().encode("utf-8", "replace")).hexdigest()[:32])
 
 @dataclass
 class Parsed:
@@ -114,8 +129,9 @@ def _parse_eml(data, today):
         sender = str(addrs[0].addr_spec).strip().lower()
     except Exception:
         raise _refuse("the sender is not a plain address", nxt) from None
-    if not ADDR.fullmatch(sender):
-        raise _refuse("the sender is not a plain ASCII address (only an address is stored, never a name)", nxt)
+    if not ADDR.fullmatch(sender) or len(sender) > MAX_ADDR:
+        raise _refuse("the sender is not a plain ASCII address of ordinary length (only an address is stored, never a name; "
+                      "the part before the @ is at most 40 characters)", nxt)
     dates = msg.get_all("Date", [])
     if len(dates) != 1:
         raise _refuse("the message needs exactly one Date header", nxt)
@@ -133,7 +149,7 @@ def _parse_eml(data, today):
     if not MSG_ID.fullmatch(pointer) or "@" not in pointer:
         raise _refuse("the Message-ID is not in the <id@host> form the mail provider uses", nxt)
     scan = re.sub(r"\r?\n[ \t]+", " ", head.decode("utf-8", "replace")).lower()
-    return Parsed(kind="eml", date=day.isoformat(), pointer=pointer, sender=sender, scan_text=scan)
+    return Parsed(kind="eml", date=day.isoformat(), pointer=pointer_of(pointer, "mid"), sender=sender, scan_text=scan)
 
 
 # ------------------------------------------------------------------------------------------------------- calendar
@@ -202,7 +218,7 @@ def _parse_ics(data, salt, today):
         raise _refuse("the event has no title to fingerprint", nxt)
     if attendees > MAX_ATTENDEES:
         raise _refuse("the event lists an implausible number of attendees", nxt)
-    return Parsed(kind="ics", date=day.isoformat(), pointer=uid, attendees_count=attendees,
+    return Parsed(kind="ics", date=day.isoformat(), pointer=pointer_of(uid, "uid"), attendees_count=attendees,
                   title_hash=tombstone.digest(salt, "title", summary), scan_text="\n".join(scan + [uid.lower()]))
 
 
@@ -324,9 +340,28 @@ def _common(crm_root, p, contact, person, direction, registry, tomb_root, salt):
         raise _route(room)
     if any(i["contact"] == contact and i["thread_pointer"] == p.pointer for i in recs["interaction"].values()):
         raise _refuse("this message or event was already imported for this contact", "nothing to do")
-    if tomb_root is not None and salt is not None and tombstone.hits(tomb_root, salt, "thread", p.pointer):
+    warnings = []
+    view = tombstone.view_from(tomb_root, salt) if tomb_root is not None else None
+    if view is not None and view.hits("thread", p.pointer):
         raise _refuse("this thread was marked as a client earlier, so it is not imported again",
                       "file it with the clients intake instead")
+    if view is not None and view.total:
+        note = view.note()
+        if note:                      # a lost, regenerated or foreign salt is never silent (cold review M4)
+            warnings.append("WARNING: " + note)
+        sender = p.sender if (p.kind == "eml" and direction == "in") else None
+        rep = crm.report_for(crm_root, people=None, tomb=view, extra_addresses={contact: [sender]} if sender else None)
+        st = rep["states"].get(contact)
+        if st and st["source"] == "tombstone" and st["state"] in crm.SUPPRESSED_STATES:
+            raise _refuse("this contact matches an erased contact that was %s when it was erased (found by its name or by "
+                          "the address of its mail), so nothing is imported for it" % st["state"],
+                          "a person decides: if they asked to be contacted again, record a fresh basis on a later day with "
+                          "eng approve --consent %s basis --basis <consent|legitimate-interest|existing-relationship>, then "
+                          "import again" % contact)
+        if contact in rep["overview"]["readded"]:
+            warnings.append("note: this contact matches an erased contact (it was not suppressed); it is flagged as re-added "
+                            "after an erasure on the board")
+    return warnings
 
 
 def _create(crm_root, p, contact, direction, person, reply_kind):
@@ -356,16 +391,16 @@ def import_eml(crm_root, data, *, contact, person, registry, direction="in", rep
     if reply_kind and direction != "in":
         raise _refuse("a reply kind describes an incoming message", "drop --reply-kind or use --direction in")
     p = parse_eml(data, today)
-    _common(crm_root, p, contact, person, direction, registry, tomb_root, salt)
-    return _create(crm_root, p, contact, direction, person, reply_kind)
+    warnings = _common(crm_root, p, contact, person, direction, registry, tomb_root, salt)
+    return dict(_create(crm_root, p, contact, direction, person, reply_kind), warnings=warnings)
 
 
 def import_ics(crm_root, data, *, contact, person, registry, salt, direction="out", tomb_root=None, today=None):
     """File one calendar event's typed fields (date, attendee count, keyed title hash) as a meeting interaction."""
     _crm(crm_root)
     p = parse_ics(data, salt, today)
-    _common(crm_root, p, contact, person, direction, registry, tomb_root, salt)
-    return _create(crm_root, p, contact, direction, person, "")
+    warnings = _common(crm_root, p, contact, person, direction, registry, tomb_root, salt)
+    return dict(_create(crm_root, p, contact, direction, person, ""), warnings=warnings)
 
 
 def mark_client(crm_root, ix_id, *, person, tomb_root, salt):
@@ -468,10 +503,12 @@ def run(argv, deps):
         tomb = Path(deps.tomb_root) if deps.tomb_root else Path(deps.root)
         cfg_dir = deps.cfg_dir()
         if form == "mark-client":
-            salt = tombstone.ensure_salt(cfg_dir)
+            salt, salt_note = tombstone.ensure_salt_noting(cfg_dir, tomb)
             res = mark_client(target, value, person=person, tomb_root=tomb, salt=salt)
             print("removed %s from the CRM working tree and recorded the thread by salted hash. %s" % (res["id"], res["next"]),
                   file=deps.out)
+            if salt_note:
+                print(salt_note, file=deps.err)
             return approve.EXIT_OK
         registry = deps.registry or (lambda: client_domains(deps.root, deps.cfg))
         staging = deps.staging or Path(deps.cfg.get("staging_dir") or paths.state_dir() / "staging")
@@ -483,8 +520,11 @@ def run(argv, deps):
                              direction=direction, reply_kind=opts.get("--reply-kind", ""), tomb_root=tomb,
                              salt=tombstone.read_salt(cfg_dir))
         else:
+            salt, salt_note = tombstone.ensure_salt_noting(cfg_dir, tomb)
+            if salt_note:
+                print(salt_note, file=deps.err)
             res = import_ics(target, data, contact=opts["--contact"], person=person, registry=registry,
-                             salt=tombstone.ensure_salt(cfg_dir), direction=direction, tomb_root=tomb)
+                             salt=salt, direction=direction, tomb_root=tomb)
     except (ImportRefused, intake.IntakeError, tombstone.TombstoneError, people.PeopleError) as e:
         msg = str(e)
         print("eng intake: %s" % (msg if "Next:" in msg else msg + ". Next: eng intake --help"), file=deps.err)
@@ -493,6 +533,8 @@ def run(argv, deps):
           "file is still in the staging directory (outside every repository): delete it when you are done."
           % (res["id"], "email" if form == "eml" else "meeting", direction, "message" if form == "eml" else "event"),
           file=deps.out)
+    for w in res.get("warnings", ()):
+        print(w, file=deps.err)
     if res["next"]:
         print(res["next"], file=deps.out)
     return approve.EXIT_OK
