@@ -138,6 +138,14 @@ class HappyPathTests(SetupCase):
         engctl = self.root / "machinery" / "bin" / "engctl"
         self.assertTrue(engctl.is_file() and engctl.stat().st_mode & 0o111)
         self.assertIn(" engctl ", engctl.read_text())
+        # the dedicated context-shop binary (spec 05a): its own entry point, runs with an empty PATH, no other eng form
+        ctx = self.root / "machinery" / "bin" / "ctx"
+        self.assertTrue(ctx.is_file() and ctx.stat().st_mode & 0o111)
+        self.assertIn("machinery/lib/ctx.py", ctx.read_text())
+        self.assertNotIn("eng.py", ctx.read_text())
+        out = support.run([ctx, "status"], env=dict(self.env, PATH=""))
+        self.assertEqual((out.returncode, out.stdout), (2, ""))
+        self.assertIn("usage: ctx", out.stderr)
         # registry generated as pending
         pieces = json.loads((self.root / "registry" / "pieces.yaml").read_text())
         self.assertEqual([p["id"] for p in pieces], ["pc_clients", "pc_business", "pc_outreach"])

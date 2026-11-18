@@ -31,7 +31,7 @@ class InventoryTests(unittest.TestCase):
         r = rows()
         for event in claude_adapter.HOOK_EVENTS:
             self.assertIn(event, r)
-            self.assertIn("04b", r[event][2])
+            self.assertTrue("04b" in r[event][2] or "05a" in r[event][2], event)
         for name in doctor.GIT_HOOKS:
             self.assertIn("git " + name, r)
         for marker in doctor.HOOK_MARKERS:
