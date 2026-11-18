@@ -482,7 +482,9 @@ def git_author_of(root, env=None):
 
     def author_of(path):
         rel = os.path.relpath(path, root)
-        r = subprocess.run(["/usr/bin/git", "log", "--diff-filter=A", "--follow", "--format=%ae", "--", rel],
+        # no --follow: with it git attributes a NEW file to the author of a SIMILAR earlier one (rename and copy detection), so
+        # a session could forge a record that resembles a person's and borrow their authorship (found by 08a's tests)
+        r = subprocess.run(["/usr/bin/git", "log", "--diff-filter=A", "--no-renames", "--format=%ae", "--", rel],
                            cwd=str(root), env=env, capture_output=True, text=True)
         lines = [l for l in r.stdout.splitlines() if l.strip()]
         return lines[-1] if r.returncode == 0 and lines else None
