@@ -328,10 +328,14 @@ class GeneratedProfileUnderSeatbeltTests(LiveCase):
             r = self.sandbox(self.c.business, ["/usr/bin/touch", str(target)])
             self.assertNotEqual(r.returncode, 0, rel)
             self.assertIn("Operation not permitted", r.stderr, rel)
-        for rel in ("approvals", "consent", "send-log", "runs", "client-events"):
-            for cmd in (["/bin/mkdir", str(self.c.business / rel)], ["/usr/bin/touch", str(self.c.business / rel / "x.json")]):
+        for rel in policy.human_act_dirs("open"):                 # derived from the record types, like the wall itself
+            # `mkdir -p` so a missing parent (`records`) is not what refuses it: the human-act folder itself must be
+            existed = (self.c.business / rel).is_dir()
+            cmds = [] if existed else [["/bin/mkdir", "-p", str(self.c.business / rel)]]
+            for cmd in cmds + [["/usr/bin/touch", str(self.c.business / rel / "x.json")]]:
                 r = self.sandbox(self.c.business, cmd)
                 self.assertNotEqual(r.returncode, 0, (rel, cmd))
+            self.assertEqual((self.c.business / rel).is_dir(), existed, rel)             # the folder was not created
             self.assertFalse((self.c.business / rel / "x.json").exists(), rel)
 
     def test_an_existing_human_act_folder_is_read_only_but_readable(self):

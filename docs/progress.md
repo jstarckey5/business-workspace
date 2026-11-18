@@ -14,11 +14,12 @@ Read order after a compaction or resume: this file, `docs/decisions.md` (section
 | 01a Claude spikes | done (all items recorded, all previously blocked spikes PASS; `docs/spikes-summary.md`, ADRs 0002-0006) |
 | 01c owner checklist | built, awaiting owner verification (OWNER-TODO) |
 | 02a policy/adapter/launch/pin | done; agent-tier wall tests 7/7 pass; cold-review fixes merged (#16) |
-| 03 brain | PR1 merged (#13); PR2 (`spec/03-brain-2`) with an author |
+| 03 brain | done (#13, #20) |
 | 04a records/status/intake | built (PR1 #9, PR2 via queue #10) |
-| 04b approvals/close/open/hooks/doctor | with an author: PR #15 open (approve + sentinel; conflicts with main after the review fixes; author asked to rebase) |
-| 01b Codex | with an author (local primitives + manual owner checklist; Codex stays open-pieces-only) |
-| 07a, 08a, 09a, 05a, 06, 07e, slices 2-5, 02b, 02c | not started (07a/08a/09a/05a/06 wait for 04b) |
+| 04b approvals/close/open/hooks/doctor | PR1+PR2 merged (#23); PR3 (hooks, doctor) with an author |
+| 01b Codex | built, awaiting owner verification (#19; Codex stays open-pieces-only) |
+| 02b Codex adapter, 07a clients, 08a CRM | with authors (parallel) |
+| 09a, 05a, 06, 07e, 02c, slices 2-5 | not started |
 
 Sub repos `bw-clients`, `bw-business`, `bw-outreach` exist (private, only the owner as collaborator) and are cloned under `pieces/` (gitignored); `registry/pieces.yaml` has `pending: false`.
 

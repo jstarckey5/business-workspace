@@ -8,7 +8,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import jsonio
+from . import jsonio, records
 import schemacheck
 
 PROFILES = ("free", "research", "crm", "drafting", "room", "admin")
@@ -28,6 +28,7 @@ CREDENTIAL_STORES = (".aws", ".netrc", ".npmrc", ".git-credentials", ".docker", 
 GENERATED_CONTROL = ("AGENTS.md", "CLAUDE.md", ".claude", ".codex", ".agents", ".githooks", ".gitattributes")
 GIT_INTERNALS = (".git/refs", ".git/objects", ".git/packed-refs")
 HUMAN_ACT = ("approvals", "client-events", "runs", "consent", "send-log")
+# `records/client-events` has no record type yet (07a); DESIGN 2.6 names the directory, so it is denied from the start
 ROOM_HUMAN_ACT = ("approvals", "client-events", "runs", "records/approvals", "records/client-events", "records/runs")
 SEALED_REGISTRY = ("registry", "rates.yaml")
 
@@ -77,6 +78,23 @@ class Wall:
     categories: dict
     bash_auto_allow: bool = True
     edit_deny_globs: list = field(default_factory=list)
+
+
+def human_act_dirs(kind):
+    """Directories (relative to the container) where human-act records live, DERIVED from the record types so a new
+    human-act type cannot be left outside the write-deny (found by W16: 04a wrote `records/approvals` while the
+    deny list named `approvals`). `kind` is room, crm, outreach or `open` (crm and outreach). The old top-level
+    names stay denied as well."""
+    kinds = ("crm", "outreach") if kind == "open" else (kind,)
+    out = []
+    for spec in records.TYPES.values():
+        if spec["human_act"] and any(k in spec["kinds"] for k in kinds) and spec["dir"] not in out:
+            out.append(spec["dir"])
+    if kind == "room":
+        out += [d for d in ROOM_HUMAN_ACT if d not in out]
+    else:
+        out += [d for d in HUMAN_ACT if d not in out]
+    return out
 
 
 def load_profile(root, name):
@@ -157,7 +175,7 @@ def generate(profile, env):
         add(tool_reads, sealed / ".git", "sealed-git")
         for other in sorted(set(env.rooms) - {env.room}):
             add(tool_reads, sealed / other, "sealed-repo")
-        for n in ROOM_HUMAN_ACT:
+        for n in human_act_dirs("room"):
             add(deny_write, room_dir / n, "human-act")
         for n in GENERATED_CONTROL + (".bw-container.json",):
             add(deny_write, room_dir / n, "room-control")
@@ -174,7 +192,7 @@ def generate(profile, env):
                 add(deny_write, p, "b-prime")
             # the repo's history and index hold the B' content even when the working tree is denied (review B2)
             add(deny_read, Path(base) / ".git", "b-prime")
-        for d in HUMAN_ACT:
+        for d in human_act_dirs("open"):
             add(deny_write, Path(base) / d, "human-act")
         for n in GENERATED_CONTROL:
             add(deny_write, Path(base) / n, "generated-control")

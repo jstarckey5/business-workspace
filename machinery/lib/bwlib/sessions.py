@@ -113,11 +113,50 @@ def live(state_dir, table_fn=ps_table):
         if table.get(pid) == start:
             out.append(rec)
         else:
-            try:
-                f.unlink()
-            except OSError:
-                pass
+            _retire(state_dir, f)
     return out
+
+
+def _retire(state_dir, f):
+    """A launcher session whose process is gone and that nobody closed: keep the record (T10a: the next open writes the
+    factual handoff from it) in `unclosed/`, out of the live list."""
+    d = Path(state_dir) / "unclosed"
+    try:
+        old = os.umask(0o077)
+        try:
+            d.mkdir(parents=True, exist_ok=True)
+        finally:
+            os.umask(old)
+        os.chmod(d, 0o700)
+        os.replace(f, d / f.name)
+    except OSError:
+        try:
+            f.unlink()
+        except OSError:
+            pass
+
+
+def unclosed(state_dir):
+    """[session records] of launcher sessions that ended without `eng close`, oldest name first. Never raises."""
+    d = Path(state_dir) / "unclosed"
+    out = []
+    if not d.is_dir():
+        return out
+    for f in sorted(d.glob("ss_*.json")):
+        try:
+            rec = json.loads(f.read_text())
+            if isinstance(rec, dict) and isinstance(rec.get("id"), str) and isinstance(rec.get("cwd"), str):
+                out.append(rec)
+        except (ValueError, OSError):
+            continue
+    return out
+
+
+def clear_unclosed(state_dir, sid):
+    try:
+        (Path(state_dir) / "unclosed" / (sid + ".json")).unlink()
+    except OSError:
+        pass
 
 
 def check_conflict(state_dir, profile, table_fn=ps_table):

@@ -5,12 +5,24 @@
    "sha256": "f9564532190946aa87384d6c3dff6aeddf9025452063baa10a928f6af8fe101f"
   },
   {
+   "path": ".agents/skills/new-piece/SKILL.md",
+   "sha256": "3d00cc8fc6be667331ec670dd3d9515b922e15a890de3f04032f15f4ef88366c"
+  },
+  {
+   "path": ".agents/skills/new-piece/agents/openai.yaml",
+   "sha256": "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94"
+  },
+  {
    "path": ".agents/skills/router/SKILL.md",
    "sha256": "e3c9abd8d38cf698caa7513644f6646263efa2f633cbe6983cf7dc39ebc8c288"
   },
   {
    "path": ".claude/skills/index/SKILL.md",
    "sha256": "f9564532190946aa87384d6c3dff6aeddf9025452063baa10a928f6af8fe101f"
+  },
+  {
+   "path": ".claude/skills/new-piece/SKILL.md",
+   "sha256": "5bd13a673ff587a17000dfc84113c11c54f556c3aaf4e956866076659ea4974e"
   },
   {
    "path": ".claude/skills/router/SKILL.md",

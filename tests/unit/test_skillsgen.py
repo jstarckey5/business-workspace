@@ -260,5 +260,35 @@ class CompareTests(SkillsGenCase):
         self.assertEqual(skillsgen.compare(self.root, empty_target, "piece"), [])
 
 
+class RealTreeTests(unittest.TestCase):
+    """The committed brain/skills: the router and index are the only model-visible skills; `new-piece` (spec 06's skill text,
+    written here) is explicit-only on both agents."""
+    ROOT = support.ROOT
+
+    def test_only_the_router_and_the_index_are_model_visible_at_the_root(self):
+        self.assertEqual(skillsgen.model_visible(self.ROOT, "root"), ["index", "router"])
+        self.assertEqual(skillsgen.explicit_only(self.ROOT, "root"), ["new-piece"])
+        self.assertEqual(skillsgen.model_visible(self.ROOT, "piece"), [])
+
+    def test_new_piece_is_explicit_only_on_both_agents_with_each_agents_own_form(self):
+        e = skillsgen.expected(self.ROOT, "root")
+        self.assertIn("disable-model-invocation: true\n", e[CLAUDE + "/new-piece/SKILL.md"].decode().split("---")[1])
+        self.assertNotIn("disable-model-invocation", e[CODEX + "/new-piece/SKILL.md"].decode())
+        self.assertEqual(e[CODEX + "/new-piece/agents/openai.yaml"], skillsgen.OPENAI_YAML)
+        self.assertNotIn(CLAUDE + "/new-piece/agents/openai.yaml", e)
+
+    def test_the_new_piece_text_hands_over_the_terminal_command_and_never_acts(self):
+        text = (self.ROOT / "brain" / "skills" / "new-piece" / "SKILL.md").read_text()
+        for needle in ("eng admin new-piece", "eng admin split-piece", "eng admin retire-piece", "typed", "terminal",
+                       "eng brain skills --write", "eng repin"):
+            self.assertIn(needle, text)
+        self.assertIn("never create", text)
+        self.assertNotRegex(text, r"(?m)^\s*(?:run|execute)\s+`")
+
+    def test_the_committed_skill_sources_generate_cleanly(self):
+        for kind in ("root", "piece"):
+            skillsgen.expected(self.ROOT, kind)
+
+
 if __name__ == "__main__":
     unittest.main()
