@@ -62,3 +62,6 @@ See `docs/checklists/07d.md`: counsel and the open questions, the subprocessor r
 
 ## WP6 (Codex parity; built, owner-run items listed)
 See `docs/checklists/OWNER-TODO-WP6.md`: the first local probe run (`eng agents check codex`, no model), the first Codex room launch in the practice room, and the real-session confirmations mapped to `docs/checklists/01b.md` items 1, 2, 4, 7, 8 and 9. Codex room launches are gated by the local probes, not by those items; they stay listed as unconfirmed.
+
+## Group C: context shopping in every tab (handoff "security only for client rooms", items 7 to 9)
+In the main checkout after merging: `./setup.sh --no-clone` (writes `machinery/bin/ctx`, the generated `.claude/settings.json` hook at the root and in cloned open pieces, and the open index), then `./machinery/bin/eng doctor`. Then in a PLAIN `claude` tab started at the root, type "plan the week" and check that a fenced context-shop basket arrives (the hook is not proven live: ADR 0003); a general question must get nothing. Do not run `eng repin` for this PR unless the merge tells you to (control-plane files changed: `machinery/`).

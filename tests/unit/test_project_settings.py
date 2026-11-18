@@ -190,3 +190,26 @@ class PreLaunchTests(InstallCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DoctorTests(support.TempCase):
+    def test_a_missing_ctx_wrapper_or_project_settings_is_a_warning_with_a_next_line_never_a_failure(self):
+        from bwlib import doctor
+        root = self.tmp / "ws"
+        (root / "machinery" / "bin").mkdir(parents=True)
+        (root / "machinery" / "bin" / "eng").write_text("#!/bin/sh\n")
+        support.init_repo(root, self.env)
+        rep = doctor.Report()
+        doctor.check_hooks(rep, root, {})
+        text = "\n".join(rep.lines)
+        self.assertIn("WARN the ctx wrapper is missing", text)
+        self.assertIn("Next: ./setup.sh --no-clone", text)
+        (root / "machinery" / "bin" / "ctx").write_text("#!/bin/sh\n")
+        rep = doctor.Report()
+        doctor.check_hooks(rep, root, {})
+        self.assertIn("project settings file with the context-shop hook is missing", "\n".join(rep.lines))
+        (root / ".claude").mkdir()
+        (root / ".claude" / "settings.json").write_text("{}")
+        rep = doctor.Report()
+        doctor.check_hooks(rep, root, {})
+        self.assertNotIn("context", "\n".join(rep.lines).replace("core.hooksPath", ""))
