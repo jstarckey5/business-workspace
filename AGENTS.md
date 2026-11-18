@@ -56,6 +56,8 @@ Only read-only root skills are model-invocable; playbooks and every action-takin
 - frame (explicit-only, clients rooms): capture and frame a room's first material into records with quotes; the operator starts it.
 - options (explicit-only, clients rooms): research and options in one step for a room: dial box, sourced claims, distinct options; the operator starts it.
 - price (explicit-only, clients rooms): price the kept options on the same lines from the rate band, hours low, likely and bad-day; the operator starts it.
+- package (explicit-only, clients rooms): the short proposal both developers sign, written as sourced sentences a script renders; the operator starts it.
+- attack (explicit-only, clients rooms): triage the independent review of the package and fix what it found; the operator starts it.
 - draft (explicit-only): a sourced email to a CRM contact for a person to read and send; every personal claim cites a filed page.
 - new-piece (explicit-only): ask what a new piece is for, then hand the operator the terminal command (`eng admin new-piece`).
 

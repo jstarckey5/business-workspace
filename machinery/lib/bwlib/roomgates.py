@@ -31,7 +31,8 @@ SOURCE_REF = re.compile(r"(in_[0-9a-f]{8})(?::[0-9]{1,6}|#([A-Za-z0-9_-]{1,40}))
 STORED_AS = re.compile(r"inputs/(?:diagrams/)?in_[0-9a-f]{8}\.[a-z0-9]{1,8}")
 MAX_INPUT_BYTES = 1_000_000
 NODE_LINE = re.compile(r"\s*([A-Za-z0-9_-]{1,40})\s*:\s*\S")
-PHASE_GATES = {"frame": ["G0"], "options": ["G0", "G2"], "price": ["G0", "G2", "G3"]}
+PHASE_GATES = {"frame": ["G0"], "options": ["G0", "G2"], "price": ["G0", "G2", "G3"], "package": ["G0", "G2", "G3", "G5"],
+               "attack": ["G0", "G2", "G3", "G5", "G7"], "implement": ["G6", "G7", "G8"]}
 LATER_GATES = ["G0", "G2"]
 DEPENDENT_OUTPUT = ("plan", "playback")   # what a late input or a changed requirement makes STALE
 BUILT_OUTPUT = ("options", "cost lines")  # ... and these too once the options step has produced any (07b)
@@ -412,4 +413,10 @@ def default_phase(states, late=None):
         return "options", reason
     if states.get("G5") != "PASS":
         return "price", reason
-    return "package", reason
+    if states.get("G7") != "PASS":        # the package is written and rendered first; the panel reviews what was rendered (07c)
+        return "package", reason
+    if states.get("G6") != "PASS":
+        return "attack", reason
+    if states.get("G8") != "PASS":        # both developers sign
+        return "package", reason
+    return "implement", reason

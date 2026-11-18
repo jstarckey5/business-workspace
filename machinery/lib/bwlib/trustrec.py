@@ -20,6 +20,15 @@ def room_problems(recs, rel, people=None):
         if p["recommendation"] not in recs["recommendation"]:
             out.append(P("warn", where, "names a recommendation that does not exist", blocks=False))
         seen.setdefault(p["revision"], []).append(pid)
+        if "declared_lenses" in p or "lens_answers" in p or "falsification" in p:
+            if not p.get("falsification"):
+                out.append(P("warn", where, "the falsification list is empty (an obligation of every playbook)"))
+            answers = {la["lens"]: la["answer"] for la in p.get("lens_answers", [])}
+            for lens in p.get("declared_lenses", []):
+                if not answers.get(lens, "").strip():
+                    out.append(P("warn", where, "a declared lens has no answer"))
+            if set(answers) - set(p.get("declared_lenses", [])):
+                out.append(P("warn", where, "a lens answer exists for a lens that was not declared"))
     for rev, ids in seen.items():
         if len(ids) > 1:
             for pid in ids:

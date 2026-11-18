@@ -41,6 +41,7 @@ ROSTER = ("fidelity-cost", "advocate", "security-privacy")
 GATE = "G6A"
 SEVERITIES = ("blocker", "major", "minor", "nit")
 MAX_FINDINGS, MAX_EVIDENCE = 100, 2000
+REASONING = ("declared_lenses", "lens_answers", "falsification")   # the author's reasoning: never reviewed, never part of the digest
 ROLE = re.compile(r"[a-z][a-z-]{1,30}\Z")
 SCHEMA = {"type": "object", "additionalProperties": False, "required": ["findings"],
           "properties": {"findings": {"type": "array", "items": {
@@ -91,6 +92,7 @@ def attack_digest(root, valid, digest=None):
         proposal = None
     claims = sorted([c["id"], roomgates.fold(c.get("quote") or ""), roomgates.fold(c.get("statement") or ""), c.get("source_url", "")]
                     for c in valid["source-claim"].values())
+    pkg = {k: v for k, v in (pkg or {}).items() if k not in REASONING} if pkg else None
     return _sha({"package": pkg, "options": M.options_digest(valid["option"]), "costs": M.cost_digest(valid["cost-line"]),
                  "claims": claims, "proposal": proposal})
 
