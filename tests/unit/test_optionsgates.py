@@ -316,13 +316,58 @@ class ClaimTests(PackCase):
         self.pack.write("source-claim", 1, c)
         self.assertFails("G3", "no filed snapshot")
 
-    def test_vendor_statement_second_hand_and_recall_are_classes_b_c_and_d(self):
-        for n, st, want in ((2, "vendor-statement", "B"), (3, "second-hand", "C"), (4, "recall", "D")):
+    def test_second_hand_and_recall_are_classes_c_and_d(self):
+        for n, st in ((3, "second-hand"), (4, "recall")):
             recfix.put(self.room, "source-claim", n, rec={"id": recfix.rid("source-claim", n), "created": "2026-11-01",
                                                           "statement": "x", "source_type": st})
         recs, _ = records.load_all(self.room, "room")
         f = M.ClaimFacts(self.room, recs)
-        self.assertEqual([f.by_id[recfix.rid("source-claim", n)]["class"] for n in (2, 3, 4)], ["B", "C", "D"])
+        self.assertEqual([f.by_id[recfix.rid("source-claim", n)]["class"] for n in (3, 4)], ["C", "D"])
+
+    def vendor(self, n, **kw):
+        rec = {"id": recfix.rid("source-claim", n), "created": "2026-11-01", "statement": "the vendor lists 20",
+               "source_type": "vendor-statement", "source_url": optfix.URL}
+        rec.update(kw)
+        recfix.put(self.room, "source-claim", n, rec=rec)
+        return M.ClaimFacts(self.room, records.load_all(self.room, "room")[0]).by_id[recfix.rid("source-claim", n)]
+
+    def test_a_vendor_statement_is_class_b_only_with_a_stored_page_that_holds_its_quote(self):
+        """Cold review, major 3: class B used to be a free label for any https URL, so a recalled price printed 'stated by the vendor'."""
+        self.assertEqual(self.vendor(2)["class"], "C")                                        # a bare URL proves nothing
+        self.assertEqual(self.vendor(3, quote="Plans start at 20 a month per team")["class"], "C")   # a quote but no page
+        self.assertEqual(self.vendor(4, quote="Plans start at 20 a month per team", snapshot=self.pack.snapshot)["class"], "B")
+        got = self.vendor(5, quote="Plans start at 5 a month per team", snapshot=self.pack.snapshot)
+        self.assertEqual((got["class"], got["reason"]), ("C", "the quote is not in the page"))
+        got = self.vendor(6, quote="Plans start at 20 a month per team", snapshot=self.pack.snapshot, source_url="https://other.invalid/p")
+        self.assertEqual(got["class"], "C")
+        self.assertFalse(got["unverified"])                     # an unchecked vendor statement is C, not a failed page claim
+
+    def test_a_quote_matches_on_word_boundaries_not_inside_a_longer_number(self):
+        p = self.room / "inputs" / (self.pack.snapshot + ".html")
+        p.write_text(optfix.PAGE.replace("<b>20</b>", "<b>200</b>"))
+        recs, _ = records.load_all(self.room, "room")
+        # the snapshot's own hash no longer matches its record, so refile the provenance the way intake would have
+        import hashlib
+        rec = json.loads((self.room / "inputs" / "provenance" / (self.pack.snapshot + ".json")).read_text())
+        data = p.read_bytes()
+        rec["sha256"] = "sha256:" + hashlib.sha256(data).hexdigest()
+        (self.room / "inputs" / "provenance" / (self.pack.snapshot + ".json")).write_text(json.dumps(rec))
+        optfix.store_verdict(self.room, self.pack)
+        self.assertFails("G3", "the quote is not in the page")
+
+    def test_text_hidden_from_a_reader_does_not_back_a_quote(self):
+        import hashlib
+        hidden = ("<html><body><p>Plans vary.</p><div style='display:none'>Plans start at 20 a month per team</div>"
+                  "<p hidden>Plans start at 20 a month per team</p><span style='visibility: hidden'>Plans start at 20 a month per team"
+                  "</span></body></html>")
+        p = self.room / "inputs" / (self.pack.snapshot + ".html")
+        p.write_text(hidden)
+        pr = self.room / "inputs" / "provenance" / (self.pack.snapshot + ".json")
+        rec = json.loads(pr.read_text())
+        rec["sha256"] = "sha256:" + hashlib.sha256(p.read_bytes()).hexdigest()
+        pr.write_text(json.dumps(rec))
+        optfix.store_verdict(self.room, self.pack)
+        self.assertFails("G3", "the quote is not in the page")
 
     def test_a_linchpin_resting_only_on_a_class_b_c_or_d_claim_fails(self):
         recfix.put(self.room, "source-claim", 2, rec={"id": recfix.rid("source-claim", 2), "created": "2026-11-01",
@@ -428,11 +473,13 @@ class PriceTests(PackCase):
         self.edit_cost("status-quo", "licences", kind="claim", claim=recfix.rid("source-claim", 5), as_of="2026-11-15")
         self.assertFails("G5", "no source URL")
 
-    def test_a_price_backed_by_a_claim_needs_a_checked_page_or_a_vendor_statement(self):
-        """Found in review: the pack says a price is backed by a source, so the source must be one: class A, or class B with a URL."""
+    def test_a_price_backed_by_a_claim_needs_a_checked_page_or_a_vendor_statement_on_a_stored_page(self):
+        """Found in review: the pack says a price is backed by a source, so the source must be one: class A, or class B (a vendor
+        statement whose quote is on a page we stored)."""
         recfix.put(self.room, "source-claim", 6, rec={"id": recfix.rid("source-claim", 6), "created": "2026-11-01",
                                                       "statement": "the vendor lists 20", "source_type": "vendor-statement",
-                                                      "source_url": optfix.URL})
+                                                      "source_url": optfix.URL, "quote": "Plans start at 20 a month per team",
+                                                      "snapshot": self.pack.snapshot})
         recfix.put(self.room, "source-claim", 7, rec={"id": recfix.rid("source-claim", 7), "created": "2026-11-01",
                                                       "statement": "someone said 20", "source_type": "second-hand",
                                                       "source_url": optfix.URL})
@@ -447,12 +494,19 @@ class PriceTests(PackCase):
             self.edit_cost("status-quo", "licences", claim=recfix.rid("source-claim", n))
             self.assertFails("G5", "not checked, or is only second-hand or recalled")
 
+    def test_our_own_rate_must_sit_inside_the_band_whatever_claim_it_cites(self):
+        """Cold review, major 3: a build-hours line with payee us could cite any claim and set any rate."""
+        self.edit_cost("status-quo", "build-hours", rate=90, rate_source=self.pack.claim)         # payee us
+        self.assertFails("G5", "outside the rate band")
+        self.edit_cost("status-quo", "build-hours", rate=50)                                      # inside the band, a claim cited
+        self.assertEqual(self.gate("G5")["state"], "PASS", self.gate("G5"))
+
     def test_a_rate_source_claim_that_was_never_checked_fails(self):
         recfix.put(self.room, "source-claim", 8, rec={"id": recfix.rid("source-claim", 8), "created": "2026-11-01",
                                                       "statement": "an unopened page", "source_type": "opened-page",
                                                       "source_url": optfix.URL, "quote": "Plans start at 20 a month",
                                                       "retrieved": optfix.TODAY})
-        self.edit_cost("status-quo", "build-hours", rate=90, rate_source=recfix.rid("source-claim", 8))
+        self.edit_cost("status-quo", "build-hours", rate=90, rate_source=recfix.rid("source-claim", 8), payee="vendor")
         self.assertFails("G5", "not checked, or is only second-hand or recalled")
 
     def test_build_hours_at_a_rate_outside_the_band_fail(self):
@@ -473,7 +527,7 @@ class PriceTests(PackCase):
         self.assertFails("G5", "no rate source")
 
     def test_a_rate_source_that_is_a_claim_may_sit_outside_the_band_but_the_claim_must_exist(self):
-        self.edit_cost("status-quo", "build-hours", rate=90, rate_source=self.pack.claim)
+        self.edit_cost("status-quo", "build-hours", rate=90, rate_source=self.pack.claim, payee="vendor")
         self.assertEqual(self.gate("G5")["state"], "PASS", self.gate("G5"))
         self.edit_cost("status-quo", "build-hours", rate_source="sc_deadbeef")
         self.assertFails("G5", "no rate source")

@@ -194,7 +194,9 @@ class ClassesAndSourcesTests(PackCase):
 
     def test_every_class_has_its_own_plain_words(self):
         recfix.put(self.room, "source-claim", 2, rec={"id": recfix.rid("source-claim", 2), "created": "2026-11-01",
-                                                      "statement": "The vendor says it is secure", "source_type": "vendor-statement"})
+                                                      "statement": "The vendor says it is secure", "source_type": "vendor-statement",
+                                                      "source_url": optfix.URL, "quote": "Plans start at 20 a month per team",
+                                                      "snapshot": self.pack.snapshot})
         recfix.put(self.room, "source-claim", 3, rec={"id": recfix.rid("source-claim", 3), "created": "2026-11-01",
                                                       "statement": "A reviewer says it is slow", "source_type": "second-hand"})
         recfix.put(self.room, "source-claim", 4, rec={"id": recfix.rid("source-claim", 4), "created": "2026-11-01",
@@ -203,14 +205,16 @@ class ClassesAndSourcesTests(PackCase):
         self.pack.restamp_costs()
         self.render()
         md = self.out()
-        for words in ("stated by the vendor", "second-hand", "recalled, not checked", "checked against the page itself"):
+        for words in ("stated by the vendor on a page we stored and read", "second-hand", "recalled, not checked",
+                      "checked against the page itself"):
             self.assertIn(words, md)
 
     def test_a_claim_behind_a_price_or_a_rate_reaches_the_client_with_its_class(self):
         """IV-N15, found in review: the claim a price rests on is shown with its class like any other."""
         recfix.put(self.room, "source-claim", 6, rec={"id": recfix.rid("source-claim", 6), "created": "2026-11-01",
                                                       "statement": "The vendor lists a seat at 20", "source_type": "vendor-statement",
-                                                      "source_url": "https://vendor.invalid/seats"})
+                                                      "source_url": optfix.URL, "quote": "Plans start at 20 a month per team",
+                                                      "snapshot": self.pack.snapshot})
         n = int(self.pack.cost_ids["custom-build"]["licences"].split("_")[1], 16)
         x = self.pack.rec("cost-line", n)
         x.pop("reference_class")
@@ -219,7 +223,8 @@ class ClassesAndSourcesTests(PackCase):
         self.pack.restamp_costs()
         self.assertEqual(self.render().held_back, [])
         md = self.out()
-        self.assertIn("The vendor lists a seat at 20 (stated by the vendor; source: https://vendor.invalid/seats)", md)
+        self.assertIn("The vendor lists a seat at 20 (stated by the vendor on a page we stored and read; source: "
+                      "https://vendor.invalid/pricing)", md)
 
     def test_how_sure_we_are_is_always_present_and_counts_the_classes(self):
         self.render()
@@ -250,11 +255,59 @@ class ExclusionTests(PackCase):
         self.assertIn("Because of something we found out: It cannot export the file we need.", md)
         self.assertNotIn("Option 4: Option 4", md)
 
-    def test_a_preference_exclusion_needs_its_attestation_to_be_a_pack_problem_only_in_g3(self):
+    def attest(self, gate="G3", n=1):
+        from bwlib import optionsgates
+        digest = optionsgates.GATE_INPUTS[gate](self.room)
+        recfix.put(self.room, "approval", n, kind="attest", subject=gate, inputs_digest=digest,
+                   provenance={"verb": "eng approve --attest", "person": "jacob", "at": "2026-11-18T10:00:00Z"})
+
+    def test_a_preference_exclusion_renders_only_when_a_person_attested_it(self):
+        """Cold review, major 2: a preference exclusion used to reach the client with no recorded attestation."""
         self.edit("option", 4, exclusion={"basis": "preference", "reason": "We would rather not."})
+        self.pack.restamp_costs()
         res = self.render()
-        self.assertEqual(res.held_back, [])         # G3 warns about the missing attestation; it does not hold the pack
+        self.assertTrue(any("attest G3" in r for r in res.held_back), res.held_back)
+        self.assertEqual(self.exists(), [])
+        self.attest()
+        self.assertEqual(self.render().held_back, [])
         self.assertIn("Because of a preference we agreed: We would rather not.", self.out())
+        self.edit("option", 4, exclusion={"basis": "preference", "reason": "A different reason."})       # the attestation goes STALE
+        self.assertTrue(self.render().held_back)
+
+    def test_a_fact_exclusion_with_no_claim_or_no_reason_is_held_back(self):
+        self.edit("option", 4, exclusion={"basis": "fact", "reason": "Too slow."})
+        self.assertTrue(any("without a claim" in r for r in self.render().held_back))
+        self.edit("option", 4, exclusion={"basis": "fact", "reason": " ", "claim": self.pack.claim})
+        self.assertTrue(any("no reason" in r for r in self.render().held_back))
+
+    def test_the_claim_behind_an_exclusion_is_shown_with_its_class_and_counted_in_how_sure_we_are(self):
+        """Cold review, major 2 (IV-N15): the claim that rules an option out reaches the client like any other claim."""
+        recfix.put(self.room, "source-claim", 4, rec={"id": recfix.rid("source-claim", 4), "created": "2026-11-01",
+                                                      "statement": "I remember it cannot export", "source_type": "recall"})
+        self.edit("option", 4, exclusion={"basis": "fact", "reason": "It cannot export the file we need.",
+                                          "claim": recfix.rid("source-claim", 4)})
+        self.pack.restamp_costs()
+        self.assertEqual(self.render().held_back, [])
+        md = self.out()
+        self.assertIn("Based on: I remember it cannot export (recalled, not checked).", md)
+        self.assertIn("1 of the facts we rely on is recalled, not checked.", md)
+        self.assertIn("Based on: I remember it cannot export (recalled, not checked)", self.out("options-pack.html"))
+
+    def test_an_unchecked_page_claim_behind_an_exclusion_holds_the_pack_back(self):
+        recfix.put(self.room, "source-claim", 4, rec={"id": recfix.rid("source-claim", 4), "created": "2026-11-01",
+                                                      "statement": "an unopened page", "source_type": "opened-page",
+                                                      "source_url": optfix.URL, "quote": "Plans start at 20 a month",
+                                                      "retrieved": optfix.TODAY})
+        self.edit("option", 4, exclusion={"basis": "fact", "reason": "Cannot export.", "claim": recfix.rid("source-claim", 4)})
+        self.pack.restamp_costs()
+        self.assertTrue(any("not checked" in r for r in self.render().held_back))
+
+    def test_a_checked_claim_behind_an_exclusion_is_shown_with_its_source(self):
+        self.edit("option", 4, exclusion={"basis": "fact", "reason": "It cannot export the file we need.", "claim": self.pack.claim})
+        self.pack.restamp_costs()
+        self.render()
+        self.assertIn("Based on: The vendor charges 20 a month per team (checked against the page itself; source: "
+                      "https://vendor.invalid/pricing).", self.out())
 
 
 class FiguresInTextTests(PackCase):

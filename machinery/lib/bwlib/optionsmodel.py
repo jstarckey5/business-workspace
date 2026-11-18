@@ -32,8 +32,8 @@ PRICE_MAX_AGE_DAYS = 30
 QUOTE_MIN_WORDS, QUOTE_MIN_CHARS = 3, 12       # a shorter quote matches almost any page, so it proves nothing
 VERIFIER_GATE = "G3V"
 RATE_BAND_SOURCE = "rates:rate_band"
-CLASS_LABELS = {"A": "checked against the page itself", "B": "stated by the vendor", "C": "second-hand",
-                "D": "recalled, not checked"}
+CLASS_LABELS = {"A": "checked against the page itself", "B": "stated by the vendor on a page we stored and read",
+                "C": "second-hand, or stated by the vendor but not checked", "D": "recalled, not checked"}
 OPTION_FIELDS = ("id", "label", "summary", "kind", "settings", "built_from", "claims", "linchpins", "exclusion")
 
 
@@ -78,8 +78,7 @@ def _snapshot_text(root, inp):
 
 
 def quote_in_snapshot(text, quote):
-    q = roomgates.fold(quote or "")
-    return bool(q) and q in roomgates.fold(text)
+    return roomgates.contains_quote(text, quote or "")
 
 
 def verifier_digest(snapshot, claims):
@@ -129,24 +128,27 @@ class ClaimFacts:
 
     def _derive(self, root, c, intake, runs, groups, texts, stale_runs):
         st = c["source_type"]
-        if st != "opened-page":
-            return {"vendor-statement": "B", "second-hand": "C", "recall": "D"}[st], None
+        if st in ("second-hand", "recall"):
+            return {"second-hand": "C", "recall": "D"}[st], None
+        fail = "D" if st == "opened-page" else "C"      # a vendor statement nobody checked is no better than second-hand
         if not c.get("source_url") or not c.get("quote", "").strip():
-            return "D", "an opened page needs its URL and a verbatim quote"
+            return fail, "a page claim needs its URL and a verbatim quote"
         snap = intake.get(c.get("snapshot") or "")
         if snap is None or snap.get("kind") != "snapshot" or "stored_as" not in snap:
-            return "D", "no filed snapshot of the page"
+            return fail, "no filed snapshot of the page"
         if snap.get("source_url") != c["source_url"]:
-            return "D", "the snapshot is of another URL"
+            return fail, "the snapshot is of another URL"
         if snap["id"] not in texts:
             texts[snap["id"]] = _snapshot_text(root, snap)
         text, why = texts[snap["id"]]
         if text is None:
-            return "D", why
+            return fail, why
         if len(c["quote"].split()) < QUOTE_MIN_WORDS or len(c["quote"].strip()) < QUOTE_MIN_CHARS:
-            return "D", "the quote is too short to prove anything (at least %d words)" % QUOTE_MIN_WORDS
+            return fail, "the quote is too short to prove anything (at least %d words)" % QUOTE_MIN_WORDS
         if not quote_in_snapshot(text, c["quote"]):
-            return "D", "the quote is not in the page"
+            return fail, "the quote is not in the page"
+        if st == "vendor-statement":
+            return "B", None          # the vendor's own words, found on a page we stored; no model call is needed for a statement
         digest = verifier_digest(snap, groups.get(snap["id"], []))
         run = _latest_verdict(runs, snap["id"], digest)
         if run is None:

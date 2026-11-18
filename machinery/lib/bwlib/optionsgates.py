@@ -138,11 +138,16 @@ def _exclusion_problems(v):
 
 
 def cited_claims(v):
+    """The claims a client reads about: those the kept options cite or build a linchpin on, and the claim that shows why an option was
+    ruled out (it is printed in the pack, so it needs its class and a check like any other, IV-N15)."""
     ids = set()
     for o in v.active.values():
         ids.update(o.get("claims", []))
         for lp in o.get("linchpins", []):
             ids.update(lp["supports"])
+    for o in v.options.values():
+        if o.get("exclusion") and o["exclusion"].get("claim"):
+            ids.add(o["exclusion"]["claim"])
     return {i for i in ids if i in v.claims}
 
 
@@ -312,6 +317,8 @@ def price_problems(v):
                     rate_out += 1
             elif src not in v.claims:
                 no_source += 1
+            elif x["payee"] == "us" and (v.band is None or not rates.within(v.band, x["rate"])):
+                rate_out += 1          # our own rate is the band's business whatever claim is cited; only a vendor's rate may differ
             elif not _solid(v, src):
                 weak += 1
     for n, msg in ((blank, "%s with a blank (low, likely and bad-day are all needed)"),
@@ -370,6 +377,7 @@ def pack_problems(ctx_or_view):
     if stale_options:
         out.append("%s STALE (built against other requirements)" % _n(stale_options, "option"))
     out += _blank_problems(v)
+    out += _exclusion_problems(v)      # a fact needs a claim that shows it; a preference renders only when a person attested it
     out += claim_problems(v)
     out += price_problems(v)
     seen = set()
@@ -415,5 +423,6 @@ def _g5_inputs(root):
                          for x in recs["cost-line"].values() if x.get("income_kind")))
 
 
-approvals.GATE_INPUTS["G3"] = _g3_inputs
-approvals.GATE_INPUTS["G5"] = _g5_inputs
+# read by `approvals` ON DEMAND (never registered as an import side effect: a real `eng approve` process imports `approve`, not this
+# module, so a registration done here was invisible to it and every G3 and G5 attestation was STALE on arrival)
+GATE_INPUTS = {"G3": _g3_inputs, "G5": _g5_inputs}

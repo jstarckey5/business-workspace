@@ -51,6 +51,17 @@ def fold(text):
     return re.sub(r"\s+", " ", t.casefold())
 
 
+def contains_quote(text, quote):
+    """True when `quote`, folded, occurs in `text`, folded, on WORD boundaries: 'Plans start at 20' is not in 'Plans start at 200',
+    and '20 a month' is not in '120 a month' (cold review, minor 7). A boundary is only required where the quote itself starts or
+    ends with a letter or digit."""
+    q = fold(quote)
+    if not q:
+        return False
+    pattern = (r"(?<!\w)" if q[0].isalnum() or q[0] == "_" else "") + re.escape(q) + (r"(?!\w)" if q[-1].isalnum() or q[-1] == "_" else "")
+    return re.search(pattern, fold(text)) is not None
+
+
 def read_input_bytes(root, stored_as):
     """The bytes of a filed input, or None if it cannot be read safely: only the pattern the intake record schema allows,
     no symlink in the path, a regular single-link file, at most MAX_INPUT_BYTES."""
@@ -203,7 +214,7 @@ def _source_problems(root, reqs, intake):
         text = text_of(inp)
         if cache.get(inp["id"] + "!"):
             c["input_changed"] += 1
-        elif text is None or fold(q) not in fold(text):
+        elif text is None or not contains_quote(text, q):
             c["quote_missing"] += 1
     return c
 

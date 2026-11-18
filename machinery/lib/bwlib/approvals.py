@@ -99,8 +99,25 @@ def text_digest(*parts):
     return "sha256:" + h.hexdigest()
 
 
+def pack_checks():
+    """Every send-time pack check: the registry of `packchecks` (keyed by pack kind, built on demand, never an import side effect)
+    and anything a later spec appended to `PACK_CHECKS`."""
+    from . import packchecks
+    return [packchecks.check] + list(PACK_CHECKS)
+
+
+def known_gate_inputs():
+    """{gate id: callable(root) -> digest} for every gate that binds an attestation to inputs of its own. Built on demand from the
+    gate modules (a later spec may still add to `GATE_INPUTS`, which wins), so what `eng approve` binds is what `eng status` checks
+    whichever module the process happened to import first."""
+    from . import optionsgates      # imported here: it imports this module
+    out = dict(optionsgates.GATE_INPUTS)
+    out.update(GATE_INPUTS)
+    return out
+
+
 def gate_inputs_digest(root, gate):
-    fn = GATE_INPUTS.get(gate)
+    fn = known_gate_inputs().get(gate)
     return fn(root) if fn else records.requirements_digest(root)
 
 

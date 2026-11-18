@@ -57,7 +57,7 @@ class Doc:
     date: str = ""
     currency: str = ""
     options: list = field(default_factory=list)     # [dict]: see build()
-    excluded: list = field(default_factory=list)    # [(label, basis text, reason)]
+    excluded: list = field(default_factory=list)    # [(label, basis text, reason, (statement, class words, url) or None)]
     sure: list = field(default_factory=list)        # [str]: the "How sure we are" lines
     exceptions: list = field(default_factory=list)
     held_back: list = field(default_factory=list)
@@ -126,7 +126,12 @@ def build(root, today=None):
     for oid, o in sorted(options.items(), key=lambda kv: _order(kv[1])):
         ex = o.get("exclusion")
         if ex:
-            doc.excluded.append((render.plain(o["label"]), BASIS_PLAIN[ex["basis"]], render.plain(ex["reason"])))
+            backing = None
+            if ex.get("claim") in claims:       # IV-N15: the claim that shows why an option was ruled out carries its class too
+                c = claims[ex["claim"]]
+                backing = (render.plain(c["statement"]), M.CLASS_LABELS[facts.by_id[ex["claim"]]["class"]], c.get("source_url", ""))
+                cited.add(ex["claim"])
+            doc.excluded.append((render.plain(o["label"]), BASIS_PLAIN[ex["basis"]], render.plain(ex["reason"]), backing))
             continue
         totals = M.totals(costs, oid)
         whole = M.option_totals(costs, oid)
@@ -176,7 +181,7 @@ def scan(doc):
     groups = [("an option", [x for o in doc.options for x in
                              [o["label"], o["summary"]] + [a for kv in o["settings"] for a in kv] + o["linchpins"]
                              + [r[0] for r in o["reliance"]]]),
-              ("an option set aside", [t for e in doc.excluded for t in (e[0], e[2])])]
+              ("an option set aside", [t for e in doc.excluded for t in (e[0], e[2]) + ((e[3][0],) if e[3] else ())])]
     for name, items in groups:
         for i, text in enumerate(items, 1):
             for p in render.jargon_problems(text, doc.exceptions):
@@ -225,6 +230,20 @@ def _md(text):
     return render._md(text)
 
 
+def _backing_text(b):
+    if not b:
+        return ""
+    stmt, cls, url = b
+    return " Based on: %s (%s%s)." % (stmt, cls, "; source: %s" % url if url else "")
+
+
+def _backing_md(b):
+    if not b:
+        return ""
+    stmt, cls, url = b
+    return " Based on: %s (%s%s)." % (_md(stmt), cls, "; source: %s" % _md(url) if url else "")
+
+
 def to_markdown(doc):
     cur = doc.currency
     L = ["# %s" % _md(TITLE), "", LEAD, "", HOW, ""]
@@ -258,7 +277,8 @@ def to_markdown(doc):
                 L.append("- %s (%s%s)" % (_md(stmt), cls, "; source: %s" % _md(url) if url else ""))
             L.append("")
     if doc.excluded:
-        L += ["## Options we set aside", ""] + ["- %s. %s: %s" % (_md(lab), basis, _md(reason)) for lab, basis, reason in doc.excluded] + [""]
+        L += ["## Options we set aside", ""] + ["- %s. %s: %s%s" % (_md(lab), basis, _md(reason), _backing_md(b))
+                                               for lab, basis, reason, b in doc.excluded] + [""]
     L += ["## How sure we are", ""] + ["- %s" % s for s in doc.sure] + ["", "---", "", FOOTER, "", "Prepared on %s." % doc.date, ""]
     return "\n".join(L)
 
@@ -309,7 +329,7 @@ def to_html(doc):
                 "<li>%s (%s%s)</li>" % (_h(s), _h(c), _h("; source: " + u) if u else "") for s, c, u, _ in o["reliance"])]
     if doc.excluded:
         parts += ["<h2>Options we set aside</h2>", "<ul>%s</ul>" % "".join(
-            "<li>%s. %s: %s</li>" % (_h(a), _h(b), _h(c)) for a, b, c in doc.excluded)]
+            "<li>%s. %s: %s%s</li>" % (_h(a), _h(b), _h(c), _h(_backing_text(d))) for a, b, c, d in doc.excluded)]
     parts += ["<h2>How sure we are</h2>", "<ul>%s</ul>" % "".join("<li>%s</li>" % _h(s) for s in doc.sure), "<footer>",
               "<p>%s</p>" % _h(FOOTER), "<p>Prepared on %s.</p>" % _h(doc.date), "</footer>", "</main>", "</body>", "</html>", ""]
     return "\n".join(parts)

@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Callable, Optional, TextIO
 
 from . import approvals, clock, container, gates, paths, people, pieces, pin, procs, records, roomkit, rooms, sentinel, signoff, status, terminal
-from . import messages, outreach, outreachsend, packagedoc, snapurl, tools
+from . import messages, outreach, outreachsend, snapurl, tools
 
 EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_AGENT, EXIT_NO_TTY, EXIT_NOT_CONFIRMED = 0, 1, 2, 3, 4, 5
 GIT_FALLBACK = "/usr/bin/git"
@@ -353,9 +353,9 @@ def do_pack(form, deps):
         raise UsageError("%s. Next: eng approve --pack <a folder name under deliverables/>" % e) from None
     except (OSError, records.RecordError):
         raise Refusal("the pack could not be read. Next: check deliverables/%s" % slug) from None
-    # the package's own send-time checks are called by name here, never registered by an import side effect (a real `eng approve`
-    # process imports only this module): the gate, the rendered bytes against the records, the panel and the price age
-    problems = [p for chk in approvals.PACK_CHECKS for p in chk(target, slug)] + packagedoc.send_time_problems(target, slug)
+    # every send-time pack check by pack kind (`packchecks`, built on demand, never an import side effect): the options pack and, for the
+    # package, the gate G7 (the rendered bytes against the records), the panel (G6) and the price age
+    problems = [p for chk in approvals.pack_checks() for p in chk(target, slug)]
     if problems:
         raise Refusal("send-time check failed: %s. Next: fix it and run the approval again" % "; ".join(problems))
     person = _person(deps, target)

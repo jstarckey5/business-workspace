@@ -254,6 +254,13 @@ class FindingsTests(support.TempCase):
         self.assertEqual({f.by_id[i]["class"] for i in ids}, {"D", "C"})
         self.assertTrue(f.by_id[ids[0]]["unverified"])           # an opened-page claim with no snapshot or verdict
 
+    def test_an_imported_vendor_statement_is_class_c_at_most_until_a_page_is_stored(self):
+        """Cold review, major 3: `eng intake --findings` used to be able to mint class B from an external file."""
+        ids = self.file({"claims": [{"statement": "The vendor lists 20", "source_type": "vendor-statement",
+                                     "source_url": "https://vendor.invalid/pricing", "quote": "Plans start at 20 a month per team"}]})
+        recs, _ = records.load_all(self.room, "room")
+        self.assertEqual(M.ClaimFacts(self.room, recs).by_id[ids[0]]["class"], "C")
+
     def test_a_field_that_is_not_part_of_a_finding_is_refused_and_nothing_is_written(self):
         for extra in ({"snapshot": "in_00000009"}, {"class": "A"}, {"depends_on": []}, {"id": "sc_00000001"}, {"note": "x"}):
             doc = {"claims": [dict(self.GOOD["claims"][0], **extra)]}
