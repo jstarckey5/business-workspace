@@ -1,0 +1,145 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "package",
+  "description": "The SOURCE of the short proposal (spec 07c; CR-12): what the package playbook writes and the renderer turns into the client document. Every factual sentence carries record-id tokens (refs); judgement lives in blocks labelled Our judgement; the conflict-of-interest block is NEVER written here, it is derived from the cost lines. The digests it was built from are stamped by engctl so a late input or a changed requirement makes it STALE (CR-7).",
+  "type": "object",
+  "required": [
+    "id",
+    "created",
+    "revision",
+    "recommendation",
+    "recommendation_revision",
+    "built_from",
+    "summary",
+    "facts",
+    "judgements"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^pk_[0-9a-f]{8}$"
+    },
+    "created": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "revision": {
+      "type": "integer"
+    },
+    "recommendation": {
+      "type": "string",
+      "pattern": "^rc_[0-9a-f]{8}$"
+    },
+    "recommendation_revision": {
+      "type": "integer"
+    },
+    "built_from": {
+      "type": "object",
+      "required": [
+        "requirements_digest",
+        "options_digest",
+        "cost_digest"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "requirements_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "options_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "cost_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
+      }
+    },
+    "summary": {
+      "type": "string"
+    },
+    "facts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "text",
+          "refs"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "refs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^(sc|cx|op|rq)_[0-9a-f]{8}$"
+            }
+          }
+        }
+      }
+    },
+    "judgements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "rank_why": {
+      "type": "object",
+      "required": [
+        "text",
+        "requirements"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "requirements": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^rq_[0-9a-f]{8}$"
+          }
+        }
+      }
+    },
+    "retainer": {
+      "type": "object",
+      "required": [
+        "cost_line",
+        "includes"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "cost_line": {
+          "type": "string",
+          "pattern": "^cx_[0-9a-f]{8}$"
+        },
+        "includes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "exit_note": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}
