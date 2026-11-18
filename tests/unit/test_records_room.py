@@ -38,6 +38,14 @@ class FrameRecordTests(support.TempCase):
         recfix.put(self.r, "frame", 1, rec=dict(base, assumptions=[{"question": "not an id", "default": "d"}]))
         self.assertTrue(self.problems())
 
+    def test_jargon_exceptions_are_optional_pairs_of_a_term_and_a_reason(self):
+        recfix.put(self.r, "frame", 1, jargon_exceptions=[{"term": "room", "reason": "everyday English"}])
+        self.assertEqual(self.problems(), [])
+        recfix.put(self.r, "frame", 1, jargon_exceptions=[{"term": "room"}])
+        self.assertTrue(self.problems())
+        recfix.put(self.r, "frame", 1, jargon_exceptions="room")
+        self.assertTrue(self.problems())
+
     def test_a_declared_lens_with_no_answer_is_a_warning_not_an_error(self):
         recfix.put(self.r, "frame", 1, declared_lenses=["first-principles", "delete-the-step"])
         self.assertEqual(self.problems(), [])
