@@ -60,6 +60,11 @@
    "path": ".claude/settings.json",
    "sha256": "257dd4885849ca9e84cfff16766ccaf9d5f83550dafb2f88d5055f6836241f8d",
    "in": "room"
+  },
+  {
+   "path": ".claude/skills/frame/SKILL.md",
+   "sha256": "cc94b8e131e140468f7d43fd67f6776656b81201782ad78cfe287e25a974f601",
+   "in": "room"
   }
  ]
 }
