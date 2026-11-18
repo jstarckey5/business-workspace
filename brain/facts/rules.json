@@ -69,7 +69,7 @@
     {
       "id": "IV-N1",
       "kind": "invariant",
-      "line": "IV-N1: Web is allowed in every profile and no session is held by the OS sandbox: rules, hooks and two-developer review catch accidents, and a tricked session can bypass them (DESIGN 2.4)",
+      "line": "IV-N1: Web is allowed in every profile but admin; Claude sessions are held by rules, hooks and two-developer review, not the OS sandbox, so a tricked session can bypass them; Codex keeps its OS wall (DESIGN 2.4)",
       "tags": [
         "web",
         "profiles"
