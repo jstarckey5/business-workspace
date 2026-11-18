@@ -29,7 +29,10 @@ See `docs/checklists/04b.md`: the positive path of each `eng approve` form at a 
 See `docs/checklists/08a.md`: the first `eng approve --consent` at a real terminal (item 2, world built by `spikes/owner/make_crm_world.py`). Item 6 leaves one untracked `brain/tombstones/ts_*.json` in the owner's checkout; the checklist says to delete it.
 
 ## Spec 07a (PR1 merged; owner-run, nothing marked done)
-Run `eng new` at a real terminal once; G1 attestation (`eng approve --attest G1`) and the first consent record (`eng intake --prep`, PR2) are owner-run. The checklist `docs/checklists/07a.md` arrives with PR6.
+Run `eng new` at a real terminal once; the first `eng approve` that notes recording consent for a transcript is owner-run (the G1 attestation and `eng intake --prep` are dropped, CR-3 and CR-4). The checklist `docs/checklists/07a.md` arrives with PR6.
 
 ## Spec 05a (context shop core; built, awaiting owner verification)
 See `docs/checklists/05a.md`. Four items in a FREE session (no client data): the `ctx` binary by absolute path, the first-guess basket in a live session, a REAL compaction resetting the context epoch (`SessionStart` with source `compact`: the one thing no headless test can do), and `/clear`. Run `./machinery/bin/eng admin repin` first: this spec added control-plane files. A failure of item 3 means the epoch never resets in a compacted session; spec 05b must not rely on it until it passes.
+
+## CR-6 (VS Code extension; not run, owner-run at the end of the implementation and during real use)
+See `docs/checklists/CR-6.md`: project deny rules with decoy data, hooks after trust, the prefilled prompt, a forced permission prompt, the VS Code terminal route for `eng approve`, the command bridge. If item 1 fails, CR-6 and CR-20 conflict and the launch rebuild is reworked. Listed first in the final owner checklist.

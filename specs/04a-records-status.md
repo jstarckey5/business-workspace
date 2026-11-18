@@ -13,11 +13,19 @@ DESIGN 4.2, 4.3; blueprint 4.1 (records), 4.2 (gates), 8 (two-person); analysis 
 - `STATUS.md` generator (deterministic, within a size limit with truncate-with-pointer), the digest, freshness line, tasks and overdue per person, cheap gates recomputed and never stored, expensive runs stored with a digest and STALE.
 - `eng status` (model-uncallable), `eng intake` basics (`<file>`, `--paste`), `registry/people.yaml` (identities; `eng` maps the invoking person from the repo-local git email), **`registry/pieces.yaml`** (owner of its schema and validation, including each piece's `b_prime` path set and a `pending` flag), and a clock seam for overdue tests. `STATUS.md` is truncated at 200 lines with a pointer. A record whose path is a human-act path is **rejected by `validate` if it lacks the provenance stamp** the terminal verbs write (verb name, person, time) **and** is rejected if the file was created by a session (checked by git author of a model session branch and by path); the stamp is not a security boundary (the OS write-deny is, DESIGN 2.6).
 
+## Owner design changes (2026-11-17): to rework under CR-1, CR-4, CR-7, CR-10, CR-18
+- **Gate severity (CR-10).** Every gate carries `severity: warn | block`. The default is `warn`: the board and STATUS.md say what is missing with a `Next:` line and nothing stops. A gate is `block` only where the next step is something the client will see (the render of a client document, `eng approve --pack`, the start of Implement); the gate sets in 07a to 07c declare which. The status wording shows the two differently.
+- **Late information (CR-7), the machinery part.** `eng status` gains a line "N new inputs since the frame" computed from the filed inputs against the digest the frame recorded; STATUS.md and `eng open` use it. The option and cost-line digests are 07b.
+- **`meeting-prep` (CR-4)** loses its consent-before-capture role. Whether it survives as an ordinary note record is an open question (`specs/NEXT.md` RP-2); until answered it is an ordinary, non-human-act record.
+- **`eng status` and the bridge (CR-18).** `eng status` is no longer "model-uncallable": a session reaches it through the command bridge (04b); a sealed room still shows as an opaque id with derived counts.
+- **Light intake (CR-4, CR-4b).** `eng intake <file>` and `--paste` file material with provenance and nothing more; the CRM-takes-no-raw-intake rule goes (raw mail may be filed as a data-labelled file, 08a).
+- **Text only:** where this spec says the provenance stamp is not a boundary because the OS write-deny is, read "deny rules and review are the protection" (DESIGN 2.6).
+
 ## Out of scope
 Approvals, close, launcher (04b).
 
 ## Tests (write first)
-T5 (two clones concurrent; duplicate key; contradictory triage; cycle; forged attestation written by a session; a record with an object tag, never executed), T13a, T25 plan chain (overdue per person, stale plan, cycle, with a fixture of hand-written tasks; "tasks produced" re-runs in 07a), a record written under a human-act path by a session is rejected.
+**Added (CR-10, CR-7):** **W26a** (a gate's `severity`: warn prints `Next:` and blocks nothing, block stops only the named client-facing steps; and the status line counts new inputs since the frame against a frame digest in a fixture; the staleness of options, cost lines and package is W26b, owned by 07b). T5 (two clones concurrent; duplicate key; contradictory triage; cycle; forged attestation written by a session; a record with an object tag, never executed), T13a, T25 plan chain (overdue per person, stale plan, cycle, with a fixture of hand-written tasks; "tasks produced" re-runs in 07a), a record written under a human-act path by a session is rejected.
 
 ## Done when
 Two clones work concurrently with no conflicts and the board is correct.
@@ -54,3 +62,6 @@ Branch `spec/04a-records-2` (status, index, intake, people, pieces). PR 1 is mer
 - DESIGN 4.1 `eng status`: state that the cross-piece board shows a sealed room as an opaque id with derived counts only, and that the per-room listing exists only as STATUS.md inside the room.
 - Fix `schemacheck` to use `fullmatch` semantics for `pattern` (vendored change, needs an ADR and `eng vendor --write`).
 - `.bw-container.json` gains optional `piece` and `scope`; a room's scope defaults to its folder name when that is an `rm_` id.
+
+### Owner design changes (2026-11-17)
+Built and merged parts stay as recorded. **To rework under CR-10 (gate `severity` in `gates.py` and the status wording), CR-7 (the new-inputs line), CR-4 (`meeting-prep` schema), CR-18 (`eng status` through the bridge).** Nothing here has been changed yet.
