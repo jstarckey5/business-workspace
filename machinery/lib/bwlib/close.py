@@ -282,6 +282,9 @@ def _run(o, deps):
         if info.kind == "room":      # the first client document, rendered offline from the records (spec 07a PR 4)
             for n in render.close_step(target):
                 deps.err.write("note: %s\n" % n)
+            from . import optionspack    # the options pack (spec 07b), held back while the options-pack gate blocks
+            for n in optionspack.close_step(target):
+                deps.err.write("note: %s\n" % n)
 
         # stage, then the LEAK check: it blocks everything, wip included
         rel = os.path.relpath(os.path.realpath(target), os.path.realpath(repo))
