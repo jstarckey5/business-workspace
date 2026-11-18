@@ -16,7 +16,9 @@
     "Glob"
   ],
   "commands": [
-    "ctx"
+    "ctx",
+    "engctl new-id",
+    "engctl validate"
   ],
   "deny_commands": [
     "osascript",

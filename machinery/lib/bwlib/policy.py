@@ -19,13 +19,19 @@ CONTROL_PLANE = ("AGENTS.md", "CLAUDE.md", "brain/policy", "brain/skills", "brai
                  "brain/lessons", "brain/memory", "brain/maps", "machinery", "registry", ".claude",
                  ".codex", ".agents", ".githooks", ".gitattributes", "setup.sh", "design/standing-orders.txt")
 # write-denied (not pinned): files a session has no reason to edit and that carry instructions or specs
-EXTRA_WRITE_DENY = ("PLAN.md", "README.md", "specs", ".gitignore")
+# `brain/tombstones` is written only by the erasure and mark-client verbs at a terminal (spec 08a): a session that could
+# write there could plant a tombstone or delete one. It is NOT pinned, so an erasure never forces a repin.
+EXTRA_WRITE_DENY = ("PLAN.md", "README.md", "specs", ".gitignore", "brain/tombstones")
 # nested instruction files are denied to the Edit tool anywhere in the tree (gitignore-style globs)
 EDIT_DENY_GLOBS = ("**/CLAUDE.md", "**/AGENTS.md", "**/.claude/**", "**/.codex/**", "**/.agents/**")
 # other credential stores (review M4): never readable by a model session
 CREDENTIAL_STORES = (".aws", ".netrc", ".npmrc", ".git-credentials", ".docker", ".kube", ".gnupg", ".azure",
                      ".config/gcloud", ".bash_history", ".zsh_history", ".python_history")
 GENERATED_CONTROL = ("AGENTS.md", "CLAUDE.md", ".claude", ".codex", ".agents", ".githooks", ".gitattributes")
+# the CRM board page a person opens in a browser, and its data twin, are built by an unsandboxed verb (spec 08a): a session
+# handles untrusted imports and must not be able to plant markup in a file the person will open. Under the same category as
+# the other generated files (`.derived/index.json` is left writable: it is rebuilt before every launch).
+DERIVED_PAGES = (".derived/board.html", ".derived/board.json")
 GIT_INTERNALS = (".git/refs", ".git/objects", ".git/packed-refs")
 HUMAN_ACT = ("approvals", "client-events", "runs", "consent", "send-log")
 # `records/client-events` has no record type yet (07a); DESIGN 2.6 names the directory, so it is denied from the start
@@ -197,7 +203,7 @@ def generate(profile, env):
             add(deny_read, Path(base) / ".git", "b-prime")
         for d in human_act_dirs("open"):
             add(deny_write, Path(base) / d, "human-act")
-        for n in GENERATED_CONTROL:
+        for n in GENERATED_CONTROL + DERIVED_PAGES:
             add(deny_write, Path(base) / n, "generated-control")
         for n in GIT_INTERNALS:
             add(deny_write, Path(base) / n, "git-internals")

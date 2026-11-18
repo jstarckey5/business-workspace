@@ -1,0 +1,50 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "tombstone",
+  "type": "object",
+  "required": [
+    "id",
+    "created",
+    "kind",
+    "subject",
+    "digests",
+    "salt_id",
+    "person"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^ts_[0-9a-f]{8}\\Z"
+    },
+    "created": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}\\Z"
+    },
+    "kind": {
+      "enum": [
+        "contact",
+        "thread"
+      ]
+    },
+    "subject": {
+      "type": "string",
+      "pattern": "^(ct|ix)_[0-9a-f]{8}\\Z"
+    },
+    "digests": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^hmac-sha256:[0-9a-f]{64}\\Z"
+      }
+    },
+    "salt_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}\\Z"
+    },
+    "person": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{1,31}\\Z"
+    }
+  }
+}

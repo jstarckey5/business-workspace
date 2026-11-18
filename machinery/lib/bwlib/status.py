@@ -18,7 +18,7 @@ import stat
 import subprocess
 from pathlib import Path
 
-from . import approvals, clock, container, gates, index, maintenance, records, roomgates, rooms
+from . import approvals, clock, container, crm, gates, index, maintenance, records, roomgates, rooms
 
 GIT_FALLBACK = "/usr/bin/git"
 LIMIT = 200
@@ -263,14 +263,19 @@ def collect(root, kind=None, *, today=None, people=None, author_check=None, gate
     info = container.read(root, kind)
     today = today or clock.today()
     loaded = records.load_all(root, info.kind)
-    author_of, emails = author_check if author_check else (None, None)
+    if author_check:
+        author_of, emails = author_check
+    elif info.kind == "crm":
+        author_of, emails = crm.authorship(root, people)
+    else:
+        author_of, emails = None, None
     problems = records.validate(root, info.kind, people=people, loaded=loaded, author_of=author_of, session_emails=emails)
     bad = {p.path for p in problems if p.level == "error" and p.blocks}
     valid = {t: {rid: r for rid, r in recs.items() if os.path.join(records.TYPES[t]["dir"], rid + ".json") not in bad}
              for t, recs in loaded[0].items()}
     facts = {"info": info, "kind": info.kind, "today": today.isoformat(), "work": {}, "unconfirmed": [],
              "stale_plan": [], "cycles": [], "findings": [], "open_questions": [], "stages": {}, "drafts": {},
-             "send_log": 0, "gates": [], "triaged": {}, "approvals": [],
+             "send_log": 0, "gates": [], "triaged": {}, "approvals": [], "consent": None, "followups": [],
              "record_counts": {t: len(recs) for t, recs in sorted(valid.items()) if recs},
              "validation": {lvl: sum(1 for p in problems if p.level == lvl) for lvl in ("error", "warn", "stale")}}
 
@@ -328,6 +333,11 @@ def collect(root, kind=None, *, today=None, people=None, author_check=None, gate
                 b["overdue"].append({"id": na_id, "due": na["due"], "late": (today - due).days})
         for c in valid["contact"].values():
             facts["stages"][c["stage"]] = facts["stages"].get(c["stage"], 0) + 1
+        facts["followups"] = crm.followups_due(valid["next-action"], today)
+        for f in facts["followups"]:
+            f["owner"] = _label(f["owner"], people)
+        # every schema-valid consent entry takes part; one whose stamp failed cannot grant a basis (crm.consent_states)
+        facts["consent"] = crm.consent_overview(loaded[0]["consent"], valid["contact"], crm.untrusted_consents(problems))
     else:
         for d in valid["draft"].values():
             facts["drafts"][d["state"]] = facts["drafts"].get(d["state"], 0) + 1
@@ -359,6 +369,9 @@ def counts(facts):
         "drafts": dict(sorted(facts["drafts"].items())),
         "gates": {g["id"]: g["state"] for g in facts["gates"]},
         "approvals_stale": sum(1 for a in facts["approvals"] if a["state"] in ("STALE", "EXPIRED")),
+        "followups_due": len(facts["followups"]),
+        "consent_flags": (len(facts["consent"]["missing"]) + len(facts["consent"]["suppressed"])
+                          + len(facts["consent"]["relisted"])) if facts["consent"] else 0,
     }
 
 
@@ -438,6 +451,20 @@ def render(facts, *, person=None, freshness=None, digest=None, review=(), limit=
     if kind == "crm" and facts["stages"]:
         L.append("## CONTACTS BY STAGE")
         L.append("  " + ", ".join("%s %d" % (k, v) for k, v in sorted(facts["stages"].items())))
+    if kind == "crm":
+        L.append("## FOLLOW-UPS DUE (today through %d days out)" % crm.FOLLOW_UP_DAYS)
+        L += _capped(facts["followups"], lambda f: "%s due %s (%s)" % (
+            f["id"], f["due"], "today" if f["in_days"] == 0 else "in %d days" % f["in_days"]), "  ") or ["  none"]
+        c = facts["consent"]
+        L.append("## CONSENT")
+        L.append("  %d contact(s) with a basis" % c["ok"])
+        for label, key in (("no basis", "missing"), ("unsubscribed or do-not-contact", "suppressed"),
+                           ("basis recorded again after a suppression", "relisted")):
+            if c[key]:
+                L.append("  %s: %s" % (label, " ".join(c[key][:MAX_ITEMS]) + (" ..." if len(c[key]) > MAX_ITEMS else "")))
+        if c["erased_suppressed"]:
+            L.append("  %d suppression entr%s kept for erased contacts"
+                     % (c["erased_suppressed"], "y" if c["erased_suppressed"] == 1 else "ies"))
     if kind == "room":
         L.append("## PLAN")
         if not facts["stale_plan"] and not facts["cycles"]:
@@ -519,6 +546,10 @@ def board_line(label, kind, c):
             parts.append("approvals stale %d" % c["approvals_stale"])
     if kind == "crm" and c["stages"]:
         parts.append("contacts " + ", ".join("%s %d" % kv for kv in c["stages"].items()))
+    if kind == "crm":
+        parts.append("follow-ups due %d" % c["followups_due"])
+        if c["consent_flags"]:
+            parts.append("consent flags %d" % c["consent_flags"])
     parts.append("validation %d error(s)" % c["validation_errors"])
     return "  %s  %s" % (label, "; ".join(parts))
 
