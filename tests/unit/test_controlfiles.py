@@ -200,7 +200,8 @@ class HashListTests(Case):
         want = roomkit.baseline_files(self.root)
         self.assertIn("settings.json", want)
         rooms = {e["path"]: e["sha256"] for e in self.entries() if e.get("in") == "room"}
-        self.assertEqual(sorted(rooms), sorted(".claude/" + k for k in want))
+        self.assertEqual(sorted(p for p in rooms if p.startswith(".claude/")), sorted(".claude/" + k for k in want))
+        self.assertEqual(sorted(p for p in rooms if not p.startswith(".claude/")), ["AGENTS.md", "CLAUDE.md"])   # CR-25
         for rel, data in want.items():
             path = ".claude/" + rel
             allow = self.entries()
@@ -216,8 +217,26 @@ class HashListTests(Case):
         self.assertEqual(len(scan.check_forbidden_name("rm_0001/.claude/settings.json", b"{}\n", self.entries())), 1)
 
     def test_the_three_pieces_agents_md_variants_are_all_listed_under_the_one_path(self):
-        shas = {e["sha256"] for e in self.entries() if e["path"] == "AGENTS.md"}
+        shas = {e["sha256"] for e in self.entries() if e["path"] == "AGENTS.md" and "in" not in e}
         self.assertEqual(len(shas), 3)
+
+    def test_the_rooms_own_agents_md_is_listed_for_a_room_folder_only_byte_for_byte(self):
+        """CR-25: each room commits its own AGENTS.md and CLAUDE.md (the client rules), allowed at `rm_<id>/` and nowhere else."""
+        from bwlib import roomkit
+        allow = self.entries()
+        for name, data in roomkit.room_instruction_files(self.root).items():
+            self.assertEqual(scan.check_forbidden_name("rm_0001/" + name, data, allow), [], name)
+            self.assertEqual(len(scan.check_forbidden_name("rm_0001/" + name, data + b" ", allow)), 1, name)
+            self.assertEqual(len(scan.check_forbidden_name("rm_0001/notes/" + name, data, allow)), 1, name)
+            self.assertEqual(len(scan.check_forbidden_name("pieces/clients/" + name, data, allow)), 1, name)
+
+    def test_the_clients_piece_file_carries_the_client_rules_and_the_other_pieces_do_not(self):
+        shas = {p["id"]: hashlib.sha256(controlfiles.expected_tree(self.root, "piece", p)["AGENTS.md"]).hexdigest()
+                for p in self.pcs.values()}
+        self.assertEqual(len(set(shas.values())), 3)
+        self.assertIn("IV-A1", controlfiles.piece_agents_md(self.root, self.pcs["pc_clients"]))
+        for pid in ("pc_business", "pc_outreach"):
+            self.assertNotIn("IV-", controlfiles.piece_agents_md(self.root, self.pcs[pid]))
 
     def test_the_precommit_scan_accepts_each_generated_file_even_in_a_guarded_skill_folder(self):
         brainfix.write(self.root / "brain" / "skills" / "research" / "SKILL.md", genfix.RESEARCH)
@@ -272,9 +291,9 @@ class HashListTests(Case):
         self.assertTrue(controlfiles.check_hashlist(self.root))
 
     def test_changing_the_standing_orders_changes_every_piece_hash(self):
-        before = {e["sha256"] for e in self.entries() if e["path"] == "AGENTS.md"}
+        before = {e["sha256"] for e in self.entries() if e["path"] == "AGENTS.md" and "in" not in e}
         (self.root / "design" / "standing-orders.txt").write_text(self.orders + "Extra.\n")
-        after = {e["sha256"] for e in self.entries() if e["path"] == "AGENTS.md"}
+        after = {e["sha256"] for e in self.entries() if e["path"] == "AGENTS.md" and "in" not in e}
         self.assertTrue(before.isdisjoint(after))
 
     def test_the_committed_list_equals_what_the_generator_produces_now(self):

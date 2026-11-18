@@ -660,7 +660,8 @@ def _install_wall(rest, deps):
 
 def _room_baseline(rest, deps):
     """`eng admin room-baseline [--to <room folder>]`: make the room's `.claude/` equal the committed baseline (settings
-    template plus the clients playbooks). The pre-launch check refuses any other content; this is the refresh (spec 07a)."""
+    template plus the clients playbooks) and give it its own AGENTS.md and CLAUDE.md (the client rules, CR-25). The pre-launch
+    check refuses any other content; this is the refresh (spec 07a)."""
     if rest not in ([], ) and not (len(rest) == 2 and rest[0] == "--to"):
         raise UsageError("usage: eng admin room-baseline [--to <room folder>]")
     folder = Path(rest[1]) if rest else Path(os.getcwd())
@@ -672,6 +673,7 @@ def _room_baseline(rest, deps):
         raise UsageError("this task refreshes a client room's baseline, and that folder is not a room. Next: use --to <a room folder>")
     try:
         roomkit.place_baseline(deps.root, folder)
+        roomkit.place_instruction_files(deps.root, folder)
     except (roomkit.KitError, OSError) as e:
         raise Refusal("the baseline could not be placed (%s). Next: eng doctor" % (e if isinstance(e, roomkit.KitError)
                                                                                    else (e.strerror or "an error"))) from None

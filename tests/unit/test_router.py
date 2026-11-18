@@ -8,8 +8,7 @@ from pathlib import Path
 from tests import brainfix, support
 from bwlib import agentsmd, router, rules, runner
 
-SECTIONS = ("The twelve invariants", "Piece map", "Context shopping", "Skills", "Output rules", "Escalation",
-            "Working rules")
+SECTIONS = ("Piece map", "Context shopping", "Skills", "Output rules", "Escalation", "Working rules")
 STARRED = ("IV-A1", "IV-A2", "IV-A4", "IV-A6", "IV-A11", "IV-A12", "IV-N1", "IV-N2", "IV-N4", "IV-N5", "IV-N10", "IV-N15")
 
 
@@ -39,8 +38,12 @@ class RealAgentsMdTests(unittest.TestCase):
         heads = [h for h in re.findall(r"^## (.+)$", self.text, re.M)]
         self.assertEqual([h for h in heads if h in SECTIONS], list(SECTIONS))
 
-    def test_twelve_starred_invariants_one_line_each_citing_design(self):
-        sec = router.sections(self.text)["The twelve invariants"]
+    def test_the_root_file_is_generic_and_the_twelve_starred_invariants_live_in_the_client_template(self):
+        """CR-25: the invariants moved to machinery/templates/room/agents.tmpl (one line each, citing DESIGN); none is left here."""
+        self.assertNotIn("The twelve invariants", router.sections(self.text))
+        self.assertEqual([l for l in self.text.splitlines() if l.startswith("- IV-")], [])
+        template = (support.ROOT / "machinery" / "templates" / "room" / "agents.tmpl").read_text()
+        sec = router.sections(template)["The twelve invariants"]
         bullets = [l for l in sec if l.startswith("- ")]
         self.assertEqual(len(bullets), 12)
         self.assertEqual([b[2:].split(":", 1)[0] for b in bullets], list(STARRED))
@@ -89,6 +92,7 @@ class PlantedTests(support.TempCase):
         super().setUp()
         self.root = brainfix.workspace(self.tmp)
         self.agents = self.root / "AGENTS.md"
+        self.client = self.root / "machinery" / "templates" / "room" / "agents.tmpl"
 
     def check(self):
         return router.check(self.root)
@@ -118,15 +122,15 @@ class PlantedTests(support.TempCase):
         self.assertTrue(any(i.code == "agents-md" and "Escalation" in i.message for i in got), [i.line() for i in got])
 
     def test_eleven_invariants(self):
-        text = self.agents.read_text().splitlines(keepends=True)
+        text = self.client.read_text().splitlines(keepends=True)
         drop = next(n for n, l in enumerate(text) if l.startswith("- IV-N15:"))
         del text[drop]
-        self.agents.write_text("".join(text))
+        self.client.write_text("".join(text))
         got = self.check()
         self.assertTrue(any(i.code == "invariant" for i in got), [i.line() for i in got])
 
     def test_an_invariant_line_edited_by_hand_no_longer_matches_the_register(self):
-        brainfix.edit(self.agents, "- IV-N4:", "- IV-N4: (edited)")
+        brainfix.edit(self.client, "- IV-N4:", "- IV-N4: (edited)")
         got = self.check()
         self.assertIn("rule-no-cost-note", codes(got))        # the edited line has no register entry
         self.assertIn("dangling-reference", codes(got))       # and the register entry points at nothing

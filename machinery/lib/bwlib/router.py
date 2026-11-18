@@ -1,24 +1,26 @@
 """AGENTS.md structure checks (spec 03; DESIGN 3.1; W13 first half).
 
-AGENTS.md is the always-loaded router: the two standing orders (a marked block, byte-equal to
-design/standing-orders.txt), the twelve starred invariants, the piece map, the context-shopping rule (a marked block,
-byte-equal to machinery/templates/shopping-rule.txt so a sub-brief template can carry the same text), the skill index,
-output rules, escalation and working rules. This module checks the structure; the budgets and the standing orders reuse
-`runner.check_budgets` and `agentsmd.check_agents_md`; every bullet rule must have an entry in the rules register.
+AGENTS.md is the always-loaded router and is GENERIC (CR-25): the two standing orders (a marked block, byte-equal to
+design/standing-orders.txt), the piece map, the context-shopping rule (a marked block, byte-equal to
+machinery/templates/shopping-rule.txt so a sub-brief template can carry the same text), the skill index, output rules,
+escalation and working rules. The twelve starred client invariants and the client operating rules live only in the client
+folders: `machinery/templates/room/agents.tmpl` (copied into each room by `eng new`, and into the clients piece's generated
+file). This module checks the structure of both; the budgets and the standing orders reuse `runner.check_budgets` and
+`agentsmd.check_agents_md`; every bullet rule, in either file, must have an entry in the rules register.
 """
 import re
 from collections import OrderedDict
 from pathlib import Path
 
-from . import agentsmd, brainfiles, pieces, rules, runner, skills
+from . import agentsmd, brainfiles, pieces, roomkit, rules, runner, skills
 from .brainfiles import Issue
 
 SHOP_BEGIN = "<!-- shopping:begin -->"
 SHOP_END = "<!-- shopping:end -->"
-HEADINGS = ("The twelve invariants", "Piece map", "Context shopping", "Skills", "Output rules", "Escalation",
-            "Working rules")
-RULE_SECTIONS = {"The twelve invariants": "invariant", "Output rules": "output", "Escalation": "escalation",
-                 "Working rules": "working"}
+HEADINGS = ("Piece map", "Context shopping", "Skills", "Output rules", "Escalation", "Working rules")
+RULE_SECTIONS = {"Output rules": "output", "Escalation": "escalation", "Working rules": "working"}
+CLIENT_HEADINGS = ("The twelve invariants", "Client rules")
+CLIENT_WHERE = "machinery/templates/room/agents.tmpl"
 MAX_BULLETS = {"Output rules": 10, "Escalation": 6, "Skills": 12}
 MAX_PIECE_MAP_LINES = 9            # DESIGN says 8 lines; one more for the intro sentence
 INVARIANTS = 12
@@ -83,8 +85,12 @@ def _check_shopping(root, text, issues):
                             "(docs/spikes-summary.md, finding 8)"))
 
 
+def _scoped(reg, scope):
+    return [r for r in reg if r.get("scope", "root") == scope]
+
+
 def _check_register(root, text, secs, issues):
-    reg = rules.load(root)
+    reg = _scoped(rules.load(root), "root")
     by_line = {}
     for r in reg:
         if isinstance(r.get("line"), str):
@@ -107,17 +113,61 @@ def _check_register(root, text, secs, issues):
             issues.append(Issue("dangling-reference", "brain/facts/rules.json",
                                 "entry %s has no matching line in AGENTS.md" % r.get("id", "?"),
                                 next="delete the entry or restore the line"))
-    inv = [r for r in reg if r.get("kind") == "invariant"]
+    for n, line in enumerate(text.split("\n"), 1):
+        if line.startswith("- IV-"):
+            issues.append(Issue("agents-md", "%s:%d" % (WHERE, n), "the client invariants live only in the client folders "
+                                "(%s), never in this generic file (CR-25)" % CLIENT_WHERE,
+                                next="move the line to %s" % CLIENT_WHERE))
+
+
+def _check_client_rules(root, issues):
+    """The client template: the twelve invariants and the client rules, each with a register entry scoped `clients`."""
+    try:
+        text = brainfiles.read_text(Path(root) / CLIENT_WHERE)
+    except brainfiles.BrainFileError:
+        issues.append(Issue("agents-md", CLIENT_WHERE, "the client rules template is missing, so a new room would carry no "
+                                                       "client invariants", next="restore it from version control"))
+        return
+    secs = sections(text)
+    for h in CLIENT_HEADINGS:
+        if h not in secs:
+            issues.append(Issue("agents-md", CLIENT_WHERE, "missing section '## %s'" % h))
+    try:
+        roomkit.client_rules_block(root)
+    except roomkit.KitError as e:
+        issues.append(Issue("agents-md", CLIENT_WHERE, str(e)))
+    inv = _bullets(secs.get("The twelve invariants", []))
     if len(inv) != INVARIANTS:
-        issues.append(Issue("invariant", "brain/facts/rules.json", "the register must hold exactly %d invariants (it has %d)"
+        issues.append(Issue("invariant", CLIENT_WHERE, "the invariants section must hold exactly %d one-line items (it has %d)"
                             % (INVARIANTS, len(inv))))
+    reg = _scoped(rules.load(root), "clients")
+    by_line = {r["line"]: r for r in reg if isinstance(r.get("line"), str)}
+    used = set()
+    for heading, kinds in (("The twelve invariants", ("invariant",)), ("Client rules", ("output", "escalation", "working"))):
+        if heading not in secs:
+            continue
+        base = _line_of(text, heading)
+        for n, b in _bullets(secs[heading], base + 1):
+            r = by_line.get(b)
+            if r is None or r.get("kind") not in kinds:
+                issues.append(Issue("rule-no-cost-note", "%s:%d" % (CLIENT_WHERE, n),
+                                    "this rule has no entry (scope clients, kind %s) in brain/facts/rules.json, so it has no "
+                                    "cost note or prune path" % "/".join(kinds),
+                                    next="add it to brain/facts/rules.json or delete the line"))
+            else:
+                used.add(b)
+    for r in reg:
+        if isinstance(r.get("line"), str) and r["line"] not in used:
+            issues.append(Issue("dangling-reference", "brain/facts/rules.json",
+                                "entry %s has no matching line in %s" % (r.get("id", "?"), CLIENT_WHERE),
+                                next="delete the entry or restore the line"))
+    n_inv = sum(1 for r in reg if r.get("kind") == "invariant")
+    if n_inv != INVARIANTS:
+        issues.append(Issue("invariant", "brain/facts/rules.json", "the register must hold exactly %d client invariants (it has %d)"
+                            % (INVARIANTS, n_inv)))
 
 
 def _check_counts(secs, issues):
-    inv = _bullets(secs.get("The twelve invariants", []))
-    if len(inv) != INVARIANTS:
-        issues.append(Issue("invariant", WHERE, "the invariants section must hold exactly %d one-line items (it has %d)"
-                            % (INVARIANTS, len(inv))))
     for heading, cap in MAX_BULLETS.items():
         n = len(_bullets(secs.get(heading, [])))
         if n > cap:
@@ -191,6 +241,7 @@ def check(root):
     _check_counts(secs, issues)
     issues += rules.check(root)
     _check_register(root, text, secs, issues)
+    _check_client_rules(root, issues)
     _check_shopping(root, text, issues)
     _check_skill_index(root, secs, issues)
     _check_piece_map(root, secs, issues)

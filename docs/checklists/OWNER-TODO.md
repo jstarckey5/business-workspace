@@ -62,3 +62,7 @@ See `docs/checklists/07d.md`: counsel and the open questions, the subprocessor r
 
 ## WP6 (Codex parity; built, owner-run items listed)
 See `docs/checklists/OWNER-TODO-WP6.md`: the first local probe run (`eng agents check codex`, no model), the first Codex room launch in the practice room, and the real-session confirmations mapped to `docs/checklists/01b.md` items 1, 2, 4, 7, 8 and 9. Codex room launches are gated by the local probes, not by those items; they stay listed as unconfirmed.
+
+## CR-25 (client rules moved into client folders; root skills committed)
+- **C1. In the real sealed checkout:** run `./machinery/bin/eng brain skills --write` (rewrites the clients piece's generated `AGENTS.md` with the client invariants, and the other pieces' files without them), then `eng admin room-baseline --to <room folder>` for each existing room (adds the room's own `AGENTS.md` and `CLAUDE.md`; a room without them still launches), commit and `eng close`.
+- **C2. Re-pin:** `./machinery/bin/eng repin` at a terminal (AGENTS.md, skills, templates and the committed root skills changed).

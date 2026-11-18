@@ -10,6 +10,7 @@ text in it (only opaque piece ids):
   brain/policy/<profile>.yaml         the profile's description and web setting
   brain/skills/                       the piece-scope skills (explicit-only) with their start forms
   AGENTS.md (main repo)               the Output rules and Escalation sections, copied verbatim
+  machinery/templates/room/agents.tmpl  the client invariants and client rules (CR-25), into the `room`-profile piece only
 `CLAUDE.md` is `@AGENTS.md` (the sibling file). The main repo's own AGENTS.md is hand-written (spec 03) and never generated.
 
 `check` regenerates and compares: a file that is absent is a warning (slice 1a pieces have none yet), a file that exists
@@ -110,6 +111,12 @@ def piece_agents_md(root, piece):
     shopping = _read(root, "machinery/templates/shopping-rule.txt")
     template = _read(root, "machinery/templates/" + TEMPLATE)
     root_text = _read(root, "AGENTS.md", max_bytes=200_000)
+    client_rules = ""
+    if profile == "room":          # CR-25: the client invariants and rules reach client folders only, on top of the generic file
+        try:
+            client_rules = "\n" + roomkit.client_rules_block(root)
+        except roomkit.KitError as e:
+            raise ControlFilesError(str(e)) from None
     secs = router.sections(root_text)
     others = ", ".join("`%s`" % p["id"] for p in registry if p["id"] != piece["id"]) or "none yet"
     fill = {
@@ -118,7 +125,7 @@ def piece_agents_md(root, piece):
         "ORDERS": _block(agentsmd.BEGIN, agentsmd.END, orders),
         "SHOPPING": _block(router.SHOP_BEGIN, router.SHOP_END, shopping), "AFTER_SHOPPING": _after_shopping(root_text),
         "SKILLS": _skill_lines(root), "OUTPUT_RULES": _bullets(secs, "Output rules"),
-        "ESCALATION": _bullets(secs, "Escalation"),
+        "ESCALATION": _bullets(secs, "Escalation"), "CLIENT_RULES": client_rules,
     }
     unknown = sorted(set(PLACEHOLDER.findall(template)) - set(fill))
     if unknown:
@@ -133,6 +140,9 @@ def piece_agents_md(root, piece):
     except ValueError:
         raise ControlFilesError("the generated AGENTS.md has no single standing-orders block: the template must hold {{ORDERS}} "
                                 "exactly once") from None
+    if profile == "room" and (template.count("{{CLIENT_RULES}}") != 1 or client_rules[1:] not in text):
+        raise ControlFilesError("the clients piece's generated file does not carry the client rules: machinery/templates/%s "
+                                "must hold {{CLIENT_RULES}} exactly once" % TEMPLATE)
     if router.extract_shopping(text) != shopping:
         raise ControlFilesError("the generated shopping rule differs from machinery/templates/shopping-rule.txt: the template "
                                 "must hold {{SHOPPING}} exactly once")
@@ -155,15 +165,21 @@ def expected_tree(root, kind, piece=None):
 
 # ----------------------------------------------------------------------------------------------- the template-hash list
 def _room_entries(root):
-    """The `.claude/` baseline that every client room carries and commits (spec 07a: settings plus the room's playbooks), as
-    allow entries marked `"in": "room"`: the scan accepts them only as `rm_<id>/.claude/...`, byte for byte. A root with no
+    """The `.claude/` baseline that every client room carries and commits (spec 07a: settings plus the room's playbooks) and the
+    room's own AGENTS.md and CLAUDE.md (CR-25), as allow entries marked `"in": "room"`: the scan accepts them only as
+    `rm_<id>/.claude/...` or `rm_<id>/AGENTS.md`, byte for byte. A root with no
     settings template has no baseline to list: a room file is then refused by the scan, which fails closed."""
     try:
         files = roomkit.baseline_files(root)
     except roomkit.KitError:
         return []
-    return [{"path": ".claude/" + rel, "sha256": hashlib.sha256(data).hexdigest(), "in": "room"}
-            for rel, data in sorted(files.items())]
+    out = [{"path": ".claude/" + rel, "sha256": hashlib.sha256(data).hexdigest(), "in": "room"}
+           for rel, data in sorted(files.items())]
+    try:      # CR-25: the room's own AGENTS.md and CLAUDE.md (the client rules), byte for byte, at the room's top level only
+        rif = roomkit.room_instruction_files(root)
+    except roomkit.KitError:
+        return out
+    return out + [{"path": rel, "sha256": hashlib.sha256(data).hexdigest(), "in": "room"} for rel, data in sorted(rif.items())]
 
 
 def hashlist(root):
