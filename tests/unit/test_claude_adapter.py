@@ -38,7 +38,7 @@ class SettingsTests(AdapterCase):
             self.assertIs(sb["allowUnsandboxedCommands"], False, name)
             fs = sb["filesystem"]
             self.assertEqual(fs["denyRead"], w.deny_read, name)
-            self.assertEqual(fs["denyWrite"], w.deny_write, name)
+            self.assertEqual(fs["denyWrite"], w.deny_write + w.deny_write_globs, name)
             self.assertEqual(fs.get("allowRead", []), w.allow_read, name)
             self.assertEqual(fs.get("allowWrite", []), w.allow_write, name)
 

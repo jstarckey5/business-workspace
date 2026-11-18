@@ -6,6 +6,7 @@
 `--all` means unit + integration. The agent tier is never part of `--all`.
 """
 import argparse
+import os
 import sys
 import unittest
 from pathlib import Path
@@ -52,10 +53,21 @@ def _flatten(suite):
             yield t
 
 
+def _root_last(root):
+    """Put the repo root on sys.path AFTER the standard library. The runner runs unsandboxed as the person, and a model
+    session can create a new top-level module in the root (`colorsys.py`): a root that came first would import it in place of
+    the standard library (cold review B1, found beyond the reviewer's repro). `unittest` inserts a top-level directory at the
+    front unless it is already on the path, so it is added here first."""
+    r = os.path.abspath(str(root))                  # the spelling `unittest` compares with
+    if r not in sys.path:
+        sys.path.append(r)
+
+
 def discover(root, tier):
     d = Path(root) / "tests" / tier
     if not d.is_dir():
         return unittest.TestSuite()
+    _root_last(root)
     return unittest.TestLoader().discover(str(d), pattern="test_*.py", top_level_dir=str(root))
 
 
@@ -78,8 +90,7 @@ def main(argv=None, default_root=None):
         tiers.append("integration")
     if args.agent:
         tiers.append("agent")
-    if str(root) not in sys.path:
-        sys.path.insert(0, str(root))
+    _root_last(root)
 
     failed = False
     if not args.list:

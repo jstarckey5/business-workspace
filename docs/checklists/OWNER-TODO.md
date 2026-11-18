@@ -31,3 +31,5 @@ See `docs/checklists/08a.md`: the first `eng approve --consent` at a real termin
 ## Spec 07a (PR1 merged; owner-run, nothing marked done)
 Run `eng new` at a real terminal once; G1 attestation (`eng approve --attest G1`) and the first consent record (`eng intake --prep`, PR2) are owner-run. The checklist `docs/checklists/07a.md` arrives with PR6.
 
+## Wall and scan fixes after the second cold review (owner-run, one terminal step)
+`tests/`, `spikes/`, `docs/`, `design/` and `CONTEXT.md` are now part of the pinned control plane (`specs/NEXT.md` N-7). Before the next `./machinery/bin/eng repin`, remove compiled caches the earlier test runs left in your checkout (the pin refuses a `__pycache__` in a pinned folder, as it already does under `machinery/`): `find tests spikes machinery -name __pycache__ -type d -prune -exec rm -rf {} +`. After any later edit to a doc, a test or a spike, `eng repin` is needed before the next sealed launch.

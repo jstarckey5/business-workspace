@@ -63,7 +63,8 @@ def hooks_problems(hooks):
 
 
 def build_settings(wall, cwd, root=None, hooks=None):
-    fs = {"denyRead": list(wall.deny_read), "denyWrite": list(wall.deny_write)}
+    # the globs (nested instruction files) are matched by the sandbox's own path matcher; exact paths come first
+    fs = {"denyRead": list(wall.deny_read), "denyWrite": list(wall.deny_write) + list(wall.deny_write_globs)}
     if wall.allow_read:
         fs["allowRead"] = list(wall.allow_read)
     if wall.allow_write:

@@ -13,25 +13,45 @@ import schemacheck
 
 PROFILES = ("free", "research", "crm", "drafting", "room", "admin")
 ROOM_ID = re.compile(r"^rm_[0-9a-f]{4,8}$")
+# Code that a person runs UNSANDBOXED, and text that every session is told to read (cold review B1): `eng test` and `eng doctor`
+# import every `tests/<tier>/test_*.py` as the person, the owner checklists run `spikes/owner/*.py`, and AGENTS.md sends every
+# session to CONTEXT.md. A web-capable session that could write any of them would run its code with the person's credentials.
+# The whole of `design/` is here (not only the standing orders), and `docs/` holds the owner checklists.
+RUNTIME_CODE = ("tests", "spikes", "docs", "design", "CONTEXT.md")
 # pinned AND write-denied to every non-admin session. The open brain folders are included because a sealed session
 # reads them (--add-dir) and a web-capable session must not be able to plant instructions there (review B/M5).
 CONTROL_PLANE = ("AGENTS.md", "CLAUDE.md", "brain/policy", "brain/skills", "brain/facts", "brain/lenses",
                  "brain/lessons", "brain/memory", "brain/maps", "machinery", "registry", ".claude",
-                 ".codex", ".agents", ".githooks", ".gitattributes", "setup.sh", "design/standing-orders.txt")
+                 ".codex", ".agents", ".githooks", ".gitattributes", "setup.sh") + RUNTIME_CODE
 # write-denied (not pinned): files a session has no reason to edit and that carry instructions or specs
 # `brain/tombstones` is written only by the erasure and mark-client verbs at a terminal (spec 08a): a session that could
 # write there could plant a tombstone or delete one. It is NOT pinned, so an erasure never forces a repin.
 EXTRA_WRITE_DENY = ("PLAN.md", "README.md", "specs", ".gitignore", "brain/tombstones")
-# nested instruction files are denied to the Edit tool anywhere in the tree (gitignore-style globs)
-EDIT_DENY_GLOBS = ("**/CLAUDE.md", "**/AGENTS.md", "**/.claude/**", "**/.codex/**", "**/.agents/**")
+# Instruction files that a LATER session loads as trusted text, wherever they sit in the tree (cold review M5). The names are
+# denied three ways: as `Edit` rules (relative, and rooted at the tree), and at the sandbox layer as path globs, because the
+# Write and Edit tools are not sandboxed and a shell is not subject to an `Edit` rule. APFS folds case and Unicode and the
+# kernel's path match follows it (tested in tests/integration/test_wall_seatbelt.py), so `claude.md` is covered too.
+INSTRUCTION_FILES = ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "AGENTS.override.md")
+INSTRUCTION_DIRS = (".claude", ".codex", ".agents")
+EDIT_DENY_GLOBS = tuple("**/" + n for n in INSTRUCTION_FILES) + tuple("**/%s/**" % d for d in INSTRUCTION_DIRS)
+_GLOB_CHARS = re.compile(r"[*?\[\]{}]")
 # other credential stores (review M4): never readable by a model session
 CREDENTIAL_STORES = (".aws", ".netrc", ".npmrc", ".git-credentials", ".docker", ".kube", ".gnupg", ".azure",
                      ".config/gcloud", ".bash_history", ".zsh_history", ".python_history")
 GENERATED_CONTROL = ("AGENTS.md", "CLAUDE.md", ".claude", ".codex", ".agents", ".githooks", ".gitattributes")
 # the CRM board page a person opens in a browser, and its data twin, are built by an unsandboxed verb (spec 08a): a session
 # handles untrusted imports and must not be able to plant markup in a file the person will open. Under the same category as
-# the other generated files (`.derived/index.json` is left writable: it is rebuilt before every launch).
+# the other generated files.
 DERIVED_PAGES = (".derived/board.html", ".derived/board.json")
+# The compiled index and STATUS.md are rebuilt by `eng open` and `eng close` (unsandboxed) and no session has a reason to write
+# them. They were left writable "because they are rebuilt before every launch", but when the rebuild fails the previous file
+# stays and the next session is told to read it first, so a session-writable copy is an instruction channel (cold review,
+# minor 11). Denied in every piece and every room; the `.derived` folder itself stays buildable. `lesson-candidates/` is NOT
+# here: DESIGN 2.3 lets a free session append a candidate, and `lessons.promote` validates one field by field (specs/NEXT.md N-7).
+DERIVED_VIEWS = (".derived/index.json", ".derived/STATUS.md")
+# the marker that says what a folder IS (`kind`, `scope`): validate, `eng close` and pre-push decide from it which record
+# folders to look at, so no model session writes it (cold review, minor 10)
+CONTAINER_MARKER = ".bw-container.json"
 GIT_INTERNALS = (".git/refs", ".git/objects", ".git/packed-refs")
 HUMAN_ACT = ("approvals", "client-events", "runs", "consent", "send-log")
 # `records/client-events` has no record type yet (07a); DESIGN 2.6 names the directory, so it is denied from the start
@@ -50,6 +70,7 @@ CATEGORY_DOCS = {
     "sealed-repo": ("sealed repo", "sealed repo"), "sealed-git": (".git", ".git"),
     "sealed-registry": ("registry and rates", "registry and rates"), "b-prime": ("B' path set", "B' sets"),
     "control-plane": ("control plane", "control plane"), "extra-write-deny": ("PLAN.md", "PLAN.md"), "human-act": ("human-act", "human-act"),
+    "instruction-glob": ("nested instruction files", "nested instruction files"),
     "git-internals": (".git/refs", ".git/refs"), "generated-control": ("generated control files",
                                                                        "generated control files"),
     "room-control": ("generated control files", "generated control files"),
@@ -87,6 +108,9 @@ class Wall:
     categories: dict
     bash_auto_allow: bool = True
     edit_deny_globs: list = field(default_factory=list)
+    # absolute path globs (`<tree>/**/CLAUDE.md`) for the sandbox layer; an adapter that cannot take a glob (Codex: a glob
+    # entry means "no access at all") expands them over the directories that exist
+    deny_write_globs: list = field(default_factory=list)
 
 
 def human_act_dirs(kind):
@@ -186,8 +210,9 @@ def generate(profile, env):
             add(tool_reads, sealed / other, "sealed-repo")
         for n in human_act_dirs("room") + list(ROOM_MACHINE_WRITTEN):
             add(deny_write, room_dir / n, "human-act")
-        for n in GENERATED_CONTROL + (".bw-container.json",):
+        for n in GENERATED_CONTROL + (CONTAINER_MARKER,) + DERIVED_VIEWS:
             add(deny_write, room_dir / n, "room-control")
+        add(deny_write, sealed / CONTAINER_MARKER, "room-control")
 
     # pieces: B' and human-act records and generated control files of every repo
     allowed_bp = set(profile["b_prime_allowed"])
@@ -203,7 +228,7 @@ def generate(profile, env):
             add(deny_read, Path(base) / ".git", "b-prime")
         for d in human_act_dirs("open"):
             add(deny_write, Path(base) / d, "human-act")
-        for n in GENERATED_CONTROL + DERIVED_PAGES:
+        for n in GENERATED_CONTROL + DERIVED_PAGES + DERIVED_VIEWS + (CONTAINER_MARKER,):
             add(deny_write, Path(base) / n, "generated-control")
         for n in GIT_INTERNALS:
             add(deny_write, Path(base) / n, "git-internals")
@@ -217,6 +242,21 @@ def generate(profile, env):
     for n in GIT_INTERNALS:
         add(deny_write, root / n, "git-internals")
 
+    # nested instruction files, anywhere a session can write and a later session reads (cold review M5). The root covers every
+    # open piece (a piece lies under the root); a room session writes only its room. The admin profile changes the control
+    # plane, so it gets none.
+    globs = []
+    if profile["control_plane_writes"] == "deny":
+        bases = [root] + ([sealed / env.room] if profile["sealed"] == "room" else [])
+        for base in bases:
+            for b in dict.fromkeys((_norm(base), os.path.realpath(_norm(base)))):
+                if _GLOB_CHARS.search(b):
+                    raise PolicyError("a path that carries a glob character cannot be given a glob deny: %s" % b)
+                for g in instruction_globs(b):
+                    if g not in globs:
+                        globs.append(g)
+                        cats[g] = "instruction-glob"
+
     cmds, subs = {}, {}
     for c in profile["commands"]:
         binary, _, sub = c.partition(" ")
@@ -228,8 +268,17 @@ def generate(profile, env):
                 deny_commands=list(profile["deny_commands"]), allow_commands=sorted(set(cmds.values())),
                 tools=list(profile["tools"]), web=profile["web"], categories=cats,
                 bash_auto_allow=bool(profile["bash_auto_allow"]),
-                edit_deny_globs=list(EDIT_DENY_GLOBS) if profile["control_plane_writes"] == "deny" else [])
+                edit_deny_globs=list(EDIT_DENY_GLOBS) if profile["control_plane_writes"] == "deny" else [],
+                deny_write_globs=sorted(globs))
     return wall
+
+
+def instruction_globs(base):
+    """The sandbox globs for every instruction file and folder under `base` (an absolute path without glob characters)."""
+    out = ["%s/**/%s" % (base, n) for n in INSTRUCTION_FILES]
+    for d in INSTRUCTION_DIRS:
+        out += ["%s/**/%s" % (base, d), "%s/**/%s/**" % (base, d)]
+    return out
 
 
 def permission_denies(wall):
@@ -237,6 +286,7 @@ def permission_denies(wall):
     for p in wall.deny_write:
         rules += ["Edit(/%s)" % p, "Edit(/%s/**)" % p]
     rules += ["Edit(%s)" % g for g in wall.edit_deny_globs]
+    rules += ["Edit(/%s)" % g for g in wall.deny_write_globs]        # the same names, rooted at the tree
     for p in (wall.tool_read_denies or wall.deny_read):
         rules += ["Read(/%s)" % p, "Read(/%s/**)" % p]
     return rules + bash_deny_rules(wall)

@@ -2,6 +2,7 @@
 
 Rule: output names the path and line and NEVER prints the matched value or the line.
 """
+import bisect
 import hashlib
 import math
 import re
@@ -11,12 +12,17 @@ from dataclasses import dataclass
 DEFAULT_MAX_BYTES = 1_000_000
 MAX_LINE = 20_000
 
-# Directories whose contents are imported or generated material: instruction files are refused there.
-GUARDED_DIRS = frozenset({
-    "inputs", "imports", "imported", "research", "prospect-research", "fixtures", "fixture",
-})
+# Instruction files that a later session loads as trusted text. They are refused in EVERY directory (cold review M5: the old
+# rule looked inside seven directory names and `drafts/CLAUDE.md`, `docs/AGENTS.md` and `deliverables/x/CLAUDE.md` passed
+# the pre-commit and pre-push scan and travelled to the other operator through `eng close`).
 FORBIDDEN_NAMES = frozenset({"claude.md", "agents.md", ".claude", ".codex", ".agents", "claude.local.md",
                              "agents.override.md"})
+# The only exception without a hash: a repo's own control files, by their EXACT names at the repo root. The root `AGENTS.md`
+# of the main repo is hand-written and approved through the control-plane review; a piece's is generated and also in the
+# template-hash list. APFS folds case and Unicode, so a different spelling at the root is not the root file.
+ROOT_CONTROL_FILES = frozenset({"AGENTS.md", "CLAUDE.md"})
+# the room folders of the sealed repo (`rm_<4 to 8 hex>`): where an allow entry marked `"in": "room"` applies
+ROOM_DIR = re.compile(r"rm_[0-9a-f]{4,8}/")
 
 
 def _fold(name):
@@ -68,7 +74,7 @@ _MESSAGES = {
     "secret-api-key": "looks like an API key or token",
     "secret-bearer": "contains a bearer token",
     "secret-url-password": "contains a URL with an embedded password",
-    "forbidden-filename": "instruction or control file in imported material, inputs, research or fixtures",
+    "forbidden-filename": "instruction or control file (a later session would load it as trusted text) that is not a generated copy",
     "file-too-large": "file is over the size budget",
 }
 
@@ -86,16 +92,65 @@ def _high_entropy(value):
             and any(c.isalpha() for c in value) and _entropy(value) >= 3.5)
 
 
+def _texts(data):
+    """The readings of `data` that a token can hide in: latin-1 (every byte is a character, so ASCII and UTF-8 tokens are
+    intact), then UTF-16 in both byte orders at both byte alignments (BOM or none, or a UTF-16 stretch inside a larger file).
+    A UTF-16 token needs a NUL byte for every character, so a file without one has no second reading (cold review, minor 3)."""
+    yield data.decode("latin-1")
+    if b"\x00" in data:
+        for start in (0, 1):
+            for codec in ("utf-16-le", "utf-16-be"):
+                yield data[start:].decode(codec, "replace")
+
+
+_BREAK_JUNK = " \t\r\"'`\\+,"
+
+
+def _joined(lines):
+    """`(text, starts)`: the lines with the line breaks removed, and what usually surrounds a break in a split token (white space,
+    quotes, a backslash, `+` or `,`) cut from both sides. `starts[i]` is where line i+1 begins in `text`. Linear: each line is
+    stripped once and no pattern runs across lines."""
+    out, starts, n = [], [], 0
+    for line in lines:
+        starts.append(n)
+        part = line.strip(_BREAK_JUNK)
+        out.append(part)
+        n += len(part)
+    return "".join(out), starts
+
+
 def scan_secrets(path, data):
-    findings = []
-    text = data.decode("latin-1")
-    for lineno, line in enumerate(text.split("\n"), 1):
-        if len(line) > MAX_LINE:           # a minified blob: scan it in bounded windows (linear time)
-            wins = [line[i:i + MAX_LINE] for i in range(0, len(line), MAX_LINE - 200)]
-        else:
-            wins = [line]
-        findings += _scan_line(path, lineno, wins)
-    return findings
+    """One finding per line. Every reading of the bytes is scanned line by line, and each reading again with its line breaks
+    removed (only for the shaped tokens, never the assignment rule, which would join unrelated lines). A finding names the line
+    where the match starts and never carries the matched text."""
+    found = {}
+    for text in _texts(data):
+        lines = text.split("\n")
+        for lineno, line in enumerate(lines, 1):
+            if lineno in found:
+                continue
+            if len(line) > MAX_LINE:       # a minified blob: scan it in bounded windows (linear time)
+                wins = [line[i:i + MAX_LINE] for i in range(0, len(line), MAX_LINE - 200)]
+            else:
+                wins = [line]
+            for f in _scan_line(path, lineno, wins):
+                found[lineno] = f
+        if len(lines) > 1:
+            joined, starts = _joined(lines)
+            for i in range(0, max(len(joined), 1), MAX_LINE - 200):
+                win = joined[i:i + MAX_LINE]
+                for rule, pat in _SECRET_PATTERNS:
+                    for m in pat.finditer(win):
+                        first = bisect.bisect_right(starts, i + m.start())
+                        last = bisect.bisect_right(starts, i + max(m.end() - 1, m.start()))
+                        # a match inside one line was judged by the line pass; one that touches a flagged line is the same
+                        # finding seen through the join (the glued text before a scheme name moves its start up a line)
+                        if first == last or any(n in found for n in range(first, last + 1)):
+                            continue
+                        found[first] = Finding(path, first, rule, _MESSAGES[rule])
+                        if len(found) > 500:       # a hostile file: the commit is refused anyway
+                            return [found[k] for k in sorted(found)]
+    return [found[k] for k in sorted(found)]
 
 
 def _scan_line(path, lineno, wins):
@@ -114,17 +169,31 @@ def _scan_line(path, lineno, wins):
     return findings
 
 
+def _allowed(path, data, allow):
+    """True when `data` is byte-identical to a generated file that is listed for THIS path (or, for an entry marked
+    `"in": "room"`, for this path inside one room folder: the room's committed `.claude/` baseline)."""
+    digest = hashlib.sha256(data).hexdigest()
+    for entry in allow:
+        if entry.get("sha256") != digest:
+            continue
+        want = entry.get("path")
+        if entry.get("in") == "room":
+            m = ROOM_DIR.match(path)
+            if m and isinstance(want, str) and path[m.end():] == want:
+                return True
+        elif want == path:
+            return True
+    return False
+
+
 def check_forbidden_name(path, data, allow=()):
     parts = [_fold(p) for p in path.split("/") if p]
-    if not any(p in GUARDED_DIRS for p in parts[:-1]):
-        return []
     if not any(p in FORBIDDEN_NAMES for p in parts):
         return []
-    if data is not None:
-        digest = hashlib.sha256(data).hexdigest()
-        for entry in allow:
-            if entry.get("path") == path and entry.get("sha256") == digest:
-                return []
+    if path in ROOT_CONTROL_FILES:
+        return []
+    if data is not None and _allowed(path, data, allow):
+        return []
     return [Finding(path, None, "forbidden-filename", _MESSAGES["forbidden-filename"])]
 
 
