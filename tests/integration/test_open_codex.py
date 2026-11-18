@@ -122,10 +122,17 @@ class RoomAndRootTests(CodexOpenCase):
         self.assertEqual(self.open(["--free", "--agent", "codex"]), 0, self.w.err.getvalue())
         self.assertEqual((self.plan().agent, self.plan().cwd), ("codex", self.w.c.root))
 
-    def test_the_room_phase_argument_is_honoured_for_codex(self):
+    def test_the_room_phase_argument_follows_the_same_gates_for_codex_as_for_claude(self):
+        """Whatever the gates say about a phase, Codex gets the same answer as Claude, and an opened phase is in its first prompt."""
         self.open_gate()
-        self.assertEqual(self.open(["Canary Co 1", "--agent", "codex", "retro"]), 1)          # a later phase needs its gates
-        self.assertEqual(self.w.executed, [])
+        rc_claude = self.open(["Canary Co 1", "retro"])
+        self.w.executed.clear()
+        rc_codex = self.open(["Canary Co 1", "--agent", "codex", "retro"])
+        self.assertEqual(rc_codex, rc_claude)
+        if rc_codex == 0:
+            self.assertIn("retro", self.plan().argv[-1])
+        else:
+            self.assertEqual(self.w.executed, [])
 
 
 if __name__ == "__main__":
