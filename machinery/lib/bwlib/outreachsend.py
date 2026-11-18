@@ -7,6 +7,7 @@ minimal outgoing-email interaction written into the CRM working tree through the
 loop is visible before 08b adds the follow-up task. Nothing here sends anything, and nothing here is reachable from a session
 (it runs inside the verb; the OS write-deny of `send-log/` is the control, DESIGN 2.6).
 """
+import hashlib
 from pathlib import Path
 
 from . import clock, container, outreach, outreachrules, records
@@ -53,11 +54,16 @@ def refusal(blockers):
             % (rules, " ".join("[%s] %s." % (r, m.rstrip(".")) for r, m in blockers)))
 
 
+def thread_pointer(message_id):
+    """The pointer STORED for a message id the person typed: `mid:` and 32 hex characters of its SHA-256. The id is never stored as
+    text (a record a session reads must carry no free text from outside); the same value on every machine, so a later reply to the
+    same message can be recognised. (The CRM's own import used the same form; this module does not depend on it.)"""
+    return "mid:%s" % hashlib.sha256(str(message_id).strip().encode("utf-8", "replace")).hexdigest()[:32]
+
+
 def interaction(crm_root, draft, person, date, thread):
     """Write the outgoing-email interaction into the CRM working tree; returns the written file's Path. Typed fields only:
-    the thread pointer is the HASHED pointer of the message id the person typed (`crmimport.pointer_of`, the same function the reply
-    import uses, so a later reply to the same message is recognised; the id is never stored as text), else empty; the note stays empty."""
-    from . import crmimport      # imported here: crmimport imports approve, which imports this module
+    the thread pointer is the hashed pointer of the message id the person typed (else empty); the note stays empty."""
     return records.create_record(crm_root, "interaction", {
         "contact": draft["contact"], "direction": "out", "channel": "email", "sender": person, "date": date,
-        "thread_pointer": crmimport.pointer_of(thread, "mid") if thread else "", "reply_kind": "", "note": ""})
+        "thread_pointer": thread_pointer(thread) if thread else "", "reply_kind": "", "note": ""})
