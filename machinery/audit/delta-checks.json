@@ -54,6 +54,11 @@
      "stale": [{"pattern": "slices? a to e\\b|phases? 0a to 5\\b", "example": "Slices A to E are built in order."}]},
     {"row": "reuse tiers",
      "must_contain": ["L0"],
-     "stale": [{"pattern": "\\bT0 to T3\\b|\\bT[0-3] reuse tier", "example": "Reuse is limited by tier, T0 to T3."}]}
+     "stale": [{"pattern": "\\bT0 to T3\\b|\\bT[0-3] reuse tier", "example": "Reuse is limited by tier, T0 to T3."}]},
+    {"row": "Room profile: no web", "must_contain": ["enforce"], "stale": [{"pattern": "room (?:profile |session )?(?:has|gets|with) no web", "example": "The room profile has no web, no git and no connectors."}]},
+    {"row": "A room reads only itself", "must_contain": ["open pieces"], "stale": [{"pattern": "room reads only (?:that|its own|the) room", "example": "A room reads only that room and the open brain."}]},
+    {"row": "Ten-step journey", "must_contain": ["Implement", "Support loop"], "stale": [{"pattern": "G1 (?:capture )?attestation (?:says|confirms|states)", "example": "The G1 attestation says nothing the client mentioned is missing."}]},
+    {"row": "Meeting-prep consent record before capture", "must_contain": ["light"], "stale": [{"pattern": "consent record (?:made )?before capture", "example": "Intake needs a consent record before capture."}]},
+    {"row": "Gates block the next phase", "must_contain": ["late information"], "stale": [{"pattern": "gates? blocks? the next phase", "example": "A failed gate blocks the next phase."}]}
   ]
 }

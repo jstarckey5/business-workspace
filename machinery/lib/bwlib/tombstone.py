@@ -5,9 +5,14 @@ SALTED HASHES only (HMAC-SHA256, the key being a per-machine secret). The salt l
 OUTSIDE every repository and denied to every model profile (a salt kept in a repo makes a dictionary attack on a hash of a
 name or an address trivial). It is created once at first use, mode 0600, and never overwritten.
 
-Honest limits, reported as design findings in the 08a status block:
+Honest limits, reported as design findings in the 08a status block (and specs/NEXT.md N-08a-1):
 - the salt is PER MACHINE, so a tombstone can be recognised only on the machine that made it (the second operator's
-  machine holds a different salt: `foreign` counts those); suppression across two operators needs the salt shared by hand;
+  machine holds a different salt: `foreign` counts those, and `eng doctor`, `eng status`, `eng open`, the board and the
+  verbs that create a salt or import mail all SAY so); suppression across two operators needs the salt shared by hand
+  (copy the file, mode 600, never through a repository). A salt-independent key was NOT built: anything that survives the
+  loss of a per-machine secret is either a stored name or address or a hash under a key kept next to the data;
+- what the erased contact WAS (`suppression`: none, unsubscribe or do-not-contact) is recorded in the tombstone, so a
+  re-added contact comes back suppressed; a tombstone that does not say is treated as do-not-contact (fail safe);
 - a hash of a low-entropy value (a name, an address) is only as safe as the salt: anyone holding the salt can test guesses;
 - whether keeping such a hash after an erasure is lawful is for counsel (O-4).
 
@@ -145,8 +150,15 @@ def _schema():
     return jsonload.load(SCHEMA)
 
 
-def write(root, kind, subject, digests, salt, person):
-    """Write `<root>/brain/tombstones/ts_<8 hex>.json`; validated BEFORE anything is created. Returns its Path."""
+SUPPRESSIONS = ("none", "unsubscribe", "do-not-contact")
+
+
+def write(root, kind, subject, digests, salt, person, suppression=None):
+    """Write `<root>/brain/tombstones/ts_<8 hex>.json`; validated BEFORE anything is created. Returns its Path.
+    `suppression` (contact tombstones): what the erased contact was, so a re-added one comes back suppressed."""
+    if suppression is not None and (kind != "contact" or suppression not in SUPPRESSIONS):
+        raise _err("a suppression is recorded for a contact tombstone and is one of %s" % ", ".join(SUPPRESSIONS),
+                   "check the arguments")
     if kind not in RECORD_KINDS:
         raise _err("a tombstone is for a contact or a thread", "use kind contact or thread")
     if not (isinstance(subject, str) and SUBJECT[kind].fullmatch(subject)):
@@ -157,6 +169,8 @@ def write(root, kind, subject, digests, salt, person):
         raise _err("the person is not a person id", "run the verb from a clone with a registered identity")
     rec = {"created": clock.today_iso(), "kind": kind, "subject": subject, "digests": sorted(set(digests)),
            "salt_id": salt_id(salt), "person": person}
+    if suppression is not None:
+        rec["suppression"] = suppression
     try:
         d = records.ensure_plain_dir(root, REL_DIR)
     except (records.RecordError, OSError) as e:
@@ -242,3 +256,83 @@ def foreign(root, salt):
     """How many tombstones were made with another machine's salt (this machine cannot recognise them)."""
     sid = salt_id(salt)
     return sum(1 for t in load_all(root)[0] if t["salt_id"] != sid)
+
+
+# --------------------------------------------------------------------------------------------------- the view
+
+class View:
+    """The tombstones as THIS machine can read them: `records` (all valid ones), `problems` (files that are not valid
+    tombstones, by path and rule), `salt` (or None) and what follows from it. `foreign` counts the tombstones made with
+    another salt, or all of them when this machine has none or cannot use its own: they cannot be recognised here."""
+
+    def __init__(self, recs, problems, salt, salt_error=None):
+        self.records, self.problems, self.salt, self.salt_error = list(recs), list(problems), salt, salt_error
+        self.total = len(self.records)
+        sid = salt_id(salt) if salt else None
+        self.usable = [t for t in self.records if sid and t["salt_id"] == sid]
+        self.foreign = self.total - len(self.usable)
+
+    def match_contact(self, name, addresses):
+        """The usable CONTACT tombstones whose digests include this name or any of these addresses."""
+        if not self.usable:
+            return []
+        want = set()
+        for kind, value in [("name", name)] + [("address", a) for a in addresses or ()]:
+            try:
+                want.add(digest(self.salt, kind, value))
+            except TombstoneError:
+                continue                                    # an empty name or address matches nothing
+        return [t for t in self.usable if t["kind"] == "contact" and want & set(t["digests"])]
+
+    def hits(self, kind, value):
+        if not self.usable:
+            return []
+        want = digest(self.salt, kind, value)
+        return [t["id"] for t in self.usable if want in t["digests"]]
+
+    def note(self):
+        """One loud sentence when some tombstones cannot be recognised here, else None. It ends with `Next:`."""
+        if not self.foreign:
+            return None
+        why = (" (%s)" % self.salt_error) if self.salt_error else ""
+        return ("%d of %d tombstone(s) were made with another salt (or this machine has none)%s, so an erased contact "
+                "that is re-added and a thread marked as a client cannot be recognised on this machine. Next: copy the "
+                "tombstone-salt file from the machine that made them into this machine's per-machine config directory "
+                "(mode 600, never through a repository), or accept that they cannot be checked here"
+                % (self.foreign, self.total, why))
+
+
+def view(root, config_dir=None):
+    """The tombstones under `root` with this machine's salt (read only: it never creates a salt)."""
+    recs, problems = load_all(root)
+    try:
+        salt, err = read_salt(config_dir), None
+    except TombstoneError:
+        salt, err = None, "the salt file cannot be used"
+    return View(recs, problems, salt, err)
+
+
+def view_from(root, salt):
+    """The same with a salt the caller already holds (or None)."""
+    recs, problems = load_all(root)
+    return View(recs, problems, salt)
+
+
+def ensure_salt_noting(config_dir, root):
+    """(salt, note): `ensure_salt`, plus a loud note when tombstones exist that this machine's salt cannot check (a salt
+    that was just created, regenerated or lost does not silently make earlier tombstones invisible). The note repeats for as
+    long as the condition holds; it is empty otherwise."""
+    salt = ensure_salt(config_dir)
+    v = view_from(root, salt)
+    if not v.foreign:
+        return salt, ""
+    return salt, ("note: %d earlier tombstone(s) were made with another salt and can no longer be checked on this machine: "
+                  "a re-added erased contact and a thread marked as a client will not be recognised. Next: restore the "
+                  "tombstone-salt file that made them (from a backup, or the other operator's machine; mode 600, never "
+                  "through a repository), or accept that they cannot be checked here" % v.foreign)
+
+
+def existing(root, salt, subject):
+    """Ids of the tombstones for this subject made with THIS salt (a re-run of an interrupted erasure reuses it)."""
+    sid = salt_id(salt)
+    return [t["id"] for t in load_all(root)[0] if t["subject"] == subject and t["salt_id"] == sid]
