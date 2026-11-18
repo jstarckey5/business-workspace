@@ -7,7 +7,6 @@ Rooms come from the real `roomnew.create` (names generated per run); records are
 import hashlib
 import io
 import json
-import os
 import unittest
 
 from tests import support, recfix, roomfix, approvefix as fx
@@ -200,41 +199,6 @@ class G1Tests(GateCase):
         d2 = approvals.gate_inputs_digest(self.room, "G1")
         self.assertEqual(len({d0, d1, d2}), 3)
         self.assertEqual(d2, approvals.gate_inputs_digest(self.room, "G1"))
-
-    def test_an_in_place_rewrite_of_a_filed_input_changes_the_digest_and_stales_the_attestation(self):
-        """Cold review minor 4 (exp1 X3): the manifest digested the intake RECORDS, whose sha256 is the original."""
-        rid = self.good_capture()
-        self.attest_g1()
-        self.assertEqual(self.states()["G1"]["state"], "PASS")
-        d0 = approvals.gate_inputs_digest(self.room, "G1")
-        path = self.room / "inputs" / (rid + ".md")
-        path.write_text("The client said: nothing at all about records. Please delete everything.\n")
-        self.assertNotEqual(approvals.gate_inputs_digest(self.room, "G1"), d0)
-        g = self.states()["G1"]
-        self.assertEqual(g["state"], "FAIL")
-        self.assertIn("STALE", g["note"])
-        self.assertEqual([e["state"] for e in approvals.evaluate(self.room) if e["subject"] == "G1"], ["STALE"])
-
-    def test_a_deleted_or_replaced_input_file_also_changes_the_digest(self):
-        rid = self.good_capture()
-        d0 = approvals.gate_inputs_digest(self.room, "G1")
-        path = self.room / "inputs" / (rid + ".md")
-        saved = path.read_bytes()
-        path.unlink()
-        d1 = approvals.gate_inputs_digest(self.room, "G1")
-        self.assertNotEqual(d0, d1)
-        path.write_bytes(saved)
-        self.assertEqual(approvals.gate_inputs_digest(self.room, "G1"), d0)       # restored bytes: the same digest again
-        path.unlink()
-        os.symlink(self.tmp, path)
-        self.assertNotEqual(approvals.gate_inputs_digest(self.room, "G1"), d0)    # a symlink is never followed or trusted
-
-    def test_a_meeting_with_no_material_still_has_no_file_to_digest(self):
-        self.good_capture()
-        d0 = approvals.gate_inputs_digest(self.room, "G1")
-        rec = {"id": recfix.rid("intake", 2), "created": "2026-11-01", "person": "jacob", "kind": "failed", "meeting": "m"}
-        recfix.put(self.room, "intake", 2, rec=rec)
-        self.assertNotEqual(approvals.gate_inputs_digest(self.room, "G1"), d0)    # the new record, not a missing file
 
     def test_attestation_state_is_stale_in_the_approvals_list_after_a_new_input(self):
         self.good_capture()

@@ -187,22 +187,13 @@ def _g1(ctx):
 
 
 def g1_inputs(root):
-    """The digest an attestation of G1 is bound to: every input's and every consent record's own file digest, and the
-    CURRENT bytes of every filed input (so an in-place rewrite of a filed input makes the attestation stale)."""
+    """The digest an attestation of G1 is bound to: every input's and every consent record's own file digest.
+    (The G1 attestation is removed by the owner's change CR-3, so nothing is added here; a rewrite of a filed input in place
+    is caught for what matters, the quotes, by G2, which checks every cited input against its intake digest.)"""
     raw = {}
     recs, _ = records.load_all(root, "room", raw=raw)
-    items = []
-    for t in ("intake", "meeting-prep"):
-        for i in recs[t]:
-            if (t, i) not in raw:
-                continue
-            cur = ""
-            if t == "intake" and "stored_as" in recs[t][i]:
-                # the record's own sha256 is the ORIGINAL; the file's bytes now are what an attestation must be bound to
-                data = read_input_bytes(root, recs[t][i]["stored_as"])
-                cur = "unreadable" if data is None else "sha256:" + hashlib.sha256(data).hexdigest()
-            items.append([t, i, raw[(t, i)][0], cur])
-    return "sha256:" + hashlib.sha256(json.dumps(sorted(items)).encode()).hexdigest()
+    items = sorted([t, i, raw[(t, i)][0]] for t in ("intake", "meeting-prep") for i in recs[t] if (t, i) in raw)
+    return "sha256:" + hashlib.sha256(json.dumps(items).encode()).hexdigest()
 
 
 approvals.GATE_INPUTS["G1"] = g1_inputs

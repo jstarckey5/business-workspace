@@ -97,7 +97,8 @@ class StructureTests(RoomCase):
         recfix.put(self.r, "requirement", 7, rec={"id": recfix.rid("requirement", 7), "created": "2026-11-01", "kind": "need",
                                                   "statement": "We use the finance lead's direct number", "source": "typed",
                                                   "source_ref": self.notes + ":1", "personal_data": True,
-                                                  "quote_hash": "sha256:" + "ab" * 32})
+                                                  "quote_hash": "sha256:" + "ab" * 32,
+                                                  "quote_span": {"start_line": 1, "end_line": 1}})
         md = render.to_markdown(self.doc())
         self.assertIn("We use the finance lead's direct number", md)
         self.assertNotIn("abab", md)
