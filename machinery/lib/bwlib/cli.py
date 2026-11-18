@@ -152,6 +152,12 @@ def cmd_open(argv):
     return launcher.run(argv, launcher.default_deps())
 
 
+def cmd_new(argv):
+    """`eng new [--synthetic]` (spec 07a): create a client room. A person at a terminal runs it; the name is typed at a prompt."""
+    from . import roomnew
+    return roomnew.run(argv, roomnew.default_deps())
+
+
 def cmd_close(argv):
     """`eng close` (spec 04b): handoff, commit, push to main or wip. A person runs it."""
     return close.run(argv, close.default_deps())
@@ -430,7 +436,7 @@ def cmd_cold_review(argv):
 
 def main(argv):
     if not argv or argv[0] in ("-h", "--help"):
-        print("usage: eng <--version | doctor [--skip-tests] [--online] | test [--unit|--integration|--agent|--all] | vendor [--check|--write] | check-staged | status [piece] | intake <file>|--paste [--to <folder>] | index build [<folder>] | brain context|lookup|check | audit [--budgets|--no-record] | cold-review <base> <head> --cost-note <file> | open [<alias>] [<phase>] [--free] | approve [forms] | admin repin | close [--checkpoint|--for-review] [--trap L] [--away D [--delegate W]] | repin>")
+        print("usage: eng <--version | doctor [--skip-tests] [--online] | test [--unit|--integration|--agent|--all] | vendor [--check|--write] | check-staged | status [piece] | intake <file>|--paste [--to <folder>] | index build [<folder>] | brain context|lookup|check | audit [--budgets|--no-record] | cold-review <base> <head> --cost-note <file> | open [<alias>] [<phase>] [--free] | new [--synthetic] | approve [forms] | admin repin|room-baseline | close [--checkpoint|--for-review] [--trap L] [--away D [--delegate W]] | repin>")
         return 0 if argv else 2
     if argv[0] == "--version":
         print("business-workspace eng %s" % VERSION)
@@ -439,7 +445,7 @@ def main(argv):
              "setup-record": cmd_setup_record, "repin": cmd_repin, "engctl": engctl.main, "config-get": cmd_config_get,
              "pieces": cmd_pieces, "status": cmd_status, "intake": cmd_intake, "index": cmd_index,
              "brain": cmd_brain, "audit": cmd_audit, "cold-review": cmd_cold_review, "approve": cmd_approve,
-             "admin": cmd_admin, "close": cmd_close, "open": cmd_open}
+             "admin": cmd_admin, "close": cmd_close, "open": cmd_open, "new": cmd_new}
     if argv[0] not in verbs:
         print("eng: unknown verb %r. Next: eng --help" % argv[0], file=sys.stderr)
         return 2

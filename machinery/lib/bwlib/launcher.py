@@ -31,13 +31,12 @@ from typing import Callable, Optional, TextIO
 import jsonload
 
 from . import (checks, claude_adapter, clock, container, handoff, index, launch, paths, people, pieces, policy, records,
-               sessions, status, terminal, tools)
+               roomgates, sessions, status, terminal, tools)
 
 EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_LAUNCH, EXIT_NO_TTY = 0, 1, 2, 3, 4
 GIT_FALLBACK = "/usr/bin/git"
 ROOM_PHASES = ("frame", "options", "price", "package", "retro")
 LATER_PHASES = {"research": "07b (a typed brief, run headless in an empty folder)", "attack": "05b (the reviewer panel)"}
-DEFAULT_PHASE = "frame"   # the first phase whose gate has not passed; the real G-gates arrive with 07a
 PIECE_NAMES = {"business": ("pc_business", "crm"), "outreach": ("pc_outreach", "drafting")}
 RECENT_HOURS = 4
 USAGE = "usage: eng open [<room alias or a few words>] [<phase>]   |   eng open --free   |   eng open business|outreach"
@@ -291,7 +290,7 @@ def _run(o, deps):
     root = Path(deps.root)
     cfg = deps.config()
     words = list(o.words)
-    phase = DEFAULT_PHASE
+    phase = None            # a room's default phase is the first one whose gate has not passed (roomgates), chosen below
     profile, room, piece = None, None, None
     if o.free:
         profile = "free"
@@ -303,10 +302,10 @@ def _run(o, deps):
     else:
         if len(words) == 2:
             phase = words[1]
-        if phase in LATER_PHASES:
-            raise UsageError("the %s phase is built in spec %s. Next: eng open <alias> %s" % (phase, LATER_PHASES[phase], DEFAULT_PHASE))
-        if phase not in ROOM_PHASES:
-            raise UsageError("unknown phase. Next: eng open <alias> [%s]" % " | ".join(ROOM_PHASES))
+            if phase in LATER_PHASES:
+                raise UsageError("the %s phase is built in spec %s. Next: eng open <alias> frame" % (phase, LATER_PHASES[phase]))
+            if phase not in ROOM_PHASES:
+                raise UsageError("unknown phase. Next: eng open <alias> [%s]" % " | ".join(ROOM_PHASES))
         profile = "room"
     try:
         rows = {pid: dest for pid, _r, dest in pieces.destinations(root, cfg)}
@@ -383,6 +382,7 @@ def _run(o, deps):
             deps.out.write("The last session here did not close (it was killed or the machine stopped). Its factual handoff "
                            "%s was written from the records. Next: eng close commits it.\n" % p.stem)
         # STATUS first, then validation
+        facts_now = None
         try:
             facts_now = status.collect(target, people=ids)
             seen = status.seen_get(deps.state(), target)
@@ -396,6 +396,8 @@ def _run(o, deps):
             deps.out.write(text)
         except (OSError, ValueError, container.ContainerError, records.RecordError):
             deps.err.write("note: STATUS.md could not be built here. Next: eng doctor, then engctl validate in the folder\n")
+        if profile == "room":
+            phase = _phase_for(phase, facts_now)
         problems = checks.integrity_problems(target, info.kind, ids, git=deps.git_path())
         if problems:
             deps.err.write("validation: %d error(s) in the records (they are left out of the index). Next: engctl validate "
@@ -434,6 +436,33 @@ def _run(o, deps):
     except launch.LaunchError as e:
         raise Refusal("launch refused: %s" % e, EXIT_LAUNCH) from None
     return EXIT_OK
+
+
+def _phase_for(explicit, facts):
+    """The phase to open (T25): the one asked for, if the gates it needs have passed; else the first phase whose gate has
+    not passed. A failing gate blocks opening the NEXT phase; it never blocks saving work (blueprint 4.2). Notes name
+    fields and counts, never a value."""
+    if facts is None:
+        raise Refusal("the room's gates could not be computed here, so no phase can be chosen. Next: eng doctor, then "
+                      "engctl validate in the room folder")
+    gate = {g["id"]: g for g in facts["gates"]}
+    states = {k: v["state"] for k, v in gate.items()}
+    if explicit is None:
+        phase, why = roomgates.default_phase(states)
+        if phase is None:
+            raise Refusal("%s: %s. Next: fix the room's registry entry in the sealed repo (registry/rooms; the field is "
+                          "named above), then run eng open again" % (why, gate["G0"]["note"] if "G0" in gate else "no G0 result"))
+        if phase in LATER_PHASES:
+            raise UsageError("G0 to G2 have passed, so the next phase is %s, which is built in spec %s. Next: eng open "
+                             "<alias> frame to open the frame phase again" % (phase, LATER_PHASES[phase]))
+        return phase
+    unpassed = [g for g in roomgates.phase_needs(explicit) if states.get(g) != "PASS"]
+    if unpassed:
+        g = unpassed[0]
+        raise Refusal("the %s phase needs %s to pass first, and %s has not: %s. Next: eng open <alias> frame, finish "
+                      "that gate, then try again" % (explicit, ", ".join(roomgates.phase_needs(explicit)), g,
+                                                       gate[g]["note"] if g in gate else "no result"))
+    return explicit
 
 
 def _inside(inner, outer):

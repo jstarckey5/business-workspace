@@ -20,14 +20,14 @@ class AttestTests(support.TempCase):
         super().setUp()
         self.w = fx.World(self.tmp)
         recfix.put(self.w.room, "requirement", 1)
-        self.argv = ["--to", str(self.w.room), "--attest", "G1", "nothing else is missing"]
+        self.argv = ["--to", str(self.w.room), "--attest", "G5", "nothing else is missing"]
 
     def test_writes_one_attest_record_bound_to_the_current_inputs(self):
         rc = self.w.run(self.argv, answers=[fx.digest_prefix()])
         self.assertEqual(rc, 0, self.w.err.getvalue())
         (p,) = self.w.records(self.w.room, "approval")
         rec = load(p)
-        self.assertEqual((rec["kind"], rec["subject"], rec["text"]), ("attest", "G1", "nothing else is missing"))
+        self.assertEqual((rec["kind"], rec["subject"], rec["text"]), ("attest", "G5", "nothing else is missing"))
         self.assertEqual(rec["inputs_digest"], records.requirements_digest(self.w.room))
         self.assertEqual(rec["provenance"]["verb"], "eng approve --attest")
         self.assertEqual(rec["provenance"]["person"], "jacob")
@@ -42,7 +42,7 @@ class AttestTests(support.TempCase):
         digest = records.requirements_digest(self.w.room)
         self.assertIn(digest, shown)
         self.assertIn("nothing else is missing", shown)  # the person sees what they are attesting
-        self.assertIn("G1", shown)
+        self.assertIn("G5", shown)
         self.assertIn("first 8", shown)
 
     def test_typing_the_wrong_prefix_of_the_digest_fails(self):
@@ -78,8 +78,8 @@ class AttestTests(support.TempCase):
 
     def test_usage_errors_exit_2_before_the_terminal_is_touched(self):
         base = ["--to", str(self.w.room), "--attest"]
-        for args in (["g1", "x"], ["G1"], ["G1", ""], ["G1", "   "], ["G1", "two\nlines"], ["G1", "x" * 1001],
-                     ["G 1", "x"], ["G1", "a", "b"], ["G1" * 20, "x"], ["G1", "tab\there"]):
+        for args in (["g1", "x"], ["G5"], ["G5", ""], ["G5", "   "], ["G5", "two\nlines"], ["G5", "x" * 1001],
+                     ["G 1", "x"], ["G5", "a", "b"], ["G5" * 20, "x"], ["G5", "tab\there"]):
             rc = self.w.run(base + args, answers=[fx.digest_prefix()])
             self.assertEqual(rc, approve.EXIT_USAGE, args)
             self.assertEqual(self.w.opened, 0, args)
@@ -94,13 +94,13 @@ class AttestTests(support.TempCase):
         self.assertEqual(self.w.records(self.w.room, "approval"), [])
 
     def test_the_wrong_container_kind_is_refused(self):
-        rc = self.w.run(["--to", str(self.w.crm), "--attest", "G1", "x"], answers=[fx.digest_prefix()])
+        rc = self.w.run(["--to", str(self.w.crm), "--attest", "G5", "x"], answers=[fx.digest_prefix()])
         self.assertEqual(rc, approve.EXIT_USAGE)
 
     def test_a_folder_that_is_not_a_container_is_refused(self):
         plain = self.tmp / "plain"
         plain.mkdir()
-        rc = self.w.run(["--to", str(plain), "--attest", "G1", "x"], answers=[fx.digest_prefix()])
+        rc = self.w.run(["--to", str(plain), "--attest", "G5", "x"], answers=[fx.digest_prefix()])
         self.assertEqual(rc, approve.EXIT_USAGE)
 
     def test_a_symlinked_records_directory_refuses_and_writes_nothing_outside(self):
@@ -113,7 +113,7 @@ class AttestTests(support.TempCase):
         self.assertEqual(list(elsewhere.iterdir()), [])
 
     def test_the_text_is_never_echoed_into_error_output(self):
-        self.w.run(["--to", str(self.w.room), "--attest", "G1", "secret-looking text\nsecond line"])
+        self.w.run(["--to", str(self.w.room), "--attest", "G5", "secret-looking text\nsecond line"])
         self.assertNotIn("secret-looking", self.w.err.getvalue())
 
 
@@ -334,7 +334,7 @@ class ListTests(support.TempCase):
     def test_no_argument_lists_what_awaits_the_person_and_writes_nothing(self):
         w = fx.World(self.tmp)
         recfix.put(w.room, "requirement", 1)
-        w.run(["--to", str(w.room), "--attest", "G1", "ok"], answers=[fx.digest_prefix()])
+        w.run(["--to", str(w.room), "--attest", "G5", "ok"], answers=[fx.digest_prefix()])
         recfix.put(w.room, "requirement", 2, statement="more")
         before = w.tree(w.room)
         w.opened = 0
