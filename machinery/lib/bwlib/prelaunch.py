@@ -121,7 +121,7 @@ def _check_baseline(d, claude, expected):
     return out
 
 
-def _check_one(d, template_bytes, tree, require, expected=None):
+def _check_one(d, template_bytes, tree, require, expected=None, project_bytes=None):
     out = []
     for name in (".codex", ".mcp.json"):
         if os.path.lexists(d / name):
@@ -145,7 +145,7 @@ def _check_one(d, template_bytes, tree, require, expected=None):
                 sst = os.lstat(sf)
                 if stat.S_ISLNK(sst.st_mode) or not stat.S_ISREG(sst.st_mode):
                     out.append(".claude/settings.json in %s is a symlink or not a regular file.%s" % (d.name, NEXT))
-                elif sf.read_bytes() != template_bytes:
+                elif sf.read_bytes() != template_bytes and (project_bytes is None or sf.read_bytes() != project_bytes):
                     out.append(".claude/settings.json in %s differs from the template.%s" % (d.name, NEXT))
     a = d / ".agents"
     if os.path.lexists(a):
@@ -164,14 +164,18 @@ def _check_one(d, template_bytes, tree, require, expected=None):
     return out
 
 
-def check_dir(target, template_file, generated=None, require=(), expected=None):
+def check_dir(target, template_file, generated=None, require=(), expected=None, project_settings=None):
     """Problems with the launch directory and its enclosing directories up to the git root. `expected` (a room's committed
     baseline, `roomkit.baseline_files`) is the exact content the LAUNCH directory's `.claude/` must have; every enclosing
-    directory still holds at most the plain template (and the generated skills of a generated location)."""
+    directory still holds at most the plain template (and the generated skills of a generated location). `project_settings`
+    (the text `projectsettings.render` makes for this machine, handoff group C) is the one other `settings.json` that is accepted
+    in a non-room directory: the plain-tab context-shop hook; a room's `.claude/` is judged against its baseline and never
+    carries it."""
     target = Path(target)
     if not target.is_dir():
         return ["the launch directory does not exist. Next: create it or check the room id."]
     template_bytes = Path(template_file).read_bytes()
+    project_bytes = project_settings.encode() if isinstance(project_settings, str) else None
     stop = _git_root(target)
     dirs, d = [target], target
     while stop is not None and d != stop:
@@ -185,7 +189,7 @@ def check_dir(target, template_file, generated=None, require=(), expected=None):
             problems.append("the generated files for %s cannot be regenerated (%s).%s" % (x.name, e, NEXT_GEN))
             continue
         # `require` binds the launch directory's own git root (the piece); a room folder inside it needs nothing
-        problems += _check_one(x, template_bytes, tree, require if x == stop else (), expected if i == 0 else None)
+        problems += _check_one(x, template_bytes, tree, require if x == stop else (), expected if i == 0 else None, project_bytes)
     return problems
 
 

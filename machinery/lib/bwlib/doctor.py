@@ -146,6 +146,12 @@ def check_hooks(rep, root, cfg):
             rep.fail("hook .githooks/%s is missing or not executable" % name, "chmod +x .githooks/%s" % name)
     if not (root / "machinery" / "bin" / "eng").is_file():
         rep.fail("the eng wrapper is missing", "./setup.sh")
+    # the context shop (handoff group C, CR-22): a missing `ctx` wrapper or project settings file is a warning, never a failure
+    if not (root / "machinery" / "bin" / "ctx").is_file():
+        rep.warn("the ctx wrapper is missing, so context shopping has no command to run", "./setup.sh --no-clone")
+    elif not (root / ".claude" / "settings.json").is_file():
+        rep.warn("the project settings file with the context-shop hook is missing, so a plain tab gets no basket",
+                 "./setup.sh --no-clone")
 
 
 def _marker_lines(marker):

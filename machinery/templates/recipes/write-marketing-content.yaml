@@ -1,0 +1,13 @@
+{
+  "id": "write-marketing-content",
+  "piece": "pc_brain",
+  "task_class": "marketing",
+  "time_class": "deep",
+  "triggers": ["marketing", "campaign", "newsletter", "blog", "tagline"],
+  "needs": [
+    {"need": "Sourced claims the content may state (flag any claim without a source)", "type": "claim", "tags": [], "required": true},
+    {"need": "Consent records, unsubscribe and do-not-contact first (flag if none)", "type": "consent", "tags": [], "required": true},
+    {"need": "Earlier drafts to stay consistent with (flag if none)", "type": "draft", "tags": [], "required": false},
+    {"need": "Organisation records for the audience (flag if none)", "type": "organisation", "tags": [], "required": false}
+  ]
+}

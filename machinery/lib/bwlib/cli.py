@@ -121,6 +121,44 @@ def cmd_setup_record(argv):
     return 0
 
 
+def cmd_setup_shop(argv):
+    """Internal: called by setup.sh after the sub repos are in place (handoff group C, item 7, CR-22). Makes the context shop work in
+    a plain tab: checks the `ctx` wrapper, writes the generated PROJECT settings file (the prompt hook) at the root and in every
+    cloned open piece, and builds the open (`free`) index. Never fails the setup: a problem is a note with a `Next:` line."""
+    from . import ctxindex, people, projectsettings
+    root = paths.tool_root()
+    if argv:
+        print("usage: eng setup-shop", file=sys.stderr)
+        return 2
+    if not (root / "machinery" / "bin" / "ctx").is_file():
+        print("note: machinery/bin/ctx is missing. Next: ./setup.sh --no-clone")
+    try:
+        cfg = tools.read_config(paths.config_dir() / "tools.json")
+        python = (cfg.get("python") or {}).get("path")
+        results = projectsettings.install(root, python)
+    except (ValueError, OSError) as e:
+        print("note: the context shop's project settings were not written (%s). Next: ./setup.sh" % e)
+        results = []
+    for path, status in results:
+        rel = os.path.relpath(str(path), str(root))
+        if status == "kept":
+            print("note: %s was kept as it is (it is not the generated context-shop file, or it is a link). Next: remove it "
+                  "yourself and rerun ./setup.sh --no-clone if you want the plain-tab hook there" % rel)
+        else:
+            print("ok: context shop hook in %s (%s)" % (rel, status))
+    try:
+        ids = None
+        try:
+            ids = people.ids(root)
+        except (people.PeopleError, OSError, ValueError):
+            pass
+        path = ctxindex.refresh(root, "free", root, people_ids=ids)
+        print("ok: context shop index written to %s" % os.path.relpath(str(path), str(root)))
+    except (ctxindex.CompileError, ValueError, OSError) as e:
+        print("note: the context shop index was not built (%s). Next: ./machinery/bin/eng index ctx" % e)
+    return 0
+
+
 def cmd_config_get(argv):
     cfg = tools.read_config(paths.config_dir() / "tools.json")
     value = cfg.get(argv[0]) if argv else None
@@ -517,7 +555,7 @@ def main(argv):
         return 0
     tools.apply_gh_config_dir()
     verbs = {"check-staged": cmd_check_staged, "test": cmd_test, "vendor": cmd_vendor, "doctor": cmd_doctor,
-             "setup-record": cmd_setup_record, "repin": cmd_repin, "engctl": engctl.main, "config-get": cmd_config_get,
+             "setup-record": cmd_setup_record, "setup-shop": cmd_setup_shop, "repin": cmd_repin, "engctl": engctl.main, "config-get": cmd_config_get,
              "pieces": cmd_pieces, "subprocessors": cmd_subprocessors, "backup": cmd_backup, "status": cmd_status, "intake": cmd_intake, "index": cmd_index,
              "brain": cmd_brain, "audit": cmd_audit, "approve": cmd_approve,
              "admin": cmd_admin, "close": cmd_close, "open": cmd_open, "new": cmd_new, "pre-push": cmd_pre_push,
