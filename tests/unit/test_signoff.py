@@ -195,6 +195,27 @@ class StaleTests(SignCase):
         (self.w.room / "deliverables" / "package" / "proposal.md").write_text("# Proposal, edited after signing\n")
         self.assertStale()
 
+    def test_a_claim_that_stops_being_checked_after_signing_makes_both_signatures_stale(self):
+        """The class of a claim is derived: a verifier verdict that no longer supports it downgrades it, and the signed package
+        stood on it."""
+        self.both()
+        optfix.store_verdict(self.w.room, self.w.pack, supports=False)
+        self.assertStale()
+
+    def test_a_claim_whose_statement_changes_after_signing_makes_both_signatures_stale(self):
+        self.both()
+        n = int(self.w.pack.claim.split("_")[1], 16)
+        c = self.w.pack.rec("source-claim", n)
+        c["statement"] = "The vendor charges something else"
+        self.w.pack.write("source-claim", n, c)
+        self.assertStale()
+
+    def test_status_lists_the_signatures_by_person_and_state(self):
+        self.both()
+        facts = status.collect(self.w.room, people=IDS)
+        text = status.render(facts, person="jacob")
+        self.assertEqual(text.count("sign package CURRENT"), 2)
+
     def test_a_research_snapshot_filed_afterwards_does_not_stale_the_signatures(self):
         self.both()
         optfix.file_snapshot(self.w.room, n=88, url="https://other.invalid/x", name="other.html")

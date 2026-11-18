@@ -461,6 +461,17 @@ class FreshProcessTests(PkgCase):
         self.assertEqual(out[1], "0")
 
 
+    def test_importing_the_approve_verb_loads_none_of_the_trust_gate_modules_and_a_package_signature_still_works_there(self):
+        self.w.package()
+        code = ("import sys; sys.path[:0] = [%r, %r]\n"
+                "from bwlib import approve\n"
+                "print(','.join(m for m in ('optionsgates', 'packagedoc', 'attack', 'messages') if 'bwlib.' + m in sys.modules))\n"
+                % (str(support.ROOT / "machinery" / "lib"), str(support.ROOT / "machinery" / "vendor")))
+        r = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, env={"PYTHONDONTWRITEBYTECODE": "1"})
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, ""), r.stderr)
+        self.assertEqual(self.w.sign("jacob"), 0, self.w.err.getvalue())     # the check is found by pack kind, not by an import
+
+
 class _Pack:
     def __init__(self, snapshot, claim):
         self.snapshot, self.claim = snapshot, claim

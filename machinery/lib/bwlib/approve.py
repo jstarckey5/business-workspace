@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Callable, Optional, TextIO
 
 from . import approvals, clock, container, gates, paths, people, pieces, pin, procs, records, roomkit, rooms, sentinel, signoff, status, terminal
-from . import messages, outreach, outreachsend, snapurl, tools
+from . import outreach, outreachsend, snapurl, tools
 
 EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_AGENT, EXIT_NO_TTY, EXIT_NOT_CONFIRMED = 0, 1, 2, 3, 4, 5
 GIT_FALLBACK = "/usr/bin/git"
@@ -515,6 +515,7 @@ def do_sent_message(form, deps):
     """A PERSON records that they sent a CLIENT MESSAGE from their own mailbox (spec 07c; CR-17, IV-A6). Nothing is sent from here and no
     second person approves it. The draft is checked first (`messages.check`: plain body, no internal id, every figure from a current
     cost line, not recorded before); then, bound to the digest of the body, the `sent` record is written."""
+    from . import messages      # imported here: it reads the options gates, which `eng approve` must not load at start (07b review)
     (mid,) = form.args
     if "--crm" in form.opts or "--thread" in form.opts:
         raise UsageError("--crm and --thread belong to a draft email; a client message takes only --date")

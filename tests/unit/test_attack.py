@@ -128,7 +128,7 @@ class PanelTests(AttackCase):
         self.assertEqual((out["ran"], out["skipped"], out["blocked"]), (list(attack.ROSTER), [], None))
         self.assertEqual(inv.calls, list(attack.ROSTER))
         self.assertEqual(len(self.runs()), 3)
-        run = next(iter(self.valid()["run"].values()))
+        run = next(r for r in self.valid()["run"].values() if r["gate"] == attack.GATE)
         self.assertEqual(run["tokens"], {"input": 100, "output": 7})
         self.assertEqual(len(self.valid()["finding"]), 1)
         self.assertEqual(list(self.bundles.iterdir()), [])          # the bundle is removed after the run

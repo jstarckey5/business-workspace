@@ -1,8 +1,8 @@
 """The package is signed by BOTH developers; gate G8 is build-ready (spec 07c; CR-12, CR-13; IV-N5, IV-N10; DESIGN 4.2, 8.1).
 
 `eng approve --pack package` records ONE `sign` approval per person, bound to the BIND DIGEST: the digest of the sent files
-(`deliverables/package/`) together with what the package stands on, the requirements, the options, the cost lines and the manifest
-of client inputs filed so far. So a signature goes STALE (computed on every read, never stored) when the sent file changes, when a
+(`deliverables/package/`) together with what the package stands on, the requirements, the options, the cost lines, the claims with
+the class each is DERIVED to have (a page that stops being checked downgrades its claims) and the manifest of client inputs filed so far. So a signature goes STALE (computed on every read, never stored) when the sent file changes, when a
 requirement, an option or a cost line changes, and when a client input arrives after the frame (CR-7): the package must be built
 again and signed again. Both signatures must be CURRENT; each is bound to the same current digest, because both are compared with it.
 
@@ -37,9 +37,12 @@ def bind_digest(root, slug, recs=None):
         return pd
     if recs is None:
         recs = records.load_all(root, "room")[0]
+    facts = optionsmodel.ClaimFacts(root, recs)
+    claims = optionsmodel._sha(sorted([c["id"], c["statement"], c.get("quote"), c.get("source_url"), c.get("retrieved"),
+                                       facts.by_id[c["id"]]["class"]] for c in recs["source-claim"].values()))
     return approvals.text_digest("package-sign-v1", pd, records.digest_requirements(recs["requirement"]),
                                  optionsmodel.options_digest(recs["option"]), optionsmodel.cost_digest(recs["cost-line"]),
-                                 ",".join(client_inputs(recs["intake"])))
+                                 claims, ",".join(client_inputs(recs["intake"])))
 
 
 def required_signers(registry, people=None):
