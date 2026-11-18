@@ -11,7 +11,7 @@ import secrets
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import claude_adapter, jsonio, pin, policy, prelaunch, sessions, tmpguard, tools
+from . import claude_adapter, jsonio, pin, policy, prelaunch, roomkit, sessions, tmpguard, tools
 
 ENV_ALLOW = ("PATH", "HOME", "USER", "LOGNAME", "SHELL", "TERM", "COLORTERM", "LANG", "TMPDIR")
 PROMPTS = {"free": "Free session at the workspace root.", "research": "Research session from a typed brief.",
@@ -131,7 +131,14 @@ def build_plan(root, profile, room, cfg, config_dir, state_dir, environ, proc_ta
         start = session_dir / "empty"
         dirs.append(start)
 
-    problems = [] if profile == "research" and cwd is None else prelaunch.check_dir(start, root / TEMPLATE)
+    if profile == "research" and cwd is None:
+        problems = []
+    else:
+        try:   # a room carries the committed baseline (07a): exactly that `.claude/`, nothing planted
+            expected = roomkit.baseline_files(root) if profile == "room" else None
+        except roomkit.KitError as e:
+            raise LaunchError(str(e)) from None
+        problems = prelaunch.check_dir(start, root / TEMPLATE, expected=expected)
     if problems:
         raise LaunchError(" ".join(problems))
     try:
@@ -139,8 +146,19 @@ def build_plan(root, profile, room, cfg, config_dir, state_dir, environ, proc_ta
     except sessions.ConflictError as e:
         raise LaunchError(str(e)) from None
 
-    settings = claude_adapter.build_settings(wall, cwd=start, root=root)
-    bad = prelaunch.check_settings(settings)
+    hooks, hook_notes = None, []
+    py = (cfg.get("python") or {}).get("path")
+    if py:
+        hooks = claude_adapter.hook_settings(py, root)
+        for event, (script, _t) in claude_adapter.HOOK_EVENTS.items():   # static pre-flight: the hook scripts exist
+            if not (root / "machinery" / "hooks" / script).is_file():
+                raise LaunchError("the %s hook script is missing (machinery/hooks/%s). Next: restore machinery/hooks from "
+                                  "version control, review it and run `eng admin repin`" % (event, script))
+    else:
+        hook_notes.append("no hooks were installed for this session: the per-machine tools file records no interpreter "
+                          "(Next: ./setup.sh)")
+    settings = claude_adapter.build_settings(wall, cwd=start, root=root, hooks=hooks)
+    bad = prelaunch.check_settings(settings, approved_hooks=hooks)
     if bad:
         raise LaunchError("generated settings are unsafe: " + "; ".join(bad))
     sfile, mfile, cfile = session_dir / "settings.json", session_dir / "mcp.json", session_dir / "context.md"
@@ -152,7 +170,7 @@ def build_plan(root, profile, room, cfg, config_dir, state_dir, environ, proc_ta
     add_dirs = [str(root / r) for r in prof["reads"] if r.startswith("brain/") and (root / r).is_dir()]
     argv = claude_adapter.build_argv(c["path"], wall, str(sfile), str(mfile), str(cfile), cfg.get("model_pin"), prompt,
                                      mode=mode, add_dirs=add_dirs, effort=cfg.get("effort"))
-    notes = []
+    notes = list(hook_notes)
     if "ANTHROPIC_API_KEY" in environ:
         notes.append("ANTHROPIC_API_KEY was dropped from the session environment (credentials never ride in env)")
     tmp = session_dir / "tmp"   # Claude's own temp tree moves here (spike s07); the shell's TMPDIR cannot be moved

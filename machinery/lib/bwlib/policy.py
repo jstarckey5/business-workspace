@@ -37,6 +37,9 @@ HUMAN_ACT = ("approvals", "client-events", "runs", "consent", "send-log")
 # `records/client-events` has no record type yet (07a); DESIGN 2.6 names the directory, so it is denied from the start
 ROOM_HUMAN_ACT = ("approvals", "client-events", "runs", "records/approvals", "records/client-events", "records/runs")
 SEALED_REGISTRY = ("registry", "rates.yaml")
+# written only by `eng intake` (spec 07a): the provenance records hold the digests a gate checks the filed inputs against,
+# and the raw originals are never edited. A session that could rewrite them could make a quote exist.
+ROOM_MACHINE_WRITTEN = ("inputs/provenance", "inputs/raw")
 
 # category -> (phrase DESIGN must contain, phrase spec 02a must contain): W18 keeps the prose honest
 CATEGORY_DOCS = {
@@ -181,7 +184,7 @@ def generate(profile, env):
         add(tool_reads, sealed / ".git", "sealed-git")
         for other in sorted(set(env.rooms) - {env.room}):
             add(tool_reads, sealed / other, "sealed-repo")
-        for n in human_act_dirs("room"):
+        for n in human_act_dirs("room") + list(ROOM_MACHINE_WRITTEN):
             add(deny_write, room_dir / n, "human-act")
         for n in GENERATED_CONTROL + (".bw-container.json",):
             add(deny_write, room_dir / n, "room-control")

@@ -30,8 +30,16 @@ def make(typ, n=1, **kw):
         "task": {"outcome": "Draft the playback", "done_when": "partner reviewed", "assignee": "jacob",
                  "depends_on": [], "status": "open"},
         "handoff": {"person": "jacob", "based_on_head": "abc1234", "facts": {"k": "v"}, "human_lines": ["a", "b", "c"]},
-        "meeting-prep": {"meeting": "kickoff call", "participants": ["alex"], "capture_method": "notes",
-                         "notice_written": True},
+        "meeting-prep": {"meeting": "kickoff", "participants": ["alex"], "capture_method": "notes",
+                         "notice_written": True, "consent_line": "Alex agreed to notes",
+                         "provenance": _prov("eng intake --prep")},
+        "frame": {"stakeholders": [{"who": "owner", "needs": ["a monthly export"], "must_nevers": ["lose data"]}],
+                  "dimensions": [{"name": "volume", "sub_dimensions": ["monthly", "yearly"]}],
+                  "stopping_rule": "stop when a dimension no longer changes the options",
+                  "assumptions": [], "falsification": [{"claim_id": "rq_00000001", "attempt": "looked for a counter-case",
+                                                        "result": "none found"}],
+                  "declared_lenses": ["first-principles"],
+                  "lens_answers": [{"lens": "first-principles", "answer": "the export is the need"}]},
         "approval": {"kind": "attest", "subject": "G1", "text": "nothing else is missing",
                      "inputs_digest": "sha256:" + "0" * 64, "provenance": _prov("eng approve --attest")},
         "finding": {"reviewer": "panel-1", "severity": "major", "category": "numbers", "evidence": "the total is off"},
@@ -108,4 +116,11 @@ def canary_record(typ, n=1):
         rec["human_lines"] = [CANARY]
     if typ == "meeting-prep":
         rec["participants"] = [CANARY]
+        rec["consent_line"] = CANARY
+    if typ == "frame":
+        rec["stakeholders"] = [{"who": CANARY, "needs": [CANARY], "must_nevers": [CANARY]}]
+        rec["dimensions"] = [{"name": CANARY, "sub_dimensions": [CANARY]}]
+        rec["assumptions"] = [{"question": rid("requirement", 1), "default": CANARY}]
+        rec["falsification"] = [{"claim_id": CANARY, "attempt": CANARY, "result": CANARY}]
+        rec["lens_answers"] = [{"lens": "first-principles", "answer": CANARY}]
     return rec

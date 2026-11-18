@@ -22,9 +22,13 @@ def _git(args, cwd=None, text=False, git=GIT_FALLBACK):
     return subprocess.run([git, *args], cwd=None if cwd is None else str(cwd), capture_output=True, text=text)
 
 
-def staged_entries(cwd, limit, git=GIT_FALLBACK):
-    """Staged additions, copies, modifications and type changes, read from the index (not the tree)."""
-    r = _git(["diff", "--cached", "--raw", "-z", "--no-abbrev", "--no-renames", "--diff-filter=ACMT"], cwd=cwd, git=git)
+def staged_entries(cwd, limit, git=GIT_FALLBACK, pathspec=None):
+    """Staged additions, copies, modifications and type changes, read from the index (not the tree). `pathspec` limits
+    it to a path or a list of paths (what `eng close` commits: the folder, plus a room's registry entry)."""
+    args = ["diff", "--cached", "--raw", "-z", "--no-abbrev", "--no-renames", "--diff-filter=ACMT"]
+    if pathspec:
+        args += ["--", *([pathspec] if isinstance(pathspec, str) else pathspec)]
+    r = _git(args, cwd=cwd, git=git)
     if r.returncode != 0:
         raise RuntimeError("git diff --cached failed")
     tokens = r.stdout.split(b"\0")
@@ -83,10 +87,10 @@ def load_allow(root):
     return jsonio.load_json(f).get("allow", [])
 
 
-def leak_findings(repo, root, git=GIT_FALLBACK, state=None):
-    """(findings, notices) for what is STAGED in `repo`: the same scan the pre-commit hook runs. Raises on an internal
-    error: the caller must treat that as a block (fail closed), never as a pass."""
-    entries = staged_entries(repo, scan.DEFAULT_MAX_BYTES, git=git)
+def leak_findings(repo, root, git=GIT_FALLBACK, state=None, pathspec=None):
+    """(findings, notices) for what is STAGED in `repo` (or only under `pathspec`): the same scan the pre-commit hook
+    runs. Raises on an internal error: the caller must treat that as a block (fail closed), never as a pass."""
+    entries = staged_entries(repo, scan.DEFAULT_MAX_BYTES, git=git, pathspec=pathspec)
     findings = scan.scan_entries(entries, load_allow(root))
     id_findings, notices = scan.identifier_scan_stub(state if state is not None else sealed_state(root))
     return findings + id_findings, notices
@@ -101,15 +105,27 @@ def session_emails(people_ids):
     return {session_email(p) for p in people_ids}
 
 
+def author_check(container_dir, people_ids):
+    """`(author_of, session_emails)` for `records.validate`, or `(None, None)` when there are no registered people. The
+    second layer for human-act records (DESIGN 2.6): a record whose ADDING commit was authored by a model session's
+    identity is a blocking error. `author_of` never raises (a folder git cannot read means "no known author"). Only for
+    the verbs a person runs: a sandboxed session cannot run git here, which is also why this is not wired into engctl."""
+    if not people_ids:
+        return None, None
+    inner = records.git_author_of(container_dir)
+
+    def author_of(path):
+        try:
+            return inner(path)
+        except (OSError, ValueError):
+            return None
+    return author_of, session_emails(people_ids)
+
+
 def integrity_problems(container_dir, kind, people_ids=None, git=GIT_FALLBACK):
-    """Error-level problems of the container's records, including the second layer for human-act records: a record
-    whose adding commit was authored by a model session's identity is refused (the OS write-deny of the record paths
-    stays the control; this is the second layer, DESIGN 2.6). Returns [records.Problem]."""
-    author_of = None
-    emails = None
-    if people_ids:
-        author_of = records.git_author_of(container_dir)
-        emails = session_emails(people_ids)
+    """Error-level problems of the container's records, including the git-author second layer (the OS write-deny of the
+    record paths stays the control). Returns [records.Problem]."""
+    author_of, emails = author_check(container_dir, people_ids)
     problems = records.validate(container_dir, kind, people=set(people_ids) if people_ids else None,
                                 author_of=author_of, session_emails=emails)
     return [p for p in problems if p.level == "error"]

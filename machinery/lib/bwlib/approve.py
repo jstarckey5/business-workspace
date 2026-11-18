@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional, TextIO
 
-from . import approvals, clock, container, gates, paths, people, pieces, pin, procs, records, sentinel, status, terminal
+from . import approvals, clock, container, gates, paths, people, pieces, pin, procs, records, roomkit, sentinel, status, terminal
 from . import tools
 
 EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_AGENT, EXIT_NO_TTY, EXIT_NOT_CONFIRMED = 0, 1, 2, 3, 4, 5
@@ -580,8 +580,28 @@ def _repin(deps):
     print("pinned.", file=deps.out)
 
 
+def _room_baseline(rest, deps):
+    """`eng admin room-baseline [--to <room folder>]`: make the room's `.claude/` equal the committed baseline (settings
+    template plus the clients playbooks). The pre-launch check refuses any other content; this is the refresh (spec 07a)."""
+    if rest not in ([], ) and not (len(rest) == 2 and rest[0] == "--to"):
+        raise UsageError("usage: eng admin room-baseline [--to <room folder>]")
+    folder = Path(rest[1]) if rest else Path(os.getcwd())
+    try:
+        info = container.read(folder)
+    except container.ContainerError as e:
+        raise UsageError("%s. Next: run it with --to <a room folder>" % e) from None
+    if info.kind != "room":
+        raise UsageError("this task refreshes a client room's baseline, and that folder is not a room. Next: use --to <a room folder>")
+    try:
+        roomkit.place_baseline(deps.root, folder)
+    except (roomkit.KitError, OSError) as e:
+        raise Refusal("the baseline could not be placed (%s). Next: eng doctor" % (e if isinstance(e, roomkit.KitError)
+                                                                                   else (e.strerror or "an error"))) from None
+    print("baseline placed in %s. Next: eng close commits it" % info.scope, file=deps.out)
+
+
 def run_admin(argv, deps):
-    """`eng admin <task>`: terminal-only platform tasks. `repin` (02a) and `erase-contact` (08a) are built; the rest name their spec."""
+    """`eng admin <task>`: terminal-only platform tasks. `repin` (02a), `room-baseline` (07a) and `erase-contact` (08a) are built; the rest name their spec."""
     code = _guard(deps)
     if code is not None:
         return code
@@ -591,11 +611,14 @@ def run_admin(argv, deps):
             print("eng admin repin: it takes no arguments (it asks on the terminal)", file=deps.err)
             return EXIT_USAGE
         return _run(lambda: _repin(deps), deps)
+    if task == "room-baseline":
+        return _run(lambda: _room_baseline(rest, deps), deps)
     if task == "erase-contact":
         from . import crmerase           # imported here: crmerase uses this module's guard, prompt and error classes
         return _run(lambda: crmerase.erase(rest, deps), deps)
     if task in UNBUILT_ADMIN:
         print("eng admin %s: not built yet (spec %s). Next: eng admin repin" % (task, UNBUILT_ADMIN[task]), file=deps.err)
         return EXIT_USAGE
-    print("usage: eng admin repin | erase-contact <ct id>   (other tasks arrive with their specs)", file=deps.err)
+    print("usage: eng admin repin | eng admin room-baseline [--to <room folder>] | erase-contact <ct id>   (other tasks arrive with their specs)",
+          file=deps.err)
     return EXIT_USAGE

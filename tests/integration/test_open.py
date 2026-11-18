@@ -114,8 +114,9 @@ class PhaseAndProfileTests(OpenBase):
         self.w.open(["Canary Co 1"], fetch=lambda r: None)
         self.assertIn("frame", self.plan().argv[1])
         self.w.executed.clear()
-        self.w.open(["Canary Co 1", "options"], fetch=lambda r: None)
-        self.assertIn("options", self.plan().argv[1])
+        self.w.open(["Canary Co 1", "frame"], fetch=lambda r: None)
+        self.assertIn("frame", self.plan().argv[1])
+        # a phase beyond a gate that has not passed is refused (spec 07a, test_open_phase.py); it opens once G0 to G2 pass
 
     def test_research_attack_and_unknown_phases_are_refused_before_anything_starts(self):
         for ph in ("research", "attack", "nonsense", "Frame"):

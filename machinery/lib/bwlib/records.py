@@ -27,7 +27,12 @@ TYPES = {
     "requirement": dict(prefix="rq", dir="records/requirements", kinds=("room",), human_act=False),
     "task": dict(prefix="tk", dir="records/tasks", kinds=("room",), human_act=False),
     "handoff": dict(prefix="ho", dir="records/handoffs", kinds=("room", "crm", "outreach"), human_act=False),
-    "meeting-prep": dict(prefix="mp", dir="records/meeting-prep", kinds=("room",), human_act=False),
+    # the consent record is a human act: only `eng intake --prep` at a terminal creates it (07a; T18), so a session cannot
+    # forge the notice that a later transcript is filed against
+    "meeting-prep": dict(prefix="mp", dir="records/meeting-prep", kinds=("room",), human_act=True,
+                         verbs=("eng intake --prep",)),
+    # the frame playbook's structured output; client text lives in it, so cards and STATUS never print it
+    "frame": dict(prefix="fr", dir="records/frames", kinds=("room",), human_act=False),
     "approval": dict(prefix="ap", dir="records/approvals", kinds=("room",), human_act=True,
                      verbs=("eng approve", "eng approve --attest", "eng approve --pack", "eng approve --exception")),
     # DESIGN 2.6: runs/ is a machine-written, terminal-created path (the runner stamps it)
@@ -310,10 +315,22 @@ def validate(root, kind, people=None, author_of=None, session_emails=None, loade
                         problems.append(Problem("error", rel(name, rid), "created by a model session; human-act records come only from terminal verbs"))
     if "intake" in recs:
         for rid, r in recs["intake"].items():
-            if r["size"] < 0:
-                problems.append(Problem("error", rel("intake", rid), "size must not be negative"))
-            if not r["stored_as"].startswith("inputs/%s." % rid):
-                problems.append(Problem("error", rel("intake", rid), "stored_as must be inputs/<this id>.<ext>"))
+            where = rel("intake", rid)
+            if r["kind"] in ("none", "failed"):      # a meeting with no captured material: visible, but no file
+                if not r.get("meeting"):
+                    problems.append(Problem("error", where, "a meeting capture record needs the meeting id"))
+                if any(k in r for k in ("stored_as", "sha256", "size", "original_name")):
+                    problems.append(Problem("error", where, "a meeting with no captured material carries no file"))
+                continue
+            for f in ("sha256", "size", "original_name", "stored_as"):
+                if f not in r:
+                    problems.append(Problem("error", where, "a filed input needs %s" % f))
+            if r.get("size", 0) < 0:
+                problems.append(Problem("error", where, "size must not be negative"))
+            if "stored_as" in r:
+                head = "inputs/diagrams/%s." if r["kind"] == "diagram" else "inputs/%s."
+                if not r["stored_as"].startswith(head % rid):
+                    problems.append(Problem("error", where, "stored_as must be inputs/<this id>.<ext> (inputs/diagrams/ for a diagram)"))
     if kind == "crm":
         problems += _crm_problems(recs, problems, rel)
     if kind == "room":
@@ -337,6 +354,24 @@ def validate(root, kind, people=None, author_of=None, session_emails=None, loade
         for tid, t in tasks.items():
             if t.get("requirements_digest") and t["requirements_digest"] != digest:
                 problems.append(Problem("stale", rel("task", tid), "plan is stale: the requirements changed since this task was planned"))
+        for fid, fr in recs["frame"].items():
+            where = rel("frame", fid)
+            if not fr["falsification"]:
+                problems.append(Problem("warn", where, "the falsification list is empty (an obligation of every playbook)"))
+            answers = {la["lens"]: la["answer"] for la in fr["lens_answers"]}
+            for lens in fr["declared_lenses"]:
+                if not answers.get(lens, "").strip():
+                    problems.append(Problem("warn", where, "a declared lens has no answer"))
+            if set(answers) - set(fr["declared_lenses"]):
+                problems.append(Problem("warn", where, "a lens answer exists for a lens that was not declared"))
+            for a in fr["assumptions"]:
+                q = recs["requirement"].get(a["question"])
+                if q is None:
+                    problems.append(Problem("error", where, "an assumption points at a requirement that does not exist",
+                                            blocks=False))
+                elif q["kind"] != "open-question":
+                    problems.append(Problem("error", where, "an assumption must point at an open-question requirement",
+                                            blocks=False))
         by_finding = {}
         for tid, t in recs["triage"].items():
             if t["finding"] not in recs["finding"]:

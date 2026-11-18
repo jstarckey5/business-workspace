@@ -17,7 +17,8 @@ class GateCase(support.TempCase):
         self.addCleanup(clock.set_clock, None)
 
     def states(self):
-        return {g["id"]: g["state"] for g in status.collect(self.r, today=dt.date(2026, 11, 17))["gates"]}
+        return {g["id"]: g["state"] for g in status.collect(self.r, today=dt.date(2026, 11, 17),
+                                                                 gate_set=gates.example_gates())["gates"]}
 
     def plan_with_requirement(self):
         recfix.put(self.r, "requirement", 1)

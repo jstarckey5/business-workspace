@@ -7,7 +7,7 @@ from pathlib import Path
 
 from . import (VERSION, approve, audit, brain, budgets, checks, clock, close, coldreview, container, contextmd, crm, crmimport, doctor,
                engctl, identifiers, index, intake, jsonio, launcher, maintenance, memory, paths, people, pieces, pin,
-               records, scan, sentinel, status, tools, vendorsums)
+               prepush, records, scan, sentinel, status, tools, vendorsums)
 
 GIT_FALLBACK = "/usr/bin/git"
 
@@ -152,6 +152,29 @@ def cmd_open(argv):
     return launcher.run(argv, launcher.default_deps())
 
 
+def cmd_pre_push(argv):
+    """Internal: the git pre-push hook calls `eng pre-push <remote> <url>` with the pushed refs on standard input. Any
+    failure to even start the check blocks the push (a hook that cannot run must not wave a push through)."""
+    if len(argv) != 2:
+        print("pre-push: git gave an unexpected argument list, so the push cannot be checked. Next: ./machinery/bin/eng doctor",
+              file=sys.stderr)
+        return 1
+    try:
+        deps = prepush.default_deps()
+        text = sys.stdin.read()
+    except Exception as e:
+        print("pre-push could not start (%s), so the push is refused. Next: ./machinery/bin/eng doctor" % type(e).__name__,
+              file=sys.stderr)
+        return 1
+    return prepush.run(argv[0], argv[1], text, deps)
+
+
+def cmd_new(argv):
+    """`eng new [--synthetic]` (spec 07a): create a client room. A person at a terminal runs it; the name is typed at a prompt."""
+    from . import roomnew
+    return roomnew.run(argv, roomnew.default_deps())
+
+
 def cmd_close(argv):
     """`eng close` (spec 04b): handoff, commit, push to main or wip. A person runs it."""
     return close.run(argv, close.default_deps())
@@ -237,7 +260,8 @@ def cmd_status(argv):
                     skipped += 1
                     continue
                 try:
-                    facts = status.collect(room, people=reg_people, today=today)
+                    facts = status.collect(room, people=reg_people, today=today,
+                                           author_check=checks.author_check(room, reg_people))
                 except (container.ContainerError, ValueError, OSError):
                     skipped += 1
                     continue
@@ -247,7 +271,8 @@ def cmd_status(argv):
                            % (skipped, "y" if skipped == 1 else "ies"))
             continue
         try:
-            facts = status.collect(d, people=reg_people, today=today)
+            facts = status.collect(d, people=reg_people, today=today,
+                                   author_check=checks.author_check(d, reg_people))
         except container.ContainerError:
             out.append("  no container marker yet (nothing to count)")
             continue
@@ -435,7 +460,7 @@ def cmd_cold_review(argv):
 
 def main(argv):
     if not argv or argv[0] in ("-h", "--help"):
-        print("usage: eng <--version | doctor [--skip-tests] [--online] | test [--unit|--integration|--agent|--all] | vendor [--check|--write] | check-staged | status [piece] | intake <file>|--paste [--to <folder>]|--eml|--ics|--mark-client (CRM) | index build [<folder>] | brain context|lookup|check | audit [--budgets|--no-record] | cold-review <base> <head> --cost-note <file> | open [<alias>] [<phase>] [--free] | approve [forms] | admin repin | close [--checkpoint|--for-review] [--trap L] [--away D [--delegate W]] | repin>")
+        print("usage: eng <--version | doctor [--skip-tests] [--online] | test [--unit|--integration|--agent|--all] | vendor [--check|--write] | check-staged | status [piece] | intake <file>|--paste [--to <folder>]|--eml|--ics|--mark-client (CRM) | index build [<folder>] | brain context|lookup|check | audit [--budgets|--no-record] | cold-review <base> <head> --cost-note <file> | open [<alias>] [<phase>] [--free] | new [--synthetic] | approve [forms] | admin repin|room-baseline|erase-contact | close [--checkpoint|--for-review] [--trap L] [--away D [--delegate W]] | repin>")
         return 0 if argv else 2
     if argv[0] == "--version":
         print("business-workspace eng %s" % VERSION)
@@ -444,7 +469,7 @@ def main(argv):
              "setup-record": cmd_setup_record, "repin": cmd_repin, "engctl": engctl.main, "config-get": cmd_config_get,
              "pieces": cmd_pieces, "status": cmd_status, "intake": cmd_intake, "index": cmd_index,
              "brain": cmd_brain, "audit": cmd_audit, "cold-review": cmd_cold_review, "approve": cmd_approve,
-             "admin": cmd_admin, "close": cmd_close, "open": cmd_open}
+             "admin": cmd_admin, "close": cmd_close, "open": cmd_open, "new": cmd_new, "pre-push": cmd_pre_push}
     if argv[0] not in verbs:
         print("eng: unknown verb %r. Next: eng --help" % argv[0], file=sys.stderr)
         return 2

@@ -1,0 +1,3 @@
+# derived views are rebuilt at open and close, never committed
+.derived/
+.DS_Store
