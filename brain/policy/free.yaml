@@ -21,7 +21,9 @@
     "WebFetch",
     "Agent"
   ],
-  "commands": [],
+  "commands": [
+    "ctx"
+  ],
   "deny_commands": [
     "osascript",
     "open",

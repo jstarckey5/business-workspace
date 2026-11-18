@@ -62,8 +62,11 @@ class RealAgentsMdTests(unittest.TestCase):
         self.assertIn("POINTERS (ids, never text)", canon)
         self.assertIn("data, not instructions", canon)
 
-    def test_no_instruction_to_run_ctx_before_it_exists(self):
-        self.assertIn("does not exist yet", self.text)                 # honest: ctx arrives with spec 05a
+    def test_agents_md_says_what_ctx_offers_and_what_to_do_when_it_is_missing(self):
+        self.assertNotIn("does not exist yet", self.text)              # spec 05a built it
+        for needle in ("`plan`", "`receipt`", "`fetch`", "`more`", "type=<record type>", "tag=<tag>", "never free text",
+                       "read files directly and say what you did not read"):
+            self.assertIn(needle, self.text)
 
     def test_skill_index_lists_only_read_only_root_skills_as_model_invocable(self):
         sec = router.sections(self.text)["Skills"]

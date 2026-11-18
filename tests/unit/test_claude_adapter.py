@@ -78,8 +78,10 @@ class SettingsTests(AdapterCase):
     def test_bash_allow_rules_use_the_quoted_absolute_form(self):
         s, w = self.settings("room")
         self.assertEqual([r for r in s["permissions"]["allow"] if r.startswith("Bash(")], policy.bash_allow_rules(w))
-        s, w = self.settings("free")
-        self.assertEqual([r for r in s["permissions"]["allow"] if r.startswith("Bash(")], [])
+        s, w = self.settings("free")                     # spec 05a: the free session may shop, and nothing else is listed
+        self.assertEqual([r for r in s["permissions"]["allow"] if r.startswith("Bash(")], policy.bash_allow_rules(w))
+        self.assertEqual(len(policy.bash_allow_rules(w)), 1)
+        self.assertTrue(policy.bash_allow_rules(w)[0].endswith('/machinery/bin/ctx":*)'))
 
     def test_web_tools_only_where_the_profile_allows_web(self):
         for name in PROFILES:

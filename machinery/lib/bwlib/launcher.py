@@ -32,6 +32,7 @@ import jsonload
 
 from . import (checks, claude_adapter, clock, container, crm, handoff, index, launch, paths, people, pieces, policy, records,
                roomgates, sessions, status, terminal, tools)
+from . import ctxindex
 
 EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_LAUNCH, EXIT_NO_TTY = 0, 1, 2, 3, 4
 GIT_FALLBACK = "/usr/bin/git"
@@ -419,6 +420,12 @@ def _run(o, deps):
                 raise Refusal("not continued. Next: eng status shows what %s changed; ask them, then eng open again" % recent[0])
     else:
         deps.out.write("%s\n" % status.freshness_line(repo, git=deps.git_path(), fetch=None, env=deps.env))
+
+    try:   # the context shop's index for this profile's class (spec 05a), rebuilt at every open; never blocks the open
+        ctxindex.refresh(root, profile, target, people_ids=ids)
+    except Exception as e:   # a bug here must not stop a person opening a room; the shop just has no index (fail closed)
+        deps.err.write("note: the context index could not be built (%s). The context shop answers nothing until it is. "
+                       "Next: eng index ctx\n" % (e if isinstance(e, ctxindex.CompileError) else type(e).__name__))
 
     deps.out.write("Opening %s as %s, profile %s%s.\n" % (display, me, profile, ", phase %s" % phase if profile == "room" else ""))
     if profile != "free":
