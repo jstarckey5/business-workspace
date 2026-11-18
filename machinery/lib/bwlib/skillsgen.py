@@ -34,7 +34,7 @@ MAX_FILES = 200
 MAX_DEPTH = 8
 MAX_SCAN = 5000
 PART = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
-MARK = "<!-- generated from brain/skills/%s/SKILL.md by `eng brain skills`; do not edit (a check regenerates and compares) -->\n"
+MARK = "<!-- generated from brain/skills/%s/SKILL.md; do not edit (a check regenerates and compares) -->\n"
 
 
 class SkillsGenError(ValueError):

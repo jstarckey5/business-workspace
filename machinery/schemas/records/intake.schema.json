@@ -1,17 +1,13 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "intake",
-  "description": "Provenance of one filed input (`eng intake`): a plain record, not a human-act record. The file itself is inputs/<id>.<ext>.",
+  "description": "Provenance of one filed input (`eng intake`): a plain record, not a human-act record. The file itself is inputs/<id>.<ext> (inputs/diagrams/<id>.md for a diagram). A meeting recorded as `none` or `failed` has no file.",
   "type": "object",
   "required": [
     "id",
     "created",
-    "sha256",
-    "size",
-    "original_name",
     "person",
-    "kind",
-    "stored_as"
+    "kind"
   ],
   "additionalProperties": false,
   "properties": {
@@ -31,12 +27,16 @@
     "kind": {
       "enum": [
         "file",
-        "paste"
+        "paste",
+        "diagram",
+        "converted",
+        "none",
+        "failed"
       ]
     },
     "stored_as": {
       "type": "string",
-      "pattern": "^inputs/in_[0-9a-f]{8}\\.[a-z0-9]{1,8}$"
+      "pattern": "^inputs/(diagrams/)?in_[0-9a-f]{8}\\.[a-z0-9]{1,8}$"
     },
     "id": {
       "type": "string",
@@ -45,6 +45,44 @@
     "created": {
       "type": "string",
       "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "capture": {
+      "enum": [
+        "notes",
+        "transcript",
+        "document"
+      ]
+    },
+    "source": {
+      "enum": [
+        "asr",
+        "typed",
+        "document"
+      ]
+    },
+    "meeting": {
+      "type": "string"
+    },
+    "consent_line": {
+      "type": "string"
+    },
+    "consent_prep": {
+      "type": "string",
+      "pattern": "^mp_[0-9a-f]{8}$"
+    },
+    "original_sha256": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "original_type": {
+      "enum": [
+        "pdf",
+        "image"
+      ]
+    },
+    "original_stored_as": {
+      "type": "string",
+      "pattern": "^inputs/raw/in_[0-9a-f]{8}\\.[a-z0-9]{1,8}$"
     }
   }
 }

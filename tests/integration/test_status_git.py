@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 from tests import support, recfix
-from bwlib import clock, index, records, status
+from bwlib import clock, gates, index, records, status
 
 D = dt.date
 
@@ -128,7 +128,8 @@ class CheapGatesRecomputedTests(Remote):
     """T13a: change a record, the status changes; nothing is stored."""
 
     def board(self):
-        return status.render(status.collect(self.a, today=D(2026, 11, 17), people={"jacob", "jake"}),
+        return status.render(status.collect(self.a, today=D(2026, 11, 17), people={"jacob", "jake"},
+                                            gate_set=gates.example_gates()),
                              freshness=self.fresh(self.a, fetch=None))
 
     def test_changing_a_record_changes_the_status_and_stores_nothing(self):

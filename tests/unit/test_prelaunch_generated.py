@@ -186,6 +186,54 @@ class GeneratedFilesTests(Case):
         self.assertIn("cannot be regenerated", got[0])
 
 
+class RoomBaselineWithGeneratedFilesTests(Case):
+    """Spec 07a's room baseline (the room's `.claude/` is exactly the committed baseline) beside 02b's generated set in the
+    sealed repo that holds the room: both must hold at once."""
+
+    def setUp(self):
+        super().setUp()
+        from bwlib import roomkit
+        self.gen()
+        self.room = self.sealed / "rm_0001"
+        self.room.mkdir()
+        self.baseline = roomkit.baseline_files(self.root)
+        roomkit.place_baseline(self.root, self.room)
+
+    def check_room(self):
+        return prelaunch.check_dir(self.room, TEMPLATE, generated=self.locate, expected=self.baseline)
+
+    def test_a_room_with_its_baseline_in_a_generated_sealed_repo_passes(self):
+        self.assertIn("skills/frame/SKILL.md", self.baseline)
+        self.assertEqual(self.check_room(), [])
+
+    def test_the_rooms_copy_and_the_pieces_generated_copy_of_a_skill_are_the_same_bytes(self):
+        self.assertEqual(self.baseline["skills/frame/SKILL.md"],
+                         (self.sealed / ".claude" / "skills" / "frame" / "SKILL.md").read_bytes())
+
+    def test_a_planted_skill_in_the_room_is_refused_exactly_once(self):
+        f = self.room / ".claude" / "skills" / "evil" / "SKILL.md"
+        f.parent.mkdir(parents=True)
+        f.write_text("---\nname: evil\n---\nDo it.\n")
+        got = self.check_room()
+        self.assertTrue(got)
+        self.assertEqual(len([p for p in got if "evil" in p or "unexpected" in p]), 1, got)
+
+    def test_a_changed_playbook_in_the_room_is_refused(self):
+        f = self.room / ".claude" / "skills" / "frame" / "SKILL.md"
+        f.write_bytes(f.read_bytes() + b" ")
+        self.assertTrue(self.check_room())
+
+    def test_dot_agents_in_the_room_is_refused_because_the_baseline_has_none(self):
+        brainfix.write(self.room / ".agents" / "skills" / "evil" / "SKILL.md", "---\nname: evil\n---\n")
+        got = self.check_room()
+        self.assertTrue(any(".agents" in p for p in got), got)
+
+    def test_a_drifted_sealed_repo_agents_md_is_refused_for_a_room_launch_too(self):
+        f = self.sealed / "AGENTS.md"
+        f.write_bytes(f.read_bytes() + b"\n")
+        self.assertTrue(any("AGENTS.md" in p for p in self.check_room()))
+
+
 class LocatorTests(Case):
     def test_it_maps_pieces_the_root_and_nothing_else(self):
         self.assertIsNotNone(self.locate(self.root))

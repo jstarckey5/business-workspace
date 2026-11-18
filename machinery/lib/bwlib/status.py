@@ -18,7 +18,7 @@ import stat
 import subprocess
 from pathlib import Path
 
-from . import approvals, clock, container, gates, index, maintenance, records
+from . import approvals, clock, container, gates, index, maintenance, records, roomgates, rooms
 
 GIT_FALLBACK = "/usr/bin/git"
 LIMIT = 200
@@ -255,8 +255,9 @@ def _bucket(work, who):
     return work.setdefault(who, {"open": 0, "blocked": 0, "done": 0, "items": [], "overdue": []})
 
 
-def collect(root, kind=None, *, today=None, people=None):
-    """The facts for one container, recomputed from its validated records. Writes nothing."""
+def collect(root, kind=None, *, today=None, people=None, gate_set=None):
+    """The facts for one container, recomputed from its validated records. Writes nothing. `gate_set` is the room's gate
+    list (default: the real G0 to G2 of `roomgates`); tests of the board machinery pass `gates.example_gates()`."""
     info = container.read(root, kind)
     today = today or clock.today()
     loaded = records.load_all(root, info.kind)
@@ -300,9 +301,17 @@ def collect(root, kind=None, *, today=None, people=None):
             state = "untriaged" if not disp else ("accepted" if "accepted" in disp else "deferred")
             facts["findings"].append({"id": fid, "severity": f["severity"], "state": state})
         facts["open_questions"] = sorted(r for r, q in valid["requirement"].items() if q["kind"] == "open-question")
-        ctx = {"stale_plan": facts["stale_plan"], "cycles": facts["cycles"], "requirements_digest": digest}
-        facts["gates"] = gates.evaluate(valid["run"], ctx)
         facts["approvals"] = approvals.evaluate(root, valid["approval"])  # recomputed now, never stored
+        try:
+            registry, registry_error = rooms.entry_for_room(root), None
+            if registry is None:
+                registry_error = "no registry entry is readable beside this room (the sealed repo's registry/rooms)"
+        except rooms.RoomError as e:
+            registry, registry_error = None, str(e)
+        ctx = {"stale_plan": facts["stale_plan"], "cycles": facts["cycles"], "requirements_digest": digest,
+               "root": root, "records": valid, "people": people, "approvals": facts["approvals"],
+               "registry": registry, "registry_error": registry_error}
+        facts["gates"] = gates.evaluate(valid["run"], ctx, gate_set if gate_set is not None else roomgates.room_gates())
     elif info.kind == "crm":
         for na_id, na in sorted(valid["next-action"].items()):
             b = _bucket(facts["work"], _label(na["owner"], people))

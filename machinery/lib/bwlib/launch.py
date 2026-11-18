@@ -17,8 +17,8 @@ import secrets
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import (claude_adapter, codex_adapter, controlfiles, jsonio, pin, policy, prelaunch, sessions, skillsgen, tmpguard,
-               tools)
+from . import (claude_adapter, codex_adapter, controlfiles, jsonio, pin, policy, prelaunch, roomkit, sessions, skillsgen,
+               tmpguard, tools)
 
 ENV_ALLOW = ("PATH", "HOME", "USER", "LOGNAME", "SHELL", "TERM", "COLORTERM", "LANG", "TMPDIR")
 PROMPTS = {"free": "Free session at the workspace root.", "research": "Research session from a typed brief.",
@@ -217,9 +217,13 @@ def build_plan(root, profile, room, cfg, config_dir, state_dir, environ, proc_ta
         except claude_adapter.AdapterError as e:
             raise LaunchError(str(e)) from None
     if not fresh:
+        try:   # a room carries the committed baseline (07a): exactly that `.claude/`, nothing planted
+            expected = roomkit.baseline_files(root) if profile == "room" else None
+        except roomkit.KitError as e:
+            raise LaunchError(str(e)) from None
         try:
             locate = controlfiles.tree_locator(root, env.pieces, env.sealed)
-            problems = prelaunch.check_dir(start, root / TEMPLATE, generated=locate,
+            problems = prelaunch.check_dir(start, root / TEMPLATE, generated=locate, expected=expected,
                                            require=("AGENTS.md",) if agent == "codex" else ())
         except (controlfiles.ControlFilesError, ValueError, OSError) as e:
             problems = ["the generated files could not be checked (%s). Next: ./machinery/bin/eng brain skills" % e]

@@ -39,7 +39,7 @@ def _plain_dir(p):
     return stat.S_ISDIR(st.st_mode)
 
 
-def _skill_problems(d, tree):
+def _skill_problems(d, tree, skip_claude=False):
     """Problems with `.claude/skills` and `.agents/skills` of directory `d` against the generated tree (None: none expected).
     A generated file that is MISSING is not a launch problem (the agent just has fewer skills; `eng audit` reports it): any
     extra file, a changed byte, a symlink or a special file is."""
@@ -49,7 +49,8 @@ def _skill_problems(d, tree):
     except (OSError, skillsgen.SkillsGenError) as e:
         return ["the generated skills in %s could not be compared (%s).%s" % (d.name, type(e).__name__, NEXT_GEN)]
     return ["%s in %s: %s.%s" % (line.split(": ", 1)[0], d.name, line.split(": ", 1)[1], NEXT_GEN) for line in found
-            if not line.endswith(": missing") and not line.endswith(": missing (not generated)")]
+            if not line.endswith(": missing") and not line.endswith(": missing (not generated)")
+            and not (skip_claude and line.startswith(skillsgen.CLAUDE_DIR + "/"))]
 
 
 def _check_files(d, tree, require):
@@ -71,7 +72,56 @@ def _check_files(d, tree, require):
     return out
 
 
-def _check_one(d, template_bytes, tree, require):
+NEXT_ROOM = (" Next: restore it with `git checkout -- .claude`, or refresh the room's baseline with `eng admin "
+             "room-baseline` (an admin step); a room's `.claude/` is exactly the committed baseline and nothing else.")
+
+
+def _baseline_found(claude):
+    """({relative path: bytes}, problems) for everything under a room's `.claude/`: plain files and plain directories only."""
+    found, problems = {}, []
+
+    def walk(base, rel):
+        try:
+            names = sorted(os.listdir(base))
+        except OSError:
+            problems.append("a folder inside .claude cannot be read")
+            return
+        for n in names:
+            p = base / n
+            r = "%s/%s" % (rel, n) if rel else n
+            try:
+                st = os.lstat(p)
+            except OSError:
+                problems.append("an entry inside .claude cannot be inspected")
+                continue
+            if stat.S_ISLNK(st.st_mode):
+                problems.append("a symlink inside .claude")
+            elif stat.S_ISDIR(st.st_mode):
+                walk(p, r)
+            elif stat.S_ISREG(st.st_mode) and st.st_nlink == 1:
+                try:
+                    found[r] = p.read_bytes()
+                except OSError:
+                    problems.append("a file inside .claude cannot be read")
+            else:
+                problems.append("a special file or hardlink inside .claude")
+    walk(claude, "")
+    return found, problems
+
+
+def _check_baseline(d, claude, expected):
+    found, problems = _baseline_found(claude)
+    out = ["%s in %s.%s" % (p, d.name, NEXT_ROOM) for p in problems]
+    changed = sum(1 for k, v in expected.items() if k in found and found[k] != v)
+    missing = sum(1 for k in expected if k not in found)
+    extra = sum(1 for k in found if k not in expected)
+    if changed or missing or extra:
+        out.append(".claude in %s differs from the room baseline (%d changed, %d missing, %d unexpected).%s"
+                   % (d.name, changed, missing, extra, NEXT_ROOM))
+    return out
+
+
+def _check_one(d, template_bytes, tree, require, expected=None):
     out = []
     for name in (".codex", ".mcp.json"):
         if os.path.lexists(d / name):
@@ -81,6 +131,8 @@ def _check_one(d, template_bytes, tree, require):
         st = os.lstat(c)
         if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode):
             out.append(".claude in %s is a symlink or not a directory.%s" % (d.name, NEXT))
+        elif expected is not None:
+            out += _check_baseline(d, c, expected)
         else:
             names = sorted(os.listdir(c))
             allowed = CLAUDE_ALLOWED + (GENERATED_ALLOWED if tree is not None else ())
@@ -105,13 +157,17 @@ def _check_one(d, template_bytes, tree, require):
             if odd:
                 out.append(".agents in %s holds entries other than the generated skills (found %d).%s" % (d.name, len(odd), NEXT_GEN))
     if not any("symlink or not a directory" in p for p in out):          # a link is already refused above
-        out += _skill_problems(d, tree)
+        # a room's `.claude/` (skills included) is judged against its committed baseline above, not against the generated set
+        out += _skill_problems(d, tree, skip_claude=expected is not None)
     if tree is not None:
         out += _check_files(d, tree, require)
     return out
 
 
-def check_dir(target, template_file, generated=None, require=()):
+def check_dir(target, template_file, generated=None, require=(), expected=None):
+    """Problems with the launch directory and its enclosing directories up to the git root. `expected` (a room's committed
+    baseline, `roomkit.baseline_files`) is the exact content the LAUNCH directory's `.claude/` must have; every enclosing
+    directory still holds at most the plain template (and the generated skills of a generated location)."""
     target = Path(target)
     if not target.is_dir():
         return ["the launch directory does not exist. Next: create it or check the room id."]
@@ -122,14 +178,14 @@ def check_dir(target, template_file, generated=None, require=()):
         d = d.parent
         dirs.append(d)
     problems = []
-    for x in dirs:
+    for i, x in enumerate(dirs):
         try:
             tree = generated(x) if generated is not None else None
         except Exception as e:                       # a locator that cannot generate must refuse, never wave through
             problems.append("the generated files for %s cannot be regenerated (%s).%s" % (x.name, e, NEXT_GEN))
             continue
         # `require` binds the launch directory's own git root (the piece); a room folder inside it needs nothing
-        problems += _check_one(x, template_bytes, tree, require if x == stop else ())
+        problems += _check_one(x, template_bytes, tree, require if x == stop else (), expected if i == 0 else None)
     return problems
 
 

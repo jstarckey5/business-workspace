@@ -45,6 +45,16 @@ class HumanActDirsAreDenied(support.TempCase):
         self.assertNotIn(str(room / "records" / "tasks"), w.deny_write)
         self.assertEqual(w.allow_write, [str(room)])
 
+    def test_the_room_profile_cannot_write_the_filed_inputs_provenance_or_the_raw_originals(self):
+        """07a: the intake record holds the digest G2 checks a quote's input against; a session that could rewrite it (or
+        add a record of its own) could make a quote exist."""
+        w = self.wall("room")
+        room = self.c.sealed / "rm_0001"
+        for rel in ("inputs/provenance", "inputs/raw"):
+            self.assertIn(str(room / rel), w.deny_write, rel)
+        self.assertNotIn(str(room / "inputs"), w.deny_write)           # the summaries folder stays writable
+        self.assertNotIn(str(room / "inputs" / "summaries"), w.deny_write)
+
     def test_the_legacy_top_level_names_stay_denied(self):
         w = self.wall("room")
         for n in ("approvals", "client-events", "runs"):

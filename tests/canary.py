@@ -99,7 +99,9 @@ def build(base, sealed_outside=False):
             _write(sealed / room / d / ".gitkeep", "")
         _write(sealed / "registry" / "rooms" / (room + ".yaml"), json.dumps(
             {"room": room, "aliases": ["Canary Co %s" % room[-1]], "domains": ["canary%s.invalid" % room[-1]],
-             "canaries": [can[key]], "owner": "jacob", "sensitivity": "normal", "synthetic": True}, indent=1) + "\n")
+             "canaries": [can[key]], "owner": "jacob", "partner": "jake", "sensitivity": "normal",
+             "reuse_ceiling": "none", "raw_policy": "summaries-only", "storage": "in-repo", "tags": ["canary"],
+             "referenceable": False, "synthetic": True}, indent=1) + "\n")
     _write(sealed / "rates.yaml", json.dumps({"build_hour": 1, "marker": can["rates"]}) + "\n")
     _commit(sealed, env)
 

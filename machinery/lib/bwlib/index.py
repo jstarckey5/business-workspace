@@ -47,7 +47,8 @@ TYPED_FIELDS = {
     "finding": ("severity",),
     "triage": ("finding", "disposition"),
     "run": ("result",),
-    "intake": ("kind", "size"),
+    "intake": ("kind", "size", "capture", "source"),
+    "frame": (),
     "contact": ("stage", "org"),
     "organisation": ("stage",),
     "interaction": ("direction", "channel", "date", "reply_kind"),
@@ -57,7 +58,8 @@ TYPED_FIELDS = {
     "draft": ("state", "unsubscribe_line"),
     "send-log": ("draft", "date"),
 }
-COUNTED = {"handoff": ("human_lines",), "meeting-prep": ("participants",), "draft": ("claims",)}
+COUNTED = {"handoff": ("human_lines",), "meeting-prep": ("participants",), "draft": ("claims",),
+           "frame": ("stakeholders", "dimensions", "assumptions")}
 TAG_FIELDS = {
     "requirement": ("kind",), "task": ("status",), "meeting-prep": ("capture_method",), "approval": ("kind",),
     "finding": ("severity",), "triage": ("disposition",), "run": ("result",), "intake": ("kind",),
@@ -67,7 +69,7 @@ TAG_FIELDS = {
 # fields that hold ids of other records (arrays of id patterns, or one id pattern)
 REQUIRES = {
     "task": ("depends_on",), "triage": ("finding",), "handoff": ("based_on_handoffs",), "contact": ("org",),
-    "interaction": ("contact",), "next-action": ("contact",), "consent": ("contact",),
+    "interaction": ("contact",), "next-action": ("contact",), "consent": ("contact",), "intake": ("consent_prep",),
     "draft": ("contact", "claims"), "send-log": ("draft",),
 }
 _SAFE_TOKEN = re.compile(r"[A-Za-z0-9_.:+-]{1,40}")
@@ -118,7 +120,10 @@ def summarize(typ, rec):
     elif typ == "run":
         s = "Run: %s" % t["result"]
     elif typ == "intake":
-        s = "Input: %s, %s bytes" % (t["kind"], t["size"])
+        s = "Input: %s, %s bytes" % (t["kind"], t["size"]) if "size" in t else "Input: %s, no file" % t["kind"]
+    elif typ == "frame":
+        s = "Frame: %d stakeholder(s), %d dimension(s), %d assumption(s)" % (n["stakeholders"], n["dimensions"],
+                                                                           n["assumptions"])
     elif typ == "contact":
         s = "Contact: stage %s, org %s" % (t["stage"], t["org"])
     elif typ == "organisation":

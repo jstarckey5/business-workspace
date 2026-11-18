@@ -279,13 +279,18 @@ def _run(o, deps):
 
         # stage, then the LEAK check: it blocks everything, wip included
         rel = os.path.relpath(os.path.realpath(target), os.path.realpath(repo))
-        add = _git(deps, repo, "add", "-A", "--", rel)
+        staged_paths = [rel]
+        if info.kind == "room":      # the room's registry entry (spec 07a) travels with the room, so a clone can open it
+            regf = Path(repo) / "registry" / "rooms" / ("%s.yaml" % info.scope)
+            if regf.is_file() and not regf.is_symlink():
+                staged_paths.append(os.path.relpath(os.path.realpath(regf), os.path.realpath(repo)))
+        add = _git(deps, repo, "add", "-A", "--", *staged_paths)
         if add.returncode != 0:
             raise Refusal("git add failed. Next: eng doctor")
         try:
             findings, notices = deps.leak(repo, deps.root, git=deps.git_path())
         except Exception as e:  # fail closed: a scanner that cannot run is a block, never a pass
-            _git(deps, repo, "reset", "-q", "--", rel)
+            _git(deps, repo, "reset", "-q", "--", *staged_paths)
             _forget(created)
             raise Refusal("the leak check could not run (%s), so nothing was committed or pushed. Next: ./machinery/bin/eng "
                           "doctor" % type(e).__name__, EXIT_LEAK) from None
@@ -293,7 +298,7 @@ def _run(o, deps):
             deps.err.write("note: %s\n" % n)
         if findings:
             from . import scan
-            _git(deps, repo, "reset", "-q", "--", rel)
+            _git(deps, repo, "reset", "-q", "--", *staged_paths)
             _forget(created)
             deps.err.write(scan.format_findings(findings) + "\n")
             raise Refusal("%d leak finding(s): nothing was committed or pushed, not even to wip. The scan never prints "
@@ -303,7 +308,7 @@ def _run(o, deps):
         if staged.returncode != 0:
             c = _git(deps, repo, "commit", "-q", "-m", "close: %s %s" % (person, scope))
             if c.returncode != 0:
-                _git(deps, repo, "reset", "-q", "--", rel)
+                _git(deps, repo, "reset", "-q", "--", *staged_paths)
                 _forget(created)
                 raise Refusal("the commit was refused (a commit hook, usually, which counts as a leak failure): nothing "
                               "was pushed. Next: read the message above, fix the files and run eng close again", EXIT_LEAK)

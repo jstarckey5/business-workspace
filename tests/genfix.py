@@ -8,14 +8,14 @@ from pathlib import Path
 from tests import brainfix, support
 
 PLAYBOOK = ("---\nname: frame\ndescription: Start the framing playbook: one question at a time, then stop.\n"
-            "invocation: explicit\nread_only: false\nscope: piece\ntags: [playbook]\n"
+            "invocation: explicit\nread_only: false\nscope: piece\ntags: [playbook, clients]\n"
             "cost_note: Runs only when the operator names it.\n---\n# Frame\n\nBody of frame.\n")
 NEW_PIECE = ("---\nname: new-piece\ndescription: Propose a new piece; the operator runs the script.\n"
              "invocation: explicit\nread_only: false\nscope: root\ntags: [admin]\n"
              "cost_note: Runs only when the operator names it.\n---\n# New piece\n\nBody of new-piece.\n")
 # a skill folder named like a scanner-guarded directory: its generated path trips the forbidden-filename rule
 RESEARCH = ("---\nname: research\ndescription: Prospect research playbook for the outreach piece.\n"
-            "invocation: explicit\nread_only: false\nscope: piece\ntags: [playbook]\n"
+            "invocation: explicit\nread_only: false\nscope: piece\ntags: [playbook, clients]\n"
             "cost_note: Runs only when the operator names it.\n---\n# Research\n\nBody of research.\n")
 
 
