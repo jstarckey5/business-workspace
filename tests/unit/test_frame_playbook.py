@@ -168,7 +168,7 @@ class FirstPromptTests(unittest.TestCase):
     def test_a_slash_anywhere_else_or_a_path_is_still_refused(self):
         for bad in ("/frame /etc/passwd", "/frame rm_0001 and /Users/x", "frame /x", "//frame", "/../x", "/Frame rm_1",
                     "/frame\nrm_1", "/frame rm_1 @file", " /frame rm_1", "/fr ame/x", "/" , "/frame-" + "x" * 60,
-                    "/frame\trm_1"):
+                    "/frame\trm_1", "/frame rm_1\r", "/frame rm_1\x00", "/frame \x1b[31m"):
             with self.assertRaises(claude_adapter.AdapterError, msg=repr(bad)):
                 claude_adapter.check_prompt(bad)
 

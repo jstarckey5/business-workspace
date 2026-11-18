@@ -90,7 +90,7 @@ def _abs(label, p):
 
 
 # an explicit-only playbook is started by its slash command (spec 07a): one leading `/<name>`, then plain words
-SLASH_COMMAND = re.compile(r"/[a-z][a-z0-9-]{0,39}(?: [^/@\n\t]*)?")
+SLASH_COMMAND = re.compile(r"/[a-z][a-z0-9-]{0,39}(?: [^/@\x00-\x1f\x7f]*)?")
 
 
 def check_prompt(prompt):
