@@ -173,5 +173,33 @@ class EngagementLetterChecklistTests(unittest.TestCase):
             self.assertIn(words[0], cli_verbs(), words)
 
 
+class OwnerChecklistTests(unittest.TestCase):
+    """docs/checklists/07d.md: the owner-run half. Never faked: every Result cell is blank, and what is NOT built says so."""
+
+    def setUp(self):
+        self.t = text(REPO / "docs" / "checklists" / "07d.md")
+
+    def test_it_exists_and_no_result_cell_is_filled_in(self):
+        self.assertGreater(len(self.t), 3000)
+        rows = [l for l in self.t.splitlines() if l.startswith("|") and not l.startswith("|---") and "Step" not in l]
+        self.assertGreaterEqual(len(rows), 10)
+        for row in rows:
+            cells = [c.strip() for c in row.strip("|").split("|")]
+            self.assertEqual(cells[1:], [""] * (len(cells) - 1), row)
+
+    def test_every_eng_command_in_it_names_a_real_verb(self):
+        for words in commands(self.t):
+            self.assertIn(words[0], cli_verbs(), words)
+
+    def test_what_is_not_built_is_said_and_matches_the_code(self):
+        self.assertIn("install-wall", self.t)
+        self.assertIn("install-wall", approve.UNBUILT_ADMIN)          # still unbuilt: if it gets built, this line must go
+        self.assertIn("not built", self.t.lower())
+        self.assertIn("02c", self.t)
+
+    def test_it_says_the_builder_ran_none_of_it(self):
+        self.assertRegex(self.t.lower(), r"builder ran none")
+
+
 if __name__ == "__main__":
     unittest.main()
