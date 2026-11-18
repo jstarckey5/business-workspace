@@ -1,23 +1,20 @@
 """`eng doctor`: onboarding and health check. One fix per line. Read-only for the tree and the config."""
-import datetime as dt
 import json
 import os
 import re
 import shutil
-import stat
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-from . import (agentsmd, claude_adapter, clock, controlfiles, gitconfigcheck, maintenance, paths, pieces, policy, prepush, procs, runner,
-               sessions, tools, vendorsums)
+from . import (agentsmd, claude_adapter, clock, controlfiles, gitconfigcheck, maintenance, ops, paths, pieces, policy, prepush, procs,
+               runner, sessions, tools, vendorsums)
 
 GIT_FALLBACK = "/usr/bin/git"
 GIT_HOOKS = ("pre-commit", "pre-merge-commit", "pre-push")
 AGENT_HOOKS = tuple(claude_adapter.HOOK_EVENTS)      # UserPromptSubmit, Stop (the PostToolUse fence is spec 07a)
 HOOK_MARKERS = GIT_HOOKS + AGENT_HOOKS               # one marker per hook, each proved below; docs/hooks.md lists them
-BACKUP_STALE_DAYS = 14
 PLANTED = "gh" + "p_" + "aB3dE5gH7jK9mN1pQ3sT5vW7yZ9bC1dE3fG5"   # built from fragments: the scanner is strict
 
 
@@ -484,22 +481,15 @@ def check_unclosed(rep, state_dir):
 
 
 def _backup_state(state_dir, today):
-    try:
-        f = Path(state_dir) / "backup.json"
-        lst = os.lstat(f)
-        if stat.S_ISLNK(lst.st_mode) or not stat.S_ISREG(lst.st_mode) or lst.st_size > 4096:
-            return None
-        v = json.loads(f.read_text())["verified"]
-        if not isinstance(v, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
-            return None
-        return v, (today - dt.date.fromisoformat(v)).days
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
+    """(date text, days ago) of the last verified backup, else None. The reader is `ops.backup_dates`, which reads the keys that
+    `eng backup` really writes (`last_verified`; the older `verified` still counts) and ignores a hostile or future-dated file."""
+    d = ops.backup_dates(state_dir, today)["last_verified"]
+    return None if d is None else (d.isoformat(), (today - d).days)
 
 
 def check_maintenance(rep, state_dir, today=None):
-    """Maintenance due (the weekly audit, spec 03) and backup status (the weekly encrypted bundle and its restore drill
-    are spec 11; until then nothing writes `backup.json`, so it reads "none verified yet")."""
+    """Maintenance due (the weekly audit, spec 03) and backup status (the weekly encrypted bundle and its restore test are
+    `eng backup`; before the first one it reads "none verified yet")."""
     today = today or clock.today()
     line = maintenance.line(state_dir, today)
     if maintenance.audit_state(state_dir, today).status == "ok":
@@ -509,10 +499,9 @@ def check_maintenance(rep, state_dir, today=None):
         rep.warn(text, nxt or None)
     b = _backup_state(state_dir, today)
     if b is None:
-        rep.info("backup: none verified yet (the weekly encrypted bundle and restore drill are built in spec 11; required "
-                 "before real data)")
-    elif b[1] > BACKUP_STALE_DAYS:
-        rep.warn("backup: last verified %s (%d days ago)" % b, "make a fresh encrypted bundle and run its restore drill")
+        rep.info("backup: none verified yet (required before real data: eng backup create, verify, restore)")
+    elif b[1] >= ops.BACKUP_DUE_DAYS:
+        rep.warn("backup: last verified %s (%d days ago)" % b, "make a fresh encrypted bundle and run its restore test (eng backup)")
     else:
         rep.ok("backup: last verified %s (%d days ago)" % b)
 
@@ -595,12 +584,22 @@ def check_enforcement(rep, root, cfg):
                  "accidents and the spellings we know, they do not stop a tricked session (DESIGN 2.4)")
 
 
+def record_run(rep, state_dir, today=None):
+    """Remember this run (a date and whether it failed) so `eng status` can say the weekly doctor is due. A state folder that
+    cannot be written is a warning, never a failure of the doctor itself."""
+    try:
+        ops.record_doctor(state_dir, today or clock.today(), fails=1 if rep.failed else 0)
+    except ops.OpsError as e:
+        rep.warn("the doctor run could not be recorded for the weekly reminder (%s)" % e, "check the permissions of the state folder")
+
+
 def run(root=None, skip_tests=False, online=False):
     root = Path(root or paths.tool_root())
     cfg_dir, state_dir = paths.config_dir(), paths.state_dir()
     rep = Report()
     cfg = check_tools(rep, cfg_dir)
     if cfg:
+        ops.check_versions(rep, cfg, root)
         check_permissions(rep, cfg_dir, state_dir)
         check_hooks(rep, root, cfg)
         cloned = check_pieces(rep, root, cfg)
@@ -641,5 +640,6 @@ def run(root=None, skip_tests=False, online=False):
     check_generated(rep, root, cfg)
     if not skip_tests:
         run_unit_tests(rep, root)
+    record_run(rep, state_dir)
     print(rep.text())
     return 1 if rep.failed else 0
