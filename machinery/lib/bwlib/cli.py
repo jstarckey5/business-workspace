@@ -101,6 +101,8 @@ def cmd_setup_record(argv):
         wrapper.write(root / "machinery" / "bin" / "engctl", cfg["python"]["path"], str(root), verb="engctl")
         # the separate wrapper for the human-act verbs: no model profile allowlists it (DESIGN 2.6)
         wrapper.write(root / "machinery" / "bin" / "eng-approve", cfg["python"]["path"], str(root), verb="approve")
+        # the dedicated context-shop binary (spec 05a): its own entry point, so no other `eng` form is reachable through it
+        wrapper.write(root / "machinery" / "bin" / "ctx", cfg["python"]["path"], str(root), entry="ctx.py")
         sentinel.ensure(paths.config_dir())  # DESIGN 2.6 layer 2: a file every model profile denies; never overwritten
         pieces.ensure_registry(root)
     except (ValueError, KeyError, OSError) as e:
@@ -292,7 +294,11 @@ def cmd_status(argv):
 
 
 def cmd_index(argv):
-    """`eng index build [<container>]`: compile the card index into `<container>/.derived/index.json`."""
+    """`eng index build [<container>]`: compile the card index into `<container>/.derived/index.json`.
+    `eng index ctx [<folder>]` (spec 05a) compiles the context shop's index for that folder's profile class."""
+    if argv and argv[0] == "ctx":
+        from . import ctxindex
+        return ctxindex.cmd(argv[1:], paths.tool_root(), os.getcwd())
     if not argv or argv[0] != "build" or len(argv) > 2:
         print("usage: eng index build [<container folder>]", file=sys.stderr)
         return 2

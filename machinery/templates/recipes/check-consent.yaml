@@ -1,0 +1,12 @@
+{
+  "id": "check-consent",
+  "piece": "pc_business",
+  "task_class": "consent",
+  "time_class": "quick",
+  "triggers": ["consent", "unsubscribe", "suppress", "opt-out", "legal"],
+  "needs": [
+    {"need": "do-not-contact records", "type": "consent", "tags": ["do-not-contact"], "required": true},
+    {"need": "unsubscribe records", "type": "consent", "tags": ["unsubscribe"], "required": true},
+    {"need": "consent basis records", "type": "consent", "tags": ["basis"], "required": false}
+  ]
+}

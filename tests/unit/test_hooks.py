@@ -172,7 +172,8 @@ class SourceScanTests(unittest.TestCase):
     """N1 (ADR 0003): no generated hook and no hook script may print an allow decision."""
 
     def test_no_hook_source_can_print_a_permission_decision_or_an_allow(self):
-        for f in [SCRIPTS / "prompt_warn.py", SCRIPTS / "stop_guard.py", support.ROOT / "machinery" / "lib" / "bwlib" / "hooks.py"]:
+        for f in [SCRIPTS / "prompt_warn.py", SCRIPTS / "stop_guard.py", SCRIPTS / "session_start.py",
+                  support.ROOT / "machinery" / "lib" / "bwlib" / "hooks.py"]:
             text = f.read_text()
             for line in text.splitlines():
                 code = line.split("#")[0]
@@ -181,7 +182,7 @@ class SourceScanTests(unittest.TestCase):
                 self.assertNotRegex(code, r"""["']permissionDecision["']""", (f.name, line))
 
     def test_the_scripts_never_exit_with_a_variable_status(self):
-        for f in (SCRIPTS / "prompt_warn.py", SCRIPTS / "stop_guard.py"):
+        for f in (SCRIPTS / "prompt_warn.py", SCRIPTS / "stop_guard.py", SCRIPTS / "session_start.py"):
             exits = [l.strip() for l in f.read_text().splitlines() if "sys.exit" in l]
             self.assertEqual(exits, ["sys.exit(0)"], f.name)
 
@@ -206,7 +207,7 @@ class ScriptProcessTests(support.TempCase):
         return [json.loads(l) for l in f.read_text().splitlines()] if f.exists() else []
 
     def test_both_scripts_exit_zero_on_garbage_and_on_nothing(self):
-        for name in ("prompt_warn.py", "stop_guard.py"):
+        for name in ("prompt_warn.py", "stop_guard.py", "session_start.py"):
             for stdin in ("", "not json", '{"prompt": 1}', "\x00\x01"):
                 r = self.run_script(name, stdin)
                 self.assertEqual(r.returncode, 0, (name, stdin, r.stderr))

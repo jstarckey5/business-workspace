@@ -1,0 +1,13 @@
+{
+  "id": "plan-the-next-step",
+  "piece": "pc_clients",
+  "task_class": "plan",
+  "time_class": "quick",
+  "triggers": ["next", "tasks", "overdue", "handoff", "continue"],
+  "needs": [
+    {"need": "open tasks", "type": "task", "tags": ["open"], "required": true},
+    {"need": "blocked tasks", "type": "task", "tags": ["blocked"], "required": false},
+    {"need": "the last handoff", "type": "handoff", "tags": [], "required": true},
+    {"need": "findings to triage", "type": "finding", "tags": [], "required": false}
+  ]
+}

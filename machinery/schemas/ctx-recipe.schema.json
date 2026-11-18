@@ -1,0 +1,29 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ctx-recipe",
+  "description": "A recipe template of the context shop (spec 05a; DESIGN 6.3): the needs list of a routine task class. Every need names a record type or a tag (no free text). `piece` is a registered piece id or `any`. `triggers` are the words the cheap router (a script, no model, no names) looks for in a request. bwlib/ctxcards.py checks the counts (1 to 12 needs, at most 12 triggers, at most 4 tags per need) and that a need names a type or a tag, which the vendored validator cannot express.",
+  "type": "object",
+  "required": ["id", "piece", "task_class", "time_class", "triggers", "needs"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9-]{1,40}$"},
+    "piece": {"type": "string", "pattern": "^(any|pc_[a-z][a-z0-9_]{1,23})$"},
+    "task_class": {"type": "string", "pattern": "^[a-z][a-z0-9-]{1,40}$"},
+    "time_class": {"enum": ["quick", "deep"]},
+    "triggers": {"type": "array", "items": {"type": "string", "pattern": "^[a-z][a-z0-9-]{2,24}$"}},
+    "needs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["need", "type", "tags", "required"],
+        "additionalProperties": false,
+        "properties": {
+          "need": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9 ,.'()/-]{0,79}$"},
+          "type": {"type": ["string", "null"], "pattern": "^[a-z][a-z0-9-]{1,30}$"},
+          "tags": {"type": "array", "items": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:+-]{0,39}$"}},
+          "required": {"type": "boolean"}
+        }
+      }
+    }
+  }
+}
