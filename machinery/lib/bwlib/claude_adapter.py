@@ -7,6 +7,7 @@ Forms are the ones spikes 01a verified on 2.1.287 (ADR 0002, 0006): `--setting-s
 """
 import os
 import re
+from pathlib import Path
 
 from . import policy
 
@@ -18,7 +19,50 @@ class AdapterError(ValueError):
     pass
 
 
-def build_settings(wall, cwd, root=None):
+# The agent hooks of spec 04b (the commit and push hooks are shell scripts in .githooks). Generated here, into the
+# per-launch settings file ONLY: never a hook entry in a committed `.claude/settings.json` (the wall is not installed in
+# the builder's own folder), and the pre-launch check refuses any other hook source. Form (ADR 0003 R5, N4, N5): every
+# path quoted, absolute interpreter, `-I`, and `|| exit 0` because python exits 2 when it cannot open its script and
+# exit 2 on these events has effects other than on PreToolUse.
+HOOK_EVENTS = {"UserPromptSubmit": ("prompt_warn.py", 5), "Stop": ("stop_guard.py", 10)}
+HOOK_COMMAND = re.compile(r'^"(/[^"\n\0]+)" -I "(/[^"\n\0]+)" \|\| exit 0$')
+
+
+def hook_settings(python, root):
+    """The `hooks` object for the generated settings: {event: [{"hooks": [{"type", "command", "timeout"}]}]}."""
+    for label, p in (("interpreter", python), ("root", root)):
+        if not isinstance(p, (str, Path)) or not str(p).startswith("/") or any(c in str(p) for c in '"\n\0'):
+            raise AdapterError("the hook %s must be an absolute path without quotes or line breaks" % label)
+    out = {}
+    for event, (script, timeout) in HOOK_EVENTS.items():
+        path = str(Path(root) / "machinery" / "hooks" / script)
+        out[event] = [{"hooks": [{"type": "command", "command": '"%s" -I "%s" || exit 0' % (python, path),
+                                  "timeout": timeout}]}]
+    return out
+
+
+def hooks_problems(hooks):
+    """Problems with a `hooks` object that does not have exactly the shape `hook_settings` makes."""
+    if not isinstance(hooks, dict) or not hooks:
+        return ["hooks must be a non-empty object"]
+    out = []
+    for event, entries in hooks.items():
+        if event not in HOOK_EVENTS:
+            out.append("a hook for an event that is not approved")
+            continue
+        ok = (isinstance(entries, list) and len(entries) == 1 and isinstance(entries[0], dict) and set(entries[0]) == {"hooks"}
+              and isinstance(entries[0]["hooks"], list) and len(entries[0]["hooks"]) == 1)
+        if not ok:
+            out.append("the %s hook has an unexpected shape" % event)
+            continue
+        h = entries[0]["hooks"][0]
+        if (not isinstance(h, dict) or set(h) != {"type", "command", "timeout"} or h["type"] != "command"
+                or not isinstance(h["command"], str) or not HOOK_COMMAND.match(h["command"])):
+            out.append("the %s hook command is not in the verified quoted absolute form" % event)
+    return out
+
+
+def build_settings(wall, cwd, root=None, hooks=None):
     fs = {"denyRead": list(wall.deny_read), "denyWrite": list(wall.deny_write)}
     if wall.allow_read:
         fs["allowRead"] = list(wall.allow_read)
@@ -27,13 +71,16 @@ def build_settings(wall, cwd, root=None):
     allow = list(policy.bash_allow_rules(wall))
     if "Edit" in wall.tools or "Write" in wall.tools:
         allow.append("Edit(/%s/**)" % os.path.normpath(str(cwd)))
-    return {
+    settings = {
         "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": bool(wall.bash_auto_allow),
                     "allowUnsandboxedCommands": False,
                     "filesystem": fs},
         "disableClaudeAiConnectors": True,
         "permissions": {"defaultMode": "dontAsk", "deny": policy.permission_denies(wall), "allow": allow},
     }
+    if hooks:
+        settings["hooks"] = hooks
+    return settings
 
 
 def _abs(label, p):

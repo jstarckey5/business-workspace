@@ -199,10 +199,22 @@ def _walk(obj, path=()):
             yield from _walk(v, path + (i,))
 
 
-def check_settings(settings):
-    """Refuse keys that open an escape hatch in a settings dict (generated or project)."""
+def check_settings(settings, approved_hooks=None):
+    """Refuse keys that open an escape hatch in a settings dict (generated or project). Hooks are refused unless they are
+    EXACTLY `approved_hooks` (the dict `claude_adapter.hook_settings` generated for this launch, spec 04b) and that dict is
+    itself in the verified form: a hook from any other source, or any alteration of one, is a refusal."""
+    from . import claude_adapter
     out = []
-    for path, val in _walk(settings):
+    hooks = settings.get("hooks") if isinstance(settings, dict) else None
+    if hooks:
+        if approved_hooks is None:
+            out.append("settings define hooks; hooks come only from the per-launch generator (spec 04b)")
+        elif hooks != approved_hooks:
+            out.append("settings define hooks that are not the approved ones")
+        else:
+            out += claude_adapter.hooks_problems(hooks)
+    rest = {k: v for k, v in settings.items() if k != "hooks"} if isinstance(settings, dict) else settings
+    for path, val in _walk(rest):
         key = path[-1]
         if key == "excludedCommands":
             out.append("settings contain excludedCommands (commands that run outside the sandbox)")

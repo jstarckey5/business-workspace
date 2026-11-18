@@ -1,14 +1,24 @@
 """`eng doctor`: onboarding and health check. One fix per line. Read-only for the tree and the config."""
+import datetime as dt
+import json
 import os
+import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-from . import agentsmd, controlfiles, paths, pieces, policy, runner, tools, vendorsums
+from . import (agentsmd, claude_adapter, clock, controlfiles, maintenance, paths, pieces, policy, prepush, procs, runner,
+               sessions, tools, vendorsums)
 
 GIT_FALLBACK = "/usr/bin/git"
+GIT_HOOKS = ("pre-commit", "pre-merge-commit", "pre-push")
+AGENT_HOOKS = tuple(claude_adapter.HOOK_EVENTS)      # UserPromptSubmit, Stop (the PostToolUse fence is spec 07a)
+HOOK_MARKERS = GIT_HOOKS + AGENT_HOOKS               # one marker per hook, each proved below; docs/hooks.md lists them
+BACKUP_STALE_DAYS = 14
+PLANTED = "gh" + "p_" + "aB3dE5gH7jK9mN1pQ3sT5vW7yZ9bC1dE3fG5"   # built from fragments: the scanner is strict
 
 
 class Report:
@@ -116,46 +126,359 @@ def check_identity(rep, root, cfg, repos):
 
 
 def check_hooks(rep, root, cfg):
-    hook = root / ".githooks" / "pre-commit"
     hp = _git(cfg, "config", "--local", "--get", "core.hooksPath", cwd=root).stdout.strip()
     if not hp or os.path.realpath(os.path.join(str(root), hp)) != os.path.realpath(str(root / ".githooks")):
         rep.fail("git hooks path is not set to .githooks in the main repo", "./setup.sh")
-    if not (hook.is_file() and os.access(hook, os.X_OK)):
-        rep.fail("hook .githooks/pre-commit is missing or not executable", "chmod +x .githooks/pre-commit")
+    for name in GIT_HOOKS:
+        hook = root / ".githooks" / name
+        if not (hook.is_file() and os.access(hook, os.X_OK)):
+            rep.fail("hook .githooks/%s is missing or not executable" % name, "chmod +x .githooks/%s" % name)
     if not (root / "machinery" / "bin" / "eng").is_file():
         rep.fail("the eng wrapper is missing", "./setup.sh")
 
 
+def _marker_lines(marker):
+    try:
+        return Path(marker).read_text().splitlines()
+    except OSError:
+        return []
+
+
+def _proof_git_hooks(rep, root, cfg, scratch, env):
+    """pre-commit, pre-merge-commit and pre-push, each by its own marker: it fires, and it blocks a planted secret
+    without printing it. Returns False when pre-commit never fired (the later proofs would prove nothing)."""
+    def g(*a, e=None):
+        return _git(cfg, *a, cwd=scratch, env=e or env)
+    g("init", "-q", "-b", "main")
+    for k, v in (("user.name", tools.OWNER), ("user.email", cfg.get("commit_email") or "x@example.invalid"),
+                 ("core.hooksPath", str(root / ".githooks"))):
+        g("config", "--local", k, v)
+    marker = scratch / "marker file"
+    (scratch / "ok.txt").write_text("hello\n")
+    g("add", "--", "ok.txt")
+    r = g("commit", "-q", "-m", "proof", e=dict(env, BW_HOOK_MARKER=str(marker)))
+    if r.returncode == 0 and "pre-commit fired" in _marker_lines(marker):
+        rep.ok("pre-commit hook fired on a scratch commit")
+    else:
+        rep.fail("pre-commit hook did not fire (or the commit failed) in a scratch repo; "
+                 "a hook that never runs gives false safety", "./setup.sh, then check .githooks/pre-commit")
+        return False
+    (scratch / "leak.txt").write_text("k = %s\n" % PLANTED)
+    g("add", "--", "leak.txt")
+    r = g("commit", "-q", "-m", "must be blocked")
+    if r.returncode != 0 and PLANTED not in (r.stdout + r.stderr):
+        rep.ok("pre-commit hook blocked a planted secret without printing it")
+    else:
+        rep.fail("pre-commit hook did NOT block a planted secret (or printed it)",
+                 "./setup.sh, then check machinery/lib/bwlib/scan.py")
+    g("reset", "-q", "--hard", "HEAD")
+    g("clean", "-fdq")
+
+    # pre-merge-commit: a real (non-fast-forward) merge, then a merge that brings in a secret committed past the commit hook
+    g("checkout", "-q", "-b", "side")
+    (scratch / "side.txt").write_text("side\n")
+    g("add", "--", "side.txt")
+    g("commit", "-q", "-m", "side")
+    g("checkout", "-q", "main")
+    (scratch / "main2.txt").write_text("main\n")
+    g("add", "--", "main2.txt")
+    g("commit", "-q", "-m", "main moves")
+    mm = scratch / "merge marker"
+    r = g("merge", "--no-ff", "--no-edit", "side", e=dict(env, BW_HOOK_MARKER=str(mm)))
+    if r.returncode == 0 and "pre-merge-commit fired" in _marker_lines(mm):
+        rep.ok("pre-merge-commit hook fired on a scratch merge")
+        g("checkout", "-q", "-b", "leaky")
+        (scratch / "leak2.txt").write_text("k = %s\n" % PLANTED)
+        g("add", "--", "leak2.txt")
+        g("commit", "-q", "--no-verify", "-m", "past the commit hook")
+        g("checkout", "-q", "main")
+        (scratch / "main3.txt").write_text("main again\n")
+        g("add", "--", "main3.txt")
+        g("commit", "-q", "-m", "main moves again")
+        r = g("merge", "--no-ff", "--no-edit", "leaky")
+        if r.returncode != 0 and PLANTED not in (r.stdout + r.stderr):
+            rep.ok("pre-merge-commit hook blocked a planted secret without printing it")
+        else:
+            rep.fail("pre-merge-commit hook did NOT block a planted secret (or printed it)",
+                     "check .githooks/pre-merge-commit and machinery/lib/bwlib/scan.py")
+        g("merge", "--abort")
+        g("reset", "-q", "--hard", "HEAD")
+    else:
+        rep.fail("pre-merge-commit hook did not fire on a scratch merge; git runs no pre-commit hook for a merge commit",
+                 "./setup.sh, then check .githooks/pre-merge-commit")
+        g("merge", "--abort")
+
+    # pre-push: a clean push to a wip branch of a local bare remote fires it; a secret committed past the commit hook is
+    # refused even on wip (leak failures block every push). A file remote: the hook makes no GitHub call.
+    origin = scratch / "origin.git"
+    g("init", "-q", "--bare", "-b", "main", str(origin))
+    g("remote", "add", "origin", str(origin))
+    pm = scratch / "push marker"
+    r = g("push", "-q", "origin", "main:refs/heads/wip/doctor/proof", e=dict(env, BW_HOOK_MARKER=str(pm)))
+    if r.returncode == 0 and "pre-push fired" in _marker_lines(pm):
+        rep.ok("pre-push hook fired on a scratch push")
+        g("checkout", "-q", "-b", "pushleak")
+        (scratch / "leak3.txt").write_text("k = %s\n" % PLANTED)
+        g("add", "--", "leak3.txt")
+        g("commit", "-q", "--no-verify", "-m", "past the commit hook")
+        r = g("push", "-q", "origin", "pushleak:refs/heads/wip/doctor/leak")
+        if r.returncode != 0 and PLANTED not in (r.stdout + r.stderr):
+            rep.ok("pre-push hook blocked a planted secret (even on wip) without printing it")
+        else:
+            rep.fail("pre-push hook did NOT block a planted secret (or printed it)",
+                     "check .githooks/pre-push and machinery/lib/bwlib/prepush.py")
+    else:
+        rep.fail("pre-push hook did not fire on a scratch push (or the push failed); without it a leak could be pushed",
+                 "./setup.sh, then check .githooks/pre-push")
+    return True
+
+
+def _proof_agent_hooks(rep, root, cfg, scratch, env):
+    """UserPromptSubmit and Stop: run the EXACT command the launcher writes into the per-launch settings, through a shell
+    as Claude does, with a throwaway state directory, and look for the marker and the per-event behaviour."""
+    py = (cfg.get("python") or {}).get("path")
+    if not py:
+        rep.fail("no interpreter is recorded, so the agent hooks cannot be generated or proved", "./setup.sh")
+        return
+    try:
+        hooks = claude_adapter.hook_settings(py, root)
+    except claude_adapter.AdapterError as e:
+        rep.fail("the agent hook commands cannot be generated (%s)" % e, "./setup.sh")
+        return
+    state = scratch / "hook state"
+    probes = {"UserPromptSubmit": json.dumps({"prompt": "hello", "permission_mode": "default"}), "Stop": "this is not json"}
+    for event in AGENT_HOOKS:
+        marker = scratch / ("marker %s" % event)
+        cmd = hooks[event][0]["hooks"][0]["command"]
+        r = subprocess.run(["/bin/sh", "-c", cmd], input=probes[event], capture_output=True, text=True,
+                           env=dict(env, BW_HOOK_MARKER=str(marker), BW_STATE_DIR=str(state)), timeout=60)
+        if r.returncode != 0 or ("%s fired" % event) not in _marker_lines(marker):
+            rep.fail("%s hook did not fire (or exited non-zero) when run exactly as the launcher configures it; a hook "
+                     "that never runs gives false safety" % event,
+                     "./setup.sh, then check machinery/hooks and eng admin repin")
+            continue
+        rep.ok("%s hook fired as the launcher configures it" % event)
+        if event == "UserPromptSubmit":
+            try:
+                said = json.loads(r.stdout).get("systemMessage", "")
+            except ValueError:
+                said = ""
+            if "permission mode" in said:
+                rep.ok("UserPromptSubmit hook warns and blocks nothing (warn-only)")
+            else:
+                rep.fail("UserPromptSubmit hook did not warn about a prompt in the wrong permission mode",
+                         "check machinery/lib/bwlib/hooks.py")
+        else:
+            blocked = state / "hooks" / "blocked.jsonl"
+            if blocked.is_file() and "internal-error" in blocked.read_text():
+                rep.ok("Stop crash policy: exit 0 and a BLOCKED record (a crash neither loops the session nor goes unseen)")
+            else:
+                rep.fail("Stop hook crashed without leaving a BLOCKED record", "check machinery/lib/bwlib/hooks.py")
+
+
 def hook_proof(rep, root, cfg):
-    """Marker-per-hook proof: the real hook fires on a commit and blocks a planted secret."""
+    """Marker-per-hook proof for EVERY hook (docs/hooks.md): a scratch repository and a throwaway state directory, so the
+    real tree, remote and state are untouched. A hook that never runs gives false safety, so each one must show its marker."""
     scratch = Path(tempfile.mkdtemp(prefix="bw doctor "))
     try:
         env = _isolated_env()
-        _git(cfg, "init", "-q", "-b", "main", cwd=scratch, env=env)
-        for k, v in (("user.name", tools.OWNER), ("user.email", cfg.get("commit_email") or "x@example.invalid"),
-                     ("core.hooksPath", str(root / ".githooks"))):
-            _git(cfg, "config", "--local", k, v, cwd=scratch, env=env)
-        marker = scratch / "marker file"
-        (scratch / "ok.txt").write_text("hello\n")
-        _git(cfg, "add", "--", "ok.txt", cwd=scratch, env=env)
-        r = _git(cfg, "commit", "-q", "-m", "proof", cwd=scratch, env=dict(env, BW_HOOK_MARKER=str(marker)))
-        if r.returncode == 0 and marker.exists() and "pre-commit fired" in marker.read_text():
-            rep.ok("pre-commit hook fired on a scratch commit")
-        else:
-            rep.fail("pre-commit hook did not fire (or the commit failed) in a scratch repo; "
-                     "a hook that never runs gives false safety", "./setup.sh, then check .githooks/pre-commit")
-            return
-        token = "gh" + "p_" + "aB3dE5gH7jK9mN1pQ3sT5vW7yZ9bC1dE3fG5"
-        (scratch / "leak.txt").write_text("k = %s\n" % token)
-        _git(cfg, "add", "--", "leak.txt", cwd=scratch, env=env)
-        r = _git(cfg, "commit", "-q", "-m", "must be blocked", cwd=scratch, env=env)
-        if r.returncode != 0 and token not in (r.stdout + r.stderr):
-            rep.ok("pre-commit hook blocked a planted secret without printing it")
-        else:
-            rep.fail("pre-commit hook did NOT block a planted secret (or printed it)",
-                     "./setup.sh, then check machinery/lib/bwlib/scan.py")
+        if _proof_git_hooks(rep, root, cfg, scratch, env):
+            _proof_agent_hooks(rep, root, cfg, scratch, env)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
+
+
+GITHUB = re.compile(r"(?:https://github\.com/([^/\s@:]+)/([^/\s@:]+?)|git@github\.com:([^/\s@:]+)/([^/\s@:]+?)"
+                    r"|ssh://git@github\.com/([^/\s@:]+)/([^/\s@:]+?))(?:\.git)?")
+
+
+def parse_github_url(url):
+    """(owner, repo) for a plain GitHub URL (https or ssh), else None. The same rule as `bw-push`'s owner check."""
+    m = GITHUB.fullmatch(url or "")
+    if not m:
+        return None
+    g = [x for x in m.groups() if x]
+    return g[0], g[1]
+
+
+def check_transport(rep, cfg, repos):
+    """The git TRANSPORT identity (DESIGN 4.1): which GitHub account a push goes out as is decided by the remote URL and by
+    `gh`'s active account (the credential helper), and a rewrite (`insteadOf`, `pushurl`) can send it somewhere else.
+    So: origin is a plain GitHub URL of the owner and the effective push URL is the same URL. File remotes are skipped."""
+    for label, d in repos:
+        raw = _git(cfg, "config", "--local", "--get", "remote.origin.url", cwd=d).stdout.strip()
+        if not raw:
+            rep.info("%s has no origin remote (nothing is pushed from here)" % label)
+            continue
+        parsed = parse_github_url(raw)
+        if parsed is None:
+            if raw.startswith(("/", "./", "../", "file://")):
+                rep.info("origin of %s is not a GitHub URL (a local or file remote): the transport identity is not checked"
+                         % label)
+            else:
+                rep.fail("transport identity in %s: origin is not a plain https or ssh GitHub URL" % label,
+                         "git remote set-url origin https://github.com/%s/<repo>.git" % tools.OWNER)
+            continue
+        if parsed[0] != tools.OWNER:
+            rep.fail("transport identity in %s: origin belongs to another GitHub owner than %s" % (label, tools.OWNER),
+                     "git remote set-url origin https://github.com/%s/%s.git" % (tools.OWNER, parsed[1]))
+            continue
+        push = _git(cfg, "remote", "get-url", "--push", "origin", cwd=d).stdout.strip()
+        fetch = _git(cfg, "remote", "get-url", "origin", cwd=d).stdout.strip()
+        if (push != raw or fetch != raw) and not cfg.get("push_url_rewrite_ok"):
+            rep.fail("transport identity in %s: the push URL is rewritten (insteadOf or pushurl), so the owner check cannot "
+                     "be trusted" % label,
+                     "remove the rewrite (git config --show-origin --get-regexp '^(url|remote)[.]'), or set "
+                     "push_url_rewrite_ok in the tools file if it is intended")
+            continue
+        rep.ok("transport identity in %s: origin is a plain GitHub URL of %s and nothing rewrites the push URL"
+               % (label, tools.OWNER))
+
+
+def check_gh_accounts(rep, cfg, state_dir, online):
+    """`gh auth status`, read-only: records the logged-in usernames (never a token) in the state directory and reports
+    them. Never switches accounts. Only with --online (it talks to GitHub)."""
+    if not online:
+        rep.info("GitHub accounts were not read (run eng doctor --online)")
+        return
+    gh = (cfg.get("gh") or {}).get("path")
+    try:
+        r = subprocess.run([gh, "auth", "status"], capture_output=True, text=True, timeout=30) if gh else None
+    except (OSError, subprocess.SubprocessError):
+        r = None
+    accounts, active, current = [], None, None
+    if r is not None and r.returncode == 0:
+        for line in (r.stdout + "\n" + r.stderr).splitlines():
+            m = re.search(r"Logged in to \S+ account ([A-Za-z0-9][A-Za-z0-9-]{0,38})\b", line)
+            if m:
+                current = m.group(1)
+                accounts.append(current)
+            elif current and re.search(r"Active account:\s*true", line):
+                active = current
+    if not accounts:
+        rep.warn("the GitHub account list could not be read from gh", "gh auth status")
+        return
+    shown = ", ".join("%s (active)" % a if a == active else a for a in accounts)
+    rep.info("GitHub accounts logged in here: %s; never push, create repos or share as an account other than %s"
+             % (shown, tools.OWNER))
+    try:
+        d = Path(state_dir)
+        if d.is_dir() and not d.is_symlink():
+            tmp = d / ".gh-accounts.tmp"
+            fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+            with os.fdopen(fd, "w") as fh:
+                json.dump({"accounts": accounts, "active": active, "at": clock.now_iso()}, fh, sort_keys=True)
+            os.replace(tmp, d / "gh-accounts.json")
+    except OSError:
+        pass
+
+
+def check_collaborators(rep, root, cfg, repos, online):
+    """REPORT-ONLY (specs/NEXT.md N-1): the expected collaborator count is per repo; a mismatch is a warning, never a
+    failure. Only for GitHub origins, and only with --online."""
+    if not online:
+        return
+    for label, d in repos:
+        parsed = parse_github_url(_git(cfg, "config", "--local", "--get", "remote.origin.url", cwd=d).stdout.strip())
+        if parsed is None:
+            continue
+        owner, repo = parsed
+        expected = prepush.expected_collaborators(cfg, repo)
+        try:
+            got = prepush._gh_collaborators(prepush.Deps(root=root, repo=Path(d), cfg=cfg), owner, repo)
+        except Exception:
+            got = None
+        if got is None:
+            rep.info("collaborator list for %s not checked (gh could not list it); report only" % repo)
+        elif len(got) != expected:
+            rep.warn("%s has %d collaborator(s) on GitHub but this machine expects %d (report only, nothing blocked)"
+                     % (repo, len(got), expected),
+                     "if that is right, set expected_collaborators for %s in the tools file; if not, review who has access"
+                     % repo)
+        else:
+            rep.ok("%s has the %d collaborator(s) this machine expects" % (repo, expected))
+
+
+def _registered_live(state_dir, starts):
+    """Pids of launcher sessions that are alive (read-only: unlike sessions.live it moves nothing)."""
+    d = Path(state_dir) / "sessions"
+    out = set()
+    if not d.is_dir():
+        return out
+    for f in sorted(d.glob("ss_*.json")):
+        try:
+            rec = json.loads(f.read_text())
+            if starts.get(rec["pid"]) == rec["start"]:
+                out.add(rec["pid"])
+        except (ValueError, KeyError, OSError, TypeError):
+            continue
+    return out
+
+
+def check_agent_sessions(rep, state_dir, tbl=None, table_fn=procs.table, starts=None):
+    """List agent processes the launcher did not start (DESIGN 2.3: the guarantees are stated for launcher-opened sessions
+    only). By process NAME: an accident catcher, not a census. A launcher session is the process it registered (exec keeps
+    the pid) and everything under it."""
+    try:
+        tbl = tbl if tbl is not None else table_fn()
+        starts = starts if starts is not None else sessions.ps_table()
+    except OSError:
+        rep.info("the process table could not be read here, so agent sessions not opened by the launcher were not listed")
+        return
+    roots = _registered_live(state_dir, starts)
+    opened = {pid for pid in tbl if pid in roots or any(a in roots for a, _n in procs.ancestors(tbl, pid))}
+    agents = [pid for pid, (_pp, name) in tbl.items() if procs.agent_name(name)]
+    stray = sorted(pid for pid in agents if pid not in opened)
+    if not agents:
+        rep.ok("no agent process is running")
+    elif not stray:
+        rep.ok("every agent process found was opened by the launcher")
+    else:
+        shown = " ".join(str(p) for p in stray[:12]) + (" ..." if len(stray) > 12 else "")
+        rep.warn("%d agent process(es) were not opened by the launcher (pids %s); the guarantees hold for "
+                 "launcher-opened sessions only" % (len(stray), shown),
+                 "close them and start work with eng open (an editor extension's session counts as one of these)")
+
+
+def check_unclosed(rep, state_dir):
+    n = len(sessions.unclosed(state_dir))
+    if n:
+        rep.info("%d launcher session(s) ended without eng close (killed or crashed). Next: eng open in that folder writes "
+                 "the factual handoff by script" % n)
+
+
+def _backup_state(state_dir, today):
+    try:
+        f = Path(state_dir) / "backup.json"
+        lst = os.lstat(f)
+        if stat.S_ISLNK(lst.st_mode) or not stat.S_ISREG(lst.st_mode) or lst.st_size > 4096:
+            return None
+        v = json.loads(f.read_text())["verified"]
+        if not isinstance(v, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
+            return None
+        return v, (today - dt.date.fromisoformat(v)).days
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def check_maintenance(rep, state_dir, today=None):
+    """Maintenance due (the weekly audit, spec 03) and backup status (the weekly encrypted bundle and its restore drill
+    are spec 11; until then nothing writes `backup.json`, so it reads "none verified yet")."""
+    today = today or clock.today()
+    line = maintenance.line(state_dir, today)
+    if maintenance.audit_state(state_dir, today).status == "ok":
+        rep.ok(line)
+    else:
+        text, _, nxt = line.partition(". Next: ")
+        rep.warn(text, nxt or None)
+    b = _backup_state(state_dir, today)
+    if b is None:
+        rep.info("backup: none verified yet (the weekly encrypted bundle and restore drill are built in spec 11; required "
+                 "before real data)")
+    elif b[1] > BACKUP_STALE_DAYS:
+        rep.warn("backup: last verified %s (%d days ago)" % b, "make a fresh encrypted bundle and run its restore drill")
+    else:
+        rep.ok("backup: last verified %s (%d days ago)" % b)
 
 
 def check_pieces(rep, root, cfg):
@@ -215,6 +538,10 @@ def run(root=None, skip_tests=False, online=False):
         check_identity(rep, root, cfg, [("the main repo", root)] + cloned)
         if cfg.get("commit_email"):
             hook_proof(rep, root, cfg)
+        repos = [("the main repo", root)] + cloned
+        check_transport(rep, cfg, repos)
+        check_gh_accounts(rep, cfg, state_dir, online)
+        check_collaborators(rep, root, cfg, repos, online)
         if online:
             gh = (cfg.get("gh") or {}).get("path")
             r = subprocess.run([gh, "api", "user", "--jq", ".login"], capture_output=True, text=True) if gh else None
@@ -231,6 +558,9 @@ def run(root=None, skip_tests=False, online=False):
         rep.fail(p, "edit AGENTS.md / CLAUDE.md within the budgets")
     if not (runner.check_budgets(root) + agentsmd.check_agents_md(root)):
         rep.ok("AGENTS.md and CLAUDE.md are within budget and match the standing orders")
+    check_agent_sessions(rep, state_dir)
+    check_unclosed(rep, state_dir)
+    check_maintenance(rep, state_dir)
     wp = policy.check_docs(root)
     for p in wp:
         rep.fail(p, "make DESIGN 2.3, spec 02a and the generator agree (W18)")

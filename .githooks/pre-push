@@ -1,0 +1,15 @@
+#!/bin/bash
+# pre-push: leak scan over every commit that would be sent (blocks even wip/ and review/ pushes); for main only: the records
+# must validate and, once two collaborators are expected, control-plane changes need a non-author Approved-by. The
+# collaborator count is report-only and looked up for GitHub remotes only. Fails closed (a hook that cannot run blocks).
+# Git passes `<remote> <url>` as arguments and the pushed refs on standard input, which exec keeps.
+hook_dir=$(cd "$(dirname "$0")" && pwd) || { echo "pre-push: cannot locate the hook directory" >&2; exit 1; }
+if [ -n "${BW_HOOK_MARKER:-}" ]; then
+  printf 'pre-push fired\n' >> "$BW_HOOK_MARKER" || exit 1
+fi
+eng="$hook_dir/../machinery/bin/eng"
+if [ ! -x "$eng" ]; then
+  echo "pre-push: the eng wrapper is missing, so the push cannot be checked. Next: run ./setup.sh" >&2
+  exit 1
+fi
+exec "$eng" pre-push "$@"

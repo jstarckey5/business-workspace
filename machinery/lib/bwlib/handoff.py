@@ -34,9 +34,9 @@ def clean_line(text, what):
     return t
 
 
-def facts_for(container_dir, *, head, branch, people_ids=None, unclosed=0, away=None, pushed_to=None):
+def facts_for(container_dir, *, head, branch, people_ids=None, unclosed=0, away=None, pushed_to=None, author_check=None):
     """Typed facts about the container right now. Never raises on a record problem: the counts say how many."""
-    facts = status.collect(container_dir, people=people_ids)
+    facts = status.collect(container_dir, people=people_ids, author_check=author_check)
     out = {"head": head, "branch": branch, "counts": status.counts(facts)}
     if unclosed:
         out["recovered_unclosed_sessions"] = unclosed
