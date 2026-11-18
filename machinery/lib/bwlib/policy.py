@@ -47,7 +47,7 @@ DERIVED_PAGES = (".derived/board.html", ".derived/board.json")
 # them. They were left writable "because they are rebuilt before every launch", but when the rebuild fails the previous file
 # stays and the next session is told to read it first, so a session-writable copy is an instruction channel (cold review,
 # minor 11). Denied in every piece and every room; the `.derived` folder itself stays buildable. `lesson-candidates/` is NOT
-# here: DESIGN 2.3 lets a free session append a candidate, and `lessons.promote` validates one field by field (specs/NEXT.md N-7).
+# here: DESIGN 2.3 lets a free session append a candidate, and `lessons.promote` validates one field by field (specs/NEXT.md N-11).
 DERIVED_VIEWS = (".derived/index.json", ".derived/STATUS.md")
 # the marker that says what a folder IS (`kind`, `scope`): validate, `eng close` and pre-push decide from it which record
 # folders to look at, so no model session writes it (cold review, minor 10)
@@ -111,6 +111,7 @@ class Wall:
     # absolute path globs (`<tree>/**/CLAUDE.md`) for the sandbox layer; an adapter that cannot take a glob (Codex: a glob
     # entry means "no access at all") expands them over the directories that exist
     deny_write_globs: list = field(default_factory=list)
+    write_protections: object = None            # the `WriteDenies` the two lists above were made from (see `write_denies`)
 
 
 def human_act_dirs(kind):
@@ -210,9 +211,8 @@ def generate(profile, env):
             add(tool_reads, sealed / other, "sealed-repo")
         for n in human_act_dirs("room") + list(ROOM_MACHINE_WRITTEN):
             add(deny_write, room_dir / n, "human-act")
-        for n in GENERATED_CONTROL + (CONTAINER_MARKER,) + DERIVED_VIEWS:
+        for n in GENERATED_CONTROL:
             add(deny_write, room_dir / n, "room-control")
-        add(deny_write, sealed / CONTAINER_MARKER, "room-control")
 
     # pieces: B' and human-act records and generated control files of every repo
     allowed_bp = set(profile["b_prime_allowed"])
@@ -228,7 +228,7 @@ def generate(profile, env):
             add(deny_read, Path(base) / ".git", "b-prime")
         for d in human_act_dirs("open"):
             add(deny_write, Path(base) / d, "human-act")
-        for n in GENERATED_CONTROL + DERIVED_PAGES + DERIVED_VIEWS + (CONTAINER_MARKER,):
+        for n in GENERATED_CONTROL + DERIVED_PAGES:
             add(deny_write, Path(base) / n, "generated-control")
         for n in GIT_INTERNALS:
             add(deny_write, Path(base) / n, "git-internals")
@@ -236,26 +236,23 @@ def generate(profile, env):
     # the main repo: control plane (unless admin) and git internals
     if profile["control_plane_writes"] == "deny":
         for n in CONTROL_PLANE:
-            add(deny_write, root / n, "control-plane")
+            if n not in RUNTIME_CODE:                    # the runtime code is in `write_denies`, with the rest of the review's lists
+                add(deny_write, root / n, "control-plane")
         for n in EXTRA_WRITE_DENY:
             add(deny_write, root / n, "extra-write-deny")
     for n in GIT_INTERNALS:
         add(deny_write, root / n, "git-internals")
 
-    # nested instruction files, anywhere a session can write and a later session reads (cold review M5). The root covers every
-    # open piece (a piece lies under the root); a room session writes only its room. The admin profile changes the control
-    # plane, so it gets none.
+    # the second cold review's write protections come from ONE function and are emitted here as sandbox entries
+    # (`Wall.deny_write`, `Wall.deny_write_globs`); `permission_denies` renders the same object as `Edit` rules
+    wd = write_denies(profile, env)
+    for p, cat in wd.paths:
+        add(deny_write, p, cat)
     globs = []
-    if profile["control_plane_writes"] == "deny":
-        bases = [root] + ([sealed / env.room] if profile["sealed"] == "room" else [])
-        for base in bases:
-            for b in dict.fromkeys((_norm(base), os.path.realpath(_norm(base)))):
-                if _GLOB_CHARS.search(b):
-                    raise PolicyError("a path that carries a glob character cannot be given a glob deny: %s" % b)
-                for g in instruction_globs(b):
-                    if g not in globs:
-                        globs.append(g)
-                        cats[g] = "instruction-glob"
+    for g in wd.globs:
+        if g not in globs:
+            globs.append(g)
+            cats[g] = "instruction-glob"
 
     cmds, subs = {}, {}
     for c in profile["commands"]:
@@ -268,9 +265,60 @@ def generate(profile, env):
                 deny_commands=list(profile["deny_commands"]), allow_commands=sorted(set(cmds.values())),
                 tools=list(profile["tools"]), web=profile["web"], categories=cats,
                 bash_auto_allow=bool(profile["bash_auto_allow"]),
-                edit_deny_globs=list(EDIT_DENY_GLOBS) if profile["control_plane_writes"] == "deny" else [],
-                deny_write_globs=sorted(globs))
+                edit_deny_globs=list(wd.relative_globs), deny_write_globs=sorted(globs), write_protections=wd)
     return wall
+
+
+@dataclass
+class WriteDenies:
+    """THE one list of the write protections the second cold review added (it is the whole of what that review asked the wall
+    to hold; the older lists stay where they are). Every profile is held by deny rules, and the OS sandbox is a layer that can be
+    switched on or off per profile (owner decision, 2026-11-17: no profile keeps the OS sandbox by default), so this list is
+    rendered TWICE from here and neither rendering is derived from the other:
+      * as sandbox entries: `paths` and `globs` become `Wall.deny_write` and `Wall.deny_write_globs`;
+      * as `Edit` deny rules (the Write and Edit tools are not sandboxed): `write_deny_rules(wd)`, which `permission_denies` adds.
+    `paths` is [(path, category)] with one spelling each; `globs` are absolute path globs; `relative_globs` are the `**/CLAUDE.md`
+    forms that the Edit rules match relative to the working directory. Admin gets only the markers and derived views."""
+    paths: list = field(default_factory=list)
+    globs: list = field(default_factory=list)
+    relative_globs: list = field(default_factory=list)
+
+
+def write_denies(profile, env):
+    root, sealed = Path(env.root), Path(env.sealed)
+    non_admin = profile["control_plane_writes"] == "deny"
+    room_dir = (sealed / env.room) if profile["sealed"] == "room" else None
+    paths = []
+    if non_admin:                                   # code the person runs unsandboxed, and CONTEXT.md (B1): control plane
+        paths += [(root / n, "control-plane") for n in RUNTIME_CODE]
+    if room_dir is not None:                        # the folder markers and derived views of the room and of the sealed repo
+        paths += [(room_dir / n, "room-control") for n in (CONTAINER_MARKER,) + DERIVED_VIEWS]
+        paths.append((sealed / CONTAINER_MARKER, "room-control"))
+    for piece in env.pieces:
+        if not piece.get("seal"):
+            base = Path(_piece_base(root, piece))
+            paths += [(base / n, "generated-control") for n in (CONTAINER_MARKER,) + DERIVED_VIEWS]
+    globs = []
+    if non_admin:                                   # nested instruction files, anywhere a session writes and a later one reads (M5)
+        for base in [root] + ([room_dir] if room_dir is not None else []):
+            for b in dict.fromkeys((_norm(base), os.path.realpath(_norm(base)))):
+                if _GLOB_CHARS.search(b):
+                    raise PolicyError("a path that carries a glob character cannot be given a glob deny: %s" % b)
+                globs += [g for g in instruction_globs(b) if g not in globs]
+    return WriteDenies(paths=[(_norm(p), c) for p, c in paths], globs=globs,
+                       relative_globs=list(EDIT_DENY_GLOBS) if non_admin else [])
+
+
+def write_deny_rules(wd):
+    """The `Edit` deny rules for a `WriteDenies`: each path in both spellings, as itself and as a tree, each glob rooted at the
+    tree, and the relative forms."""
+    rules = []
+    for p, _cat in wd.paths:
+        for sp in dict.fromkeys((p, os.path.realpath(p))):
+            rules += ["Edit(/%s)" % sp, "Edit(/%s/**)" % sp]
+    rules += ["Edit(/%s)" % g for g in wd.globs]
+    rules += ["Edit(%s)" % g for g in wd.relative_globs]
+    return rules
 
 
 def instruction_globs(base):
@@ -285,11 +333,14 @@ def permission_denies(wall):
     rules = []
     for p in wall.deny_write:
         rules += ["Edit(/%s)" % p, "Edit(/%s/**)" % p]
-    rules += ["Edit(%s)" % g for g in wall.edit_deny_globs]
-    rules += ["Edit(/%s)" % g for g in wall.deny_write_globs]        # the same names, rooted at the tree
+    if wall.write_protections is not None:
+        rules += write_deny_rules(wall.write_protections)           # the same list as the sandbox entries, rendered as rules
+    else:                                                           # a wall built by hand, without the list
+        rules += ["Edit(%s)" % g for g in wall.edit_deny_globs]
+        rules += ["Edit(/%s)" % g for g in wall.deny_write_globs]
     for p in (wall.tool_read_denies or wall.deny_read):
         rules += ["Read(/%s)" % p, "Read(/%s/**)" % p]
-    return rules + bash_deny_rules(wall)
+    return list(dict.fromkeys(rules + bash_deny_rules(wall)))       # the list's paths are also in deny_write: no duplicates
 
 
 def bash_allow_rules(wall):

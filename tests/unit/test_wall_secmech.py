@@ -225,6 +225,73 @@ class M5InstructionFileTests(WallCase):
         self.assertEqual(policy.check_docs(ROOT), [])
 
 
+class OneListTwoEmissionsTests(WallCase):
+    """Owner decision of 2026-11-17: no profile keeps the OS sandbox by default, so the review's write protections (code the
+    person runs, CONTEXT.md, nested instruction files, container markers, derived views) are one list, `policy.write_denies`,
+    emitted BOTH as sandbox entries and as `Edit` deny rules for every profile. A later switch decides which layer holds a
+    profile; these tests make sure that neither emission can drift from the list or from the other."""
+
+    def parts(self, name):
+        room = "rm_0001" if name == "room" else None
+        prof = policy.load_profile(self.c.root, name)
+        env = self.c.policy_env(room=room)
+        wall = policy.generate(prof, env)
+        s = claude_adapter.build_settings(wall, cwd=self.c.root, root=self.c.root)
+        return policy.write_denies(prof, env), wall, s["sandbox"]["filesystem"]["denyWrite"], s["permissions"]["deny"]
+
+    def spellings(self, p):
+        return dict.fromkeys((p, os.path.realpath(p)))
+
+    def test_every_item_of_the_list_is_in_both_emissions_for_every_profile(self):
+        for name in policy.PROFILES:
+            wd, wall, sandbox, rules = self.parts(name)
+            self.assertTrue(wd.paths, name)
+            for p, cat in wd.paths:
+                for sp in self.spellings(p):
+                    self.assertIn(sp, sandbox, (name, sp))
+                    self.assertIn("Edit(/%s)" % sp, rules, (name, sp))
+                    self.assertIn("Edit(/%s/**)" % sp, rules, (name, sp))
+                    self.assertEqual(wall.categories[sp], cat, (name, sp))
+            for g in wd.globs:
+                self.assertIn(g, sandbox, (name, g))
+                self.assertIn("Edit(/%s)" % g, rules, (name, g))
+                self.assertEqual(wall.categories[g], "instruction-glob")
+            for g in wd.relative_globs:
+                self.assertIn("Edit(%s)" % g, rules, (name, g))
+
+    def test_the_two_emissions_hold_exactly_the_same_paths(self):
+        """Not only the list: EVERY rooted `Edit` rule is a sandbox entry and every sandbox entry has its rule."""
+        for name in policy.PROFILES:
+            _, wall, sandbox, rules = self.parts(name)
+            self.assertEqual(sandbox, wall.deny_write + wall.deny_write_globs, name)
+            want = set()
+            for e in wall.deny_write:
+                want |= {"Edit(/%s)" % e, "Edit(/%s/**)" % e}
+            want |= {"Edit(/%s)" % g for g in wall.deny_write_globs}
+            self.assertEqual({r for r in rules if r.startswith("Edit(//")}, want, name)
+            self.assertEqual(len(rules), len(set(rules)), name)
+
+    def test_the_list_has_the_same_content_for_every_profile_that_is_held_by_it(self):
+        want_runtime = {str(self.c.root / n) for n in policy.RUNTIME_CODE}
+        for name in NON_ADMIN:
+            wd, _, _, _ = self.parts(name)
+            self.assertTrue(want_runtime <= {p for p, _ in wd.paths}, name)
+            self.assertEqual(wd.relative_globs, list(policy.EDIT_DENY_GLOBS), name)
+            self.assertTrue(wd.globs, name)
+        wd, _, _, rules = self.parts("admin")
+        self.assertFalse(want_runtime & {p for p, _ in wd.paths})
+        self.assertEqual((wd.globs, wd.relative_globs), ([], []))
+        self.assertFalse([r for r in rules if r.startswith("Edit(**")])
+
+    def test_a_wall_built_by_hand_without_the_list_still_renders_its_globs_as_rules(self):
+        w = self.wall("free")
+        w.write_protections = None
+        rules = policy.permission_denies(w)
+        for g in w.deny_write_globs:
+            self.assertIn("Edit(/%s)" % g, rules)
+        self.assertIn("Edit(**/CLAUDE.md)", rules)
+
+
 class ContainerMarkerTests(WallCase):
     """Minor 10: `kind` and `scope` decide which folders validate, close and pre-push look at: no model session writes them."""
 
