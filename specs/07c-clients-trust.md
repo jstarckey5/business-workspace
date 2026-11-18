@@ -29,5 +29,21 @@ A pack with a mismatched disclosure cannot pass; a pack with one signature canno
 Reviewer independence in the fallback mode is weaker; shared model-family blind spots (use the other agent as reviewer where available).
 
 ## Status block
-(fill at the end)
+**Built, tested on synthetic rooms, awaiting the owner** (`docs/checklists/07c.md`). Branch `spec/07c-trust`, stacked on `spec/07b-options-prices` (07b is merged first). Decisions, the assumptions that proved false and the known gaps are in `specs/NEXT.md` N-07c. The stop rule of 07b (one real client pack has gone out) is the owner's and is not checked here.
+
+**Built (tests were written before the code for each module)**
+- **Records** (`trustrec.py`, `records.TYPES`): `package` (the proposal source), `internal-call` (positions, `needed_by`, outcome), `sent` (human-act); additions to `finding` (`evidence_id`, `attack_digest`), `run` (a role as subject, `tokens`) and `intake` (kind `client-approval`). No `client-event` and no `--client-decision` exist (T33).
+- **Two signatures** (`signoff.py`, `approve.do_pack`): `eng approve --pack package` records one `sign` approval per person, bound to the bind digest; both the owner and the partner, both CURRENT; an author may sign; a late input or a changed requirement, option, cost line, claim class or sent file makes both STALE (T32, CR-7); an absence exception and an internal-call override never stand in (T16). Gate **G8** (block): both signatures current and no internal call that blocks the build without an outcome; the client's approval email is a warning in its note.
+- **The package** (`packagedoc.py`): a short proposal rendered by `eng close` from the package source (record-id tokens in `refs`, "Our judgement" blocks, the derived conflict block, "How sure we are", retainer terms from a monthly cost line), deterministic, escaped plain text, no figure typed by anyone; gate **G7** (block) with the planted defects of T6b, T11 and T19; the rendered bytes are what is signed and are re-compared at every signature.
+- **The attack** (`attack.py`, `eng admin attack`, `eng intake --review-findings`): the bundle outside the repo, the panel with a stub-testable headless call (T24), the run ledger and `--continue` (T10b), findings, the triage and fresh-reviewer rule; gate **G6**. Playbooks `package` and `attack` (explicit-only).
+- **Client messages** (`messages.py`, `eng approve --sent ms_...`): recorded by a person, bound to the body digest, no second person, every figure from a current cost line (T31b, T15).
+- **Routing**: `eng open` goes package, attack, package (the signing step), then Implement, which is refused without G8 (T33).
+
+**Not verified**
+- Any real model call: `eng admin attack` runs `claude -p --json-schema ... --tools ""` only against a stub executable here. Headless calls used by this build: 0.
+- That a model reviewer finds real defects, or resists an instruction inside a page: the checklist asks the owner to read the panel's output on the practice client.
+- Both signatures at real terminals, the first real `eng approve --sent`, the interactive bundle-folder fallback, and that the proposal reads as a client document in a browser (`docs/checklists/07c.md`).
+- A review by someone who did not write it.
+
+**Deferred** (`specs/later.md`): away delegation and the acknowledgement of an exception; seeded-defect recall; a separate cost-realism reviewer by default; a lighter route for small change packages; a pre-push check of a package "marked signed".
 - **Owner design changes (2026-11-17):** not started; the scope above is already rewritten for CR-12, CR-13, CR-17 and CR-7. Slice 3 now also holds 07f and 07g.

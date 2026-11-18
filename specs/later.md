@@ -11,6 +11,10 @@ Principle (DESIGN 0.9 and 11): nothing is added back until a real failure cites 
 | 10 learning metrics, ablation, `tested_on` expiry | measuring needs real use first | the lessons skeleton of spec 03 and the prompt-time injection of lessons |
 | VS Code prefilled-prompt URL (CR-6) | keep `code <folder>`, the generated per-room settings and CLAUDE.md only | `code <folder>` |
 | Command-bridge binary (CR-18) | a permission allowlist for `eng status`, `close` and `intake` by absolute path does the job | allowlist |
+| 07c away delegation and the acknowledgement of an absence exception (`eng close --away --delegate` lists categories; the absent person's ack) | the two signatures and the exception record exist and nothing reads a delegation; the package waits (RP-2 item 10) | the exception record (7 days) and `eng close --away` as built in 04b. Trigger: a developer is away when a package must go out |
+| 07c seeded-defect recall for the attack panel (G6 "when the suite exists") | no reviewer yield data yet | none. Trigger: the first real panel has run and a missed defect is named |
+| 07c a fourth, separate cost-realism reviewer | the blueprint says split reviewers only after finding-yield data; `cost-realism` is an optional role in `attack.MANDATES`, not in the default roster | the one fidelity-and-cost mandate. Trigger: yield data shows the first mandate is too wide |
+| 07c a lighter route for small change packages (RP-2 item 12) and a pre-push check of a package "marked signed" (RP-2 item 15) | nothing in a package record says "signed" (G8 is computed from approvals), so there is nothing for a hook to check | every package needs both signatures. Trigger: the owner asks |
 | Handover guide (CR-19), O-11 (separate macOS user), O-12 (Touch ID) | not needed before the first real client | none |
 
 Not deferred: everything in the handoff's work packages WP1 to WP8 (rules-only Claude generator, removal of the concurrency refusal, removal of the plan-checking scripts, the context-shop ledger, the CRM erasure and mail-import tooling, Codex parity).
