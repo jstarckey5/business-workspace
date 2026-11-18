@@ -89,3 +89,7 @@ The cold-review rounds stay at the end of each slice; the first one after Phase 
 5. **CR-4b:** raw mail in repos means a secret pasted in a mail will be caught by the secrets scan and block the commit until redacted (DEFAULT: the scan stays on, no allowlist for mail). Erasure needs a history purge (07d).
 6. **CR-17 versus IV-N10** (a client message is not approved by its author alone) and **CR-13 versus IV-N5**: the invariant text must change, so both wait for Jake.
 7. **From you:** (a) your answer to item 1; (b) whether I should keep merging the "keep" list now (my plan: yes, one tested round, then Phase B); (c) when Jake has approved the brief, a go to edit the invariants.
+
+### RP-1 update (2026-11-17, owner's answers)
+- Conflict 1 is **answered: no profile keeps the OS sandbox.** CR-20 now covers every profile. Phase B step 2 becomes: every profile is generated as deny rules plus hooks; the OS-sandbox generator and its kernel tests stay behind a switch (`enforce: rules` default, `os` opt-in). The wall-and-scan fixes (the write-deny of `tests/`, `spikes/`, `docs/`, `CONTEXT.md`, `design/` and the nested instruction files) therefore move from sandbox entries to deny rules plus the scanner, with the lists kept in one place that the `os` switch can reuse.
+- Conflict 3 is **answered: the CR-6 extension test is done at the end of the implementation and during real use**, not now. The launch rebuild is built on the documented behaviour and listed first in the final owner checklist.
