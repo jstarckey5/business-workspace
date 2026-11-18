@@ -5,7 +5,7 @@ Read order after a compaction or resume: this file, `docs/decisions.md` (section
 **Mode:** OWNER OVERRIDE of 2026-11-17: build specs 00 to 12 in one session, builder merges each PR (merge commit) after tests pass, independent cold review per slice (`docs/reviews/`), ONE final report. Up to 4 parallel subagents (worktree isolation; they open PRs, the builder merges). PR helper: scratchpad `pr.sh`. Always `gh api user --jq .login` = jstarckey5 before any push; push via `machinery/bin/bw-push`.
 **Resolved:** the mid-session sandbox was caused by a `.claude/settings.json` the builder added to its own folder (decisions.md 6.1). The wall is NOT installed in the builder folder (`.claude/settings.json` is gitignored; `eng doctor --install-wall` installs it after the real-data gate).
 
-**Headless calls:** 130 of 200 (cap raised from 150 by the owner on 2026-11-17; shared counter `~/.local/state/business-workspace/headless-calls.json`). 04b has an allowance of 6.
+**Headless calls:** 130 of 225 (cap raised from 150 to 200 and then 225 by the owner on 2026-11-17; shared counter `~/.local/state/business-workspace/headless-calls.json`). 04b has an allowance of 6.
 
 ## State (origin/main)
 | Spec | Status |
@@ -34,7 +34,7 @@ Sub repos `bw-clients`, `bw-business`, `bw-outreach` exist (private, only the ow
 ## STOPPED BY THE OWNER (2026-11-17): resume here
 The owner asked to stop everything. All four background agents were stopped (04b PR3, 02b, 07a, 08a) and their orphan test runners killed. Nothing is running. **Nothing was merged or pushed after PR #25** (spec 06). `origin/main` = 2566689.
 
-**Headless calls:** 130 of 200 (cap raised from 150 by the owner on 2026-11-17).
+**Headless calls:** 130 of 225 (cap raised from 150 to 200 and then 225 by the owner on 2026-11-17).
 
 **Done and merged on origin/main:** 00, 01d, 01a, 02a, 03, 04a, 04b PR1+PR2 (#23), 06 (#25), 01b (built, owner-run), 01c (built, owner-run); sub repos `bw-clients`, `bw-business`, `bw-outreach` created and cloned; two cold-review rounds of 1a (partial) fixed.
 

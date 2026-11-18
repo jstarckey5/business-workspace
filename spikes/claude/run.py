@@ -5,7 +5,7 @@ sealed repo), and records PASS (expected outcome held), FAIL (it did not) or CAN
 
 usage: python3.13 -I spikes/claude/run.py list | run <id>... | summary
 Assertions read tool results and permission_denials, never model prose. Calls are counted in
-the shared per-machine counter (BW_STATE_DIR/headless-calls.json, limit 200, owner's D4 (raised from 150 on 2026-11-17)).
+the shared per-machine counter (BW_STATE_DIR/headless-calls.json, limit 225, owner's D4 (raised from 150 to 200 and then 225 on 2026-11-17)).
 """
 import json
 import os
