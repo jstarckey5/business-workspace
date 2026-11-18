@@ -76,7 +76,9 @@ def parse_refs(text):
 def new_commits(deps, remote, tip, base):
     """Commits that would be sent, oldest first. A new ref: everything not on any ref of that remote."""
     if base and base != ZERO and _git(deps, "cat-file", "-e", base + "^{commit}").returncode == 0:
-        args = ["rev-list", "--reverse", "%s..%s" % (base, tip)]
+        # an update sends `old..new`, minus whatever the remote already holds under any other ref (a merge of main brings in
+        # main's commits, which are on the remote and are not sent again)
+        args = ["rev-list", "--reverse", tip, "--not", base, "--remotes=%s" % remote]
     else:
         args = ["rev-list", "--reverse", tip, "--not", "--remotes=%s" % remote]
     r = _git(deps, *args)
