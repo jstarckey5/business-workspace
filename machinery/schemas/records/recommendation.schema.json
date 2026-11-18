@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "recommendation",
-  "description": "A recommendation STUB (spec 07b): a revision that names the option, the criteria revision and the records it depends on. The package (spec 07c) builds on it.",
+  "description": "A recommendation STUB (spec 07b): a revision that names the option, the criteria revision and the records it depends on. The package (spec 07c) builds on it. It also holds the price playbook reasoning output (declared lenses, their answers and the falsification list), an obligation a person samples.",
   "type": "object",
   "required": [
     "id",
@@ -41,6 +41,54 @@
     "option_digest": {
       "type": "string",
       "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "declared_lenses": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "lens_answers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "lens",
+          "answer"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "lens": {
+            "type": "string"
+          },
+          "answer": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "falsification": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "claim_id",
+          "attempt",
+          "result"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "claim_id": {
+            "type": "string"
+          },
+          "attempt": {
+            "type": "string"
+          },
+          "result": {
+            "type": "string"
+          }
+        }
+      }
     }
   }
 }

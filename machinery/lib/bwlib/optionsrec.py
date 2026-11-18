@@ -85,6 +85,15 @@ def room_problems(recs, rel):
             if d not in claims and d not in costs:
                 out.append(P("warn", where, "depends on a record that does not exist", blocks=False))
         seen.setdefault(r["revision"], []).append(rid)
+        if "declared_lenses" in r or "lens_answers" in r or "falsification" in r:
+            if not r.get("falsification"):
+                out.append(P("warn", where, "the falsification list is empty (an obligation of every playbook)"))
+            answers = {la["lens"]: la["answer"] for la in r.get("lens_answers", [])}
+            for lens in r.get("declared_lenses", []):
+                if not answers.get(lens, "").strip():
+                    out.append(P("warn", where, "a declared lens has no answer"))
+            if set(answers) - set(r.get("declared_lenses", [])):
+                out.append(P("warn", where, "a lens answer exists for a lens that was not declared"))
     for rev, ids in seen.items():
         if len(ids) > 1:
             for rid in ids:

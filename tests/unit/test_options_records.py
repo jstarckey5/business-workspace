@@ -165,6 +165,33 @@ class RecommendationTests(RoomRecordCase):
         self.assertTrue(any("same revision" in p.message for p in self.problems()))
 
 
+class RecommendationReasoningTests(RoomRecordCase):
+    """T26: the price playbook's reasoning output lives in the recommendation stub, an obligation a person samples (warnings)."""
+
+    def test_a_stub_with_no_reasoning_fields_warns_about_nothing(self):
+        self.put("recommendation", 1, option=recfix.rid("option", 1))
+        self.put("option", 1)
+        self.assertEqual([p for p in records.validate(self.room, "room") if p.level == "warn"], [])
+
+    def test_an_empty_falsification_list_an_unanswered_lens_and_an_undeclared_answer_each_warn(self):
+        self.put("option", 1)
+        self.put("recommendation", 1, declared_lenses=["can-we-undo-it", "who-looks-after-it"],
+                 lens_answers=[{"lens": "can-we-undo-it", "answer": "yes, in a day"}, {"lens": "flip-it-around", "answer": "x"}],
+                 falsification=[])
+        msgs = sorted(p.message for p in records.validate(self.room, "room") if p.level == "warn")
+        self.assertEqual(len(msgs), 3, msgs)
+        self.assertTrue(any("falsification" in m for m in msgs))
+        self.assertTrue(any("no answer" in m for m in msgs))
+        self.assertTrue(any("not declared" in m for m in msgs))
+
+    def test_a_complete_one_is_clean(self):
+        self.put("option", 1)
+        self.put("recommendation", 1, declared_lenses=["can-we-undo-it"],
+                 lens_answers=[{"lens": "can-we-undo-it", "answer": "yes"}],
+                 falsification=[{"claim_id": "cx_00000001", "attempt": "looked for a cheaper rate", "result": "none"}])
+        self.assertEqual([p for p in records.validate(self.room, "room") if p.level == "warn"], [])
+
+
 class PricingEntryTests(support.TempCase):
     def setUp(self):
         super().setUp()

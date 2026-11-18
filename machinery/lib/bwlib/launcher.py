@@ -37,7 +37,11 @@ from . import ctxindex
 EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_LAUNCH, EXIT_NO_TTY = 0, 1, 2, 3, 4
 GIT_FALLBACK = "/usr/bin/git"
 ROOM_PHASES = ("frame", "options", "price", "package", "retro")
-LATER_PHASES = {"research": "07b (a typed brief, run headless in an empty folder)", "attack": "05b (the reviewer panel)"}
+LATER_PHASES = {"attack": "05b (the reviewer panel, deferred)"}
+# the step the default route reaches once G3 and G5 pass, which is not built yet (spec 07c); asking for it by name still opens it
+DEFAULT_UNBUILT = {"package": "07c (the short proposal both developers sign)"}
+# CR-9: research and options are ONE step, opened as `options`; `research` stays a name for its first half
+PHASE_ALIASES = {"research": "options"}
 PIECE_NAMES = {"business": ("pc_business", "crm"), "outreach": ("pc_outreach", "drafting")}
 RECENT_HOURS = 4
 USAGE = "usage: eng open [<room alias or a few words>] [<phase>]   |   eng open --free   |   eng open business|outreach"
@@ -302,7 +306,7 @@ def _run(o, deps):
             raise UsageError("a piece opens with no phase")
     else:
         if len(words) == 2:
-            phase = words[1]
+            phase = PHASE_ALIASES.get(words[1], words[1])
             if phase in LATER_PHASES:
                 raise UsageError("the %s phase is built in spec %s. Next: eng open <alias> frame" % (phase, LATER_PHASES[phase]))
             if phase not in ROOM_PHASES:
@@ -468,9 +472,10 @@ def _phase_for(explicit, facts, warn=None):
         if states.get("G0") != "PASS" and "G0" in gate:
             warn("G0 (setup) has not passed: %s. Next: fix the room's registry entry in the sealed repo (registry/rooms; the "
                  "field is named above), then run eng open again" % gate["G0"]["note"])
-        if phase in LATER_PHASES:
-            raise UsageError("G0 and G2 have passed, so the next phase is %s, which is built in spec %s. Next: eng open "
-                             "<alias> frame to open the frame phase again" % (phase, LATER_PHASES[phase]))
+        if phase in DEFAULT_UNBUILT:
+            raise UsageError("the frame, the options and the price all pass their gates, so the next phase is %s, which is built "
+                             "in spec %s. Next: eng open <alias> options to keep working on the options, or eng open <alias> "
+                             "price on the prices" % (phase, DEFAULT_UNBUILT[phase]))
         return phase
     for g in roomgates.phase_needs(explicit):
         if states.get(g) != "PASS":
