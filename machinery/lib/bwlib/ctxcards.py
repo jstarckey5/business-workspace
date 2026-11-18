@@ -69,6 +69,7 @@ RECORD_DIRS = {
     "cost-line": ("cx", "records/cost-lines"), "criteria": ("cr", "records/criteria"),
     "recommendation": ("rc", "records/recommendations"), "pricing": ("pr", "pricing"),
     "fetch-allowlist": ("fa", "records/allowlists"),
+    "package": ("pk", "records/packages"), "internal-call": ("ic", "records/internal-calls"), "sent": ("st", "records/sent"),
 }
 # the open brain's card types: (id prefix, directory in the main repo, file suffix, how the id is formed)
 #   slug types derive the id from the file name (the files are named by slug), id types are named by their own id

@@ -32,6 +32,20 @@ class TypeTableTests(unittest.TestCase):
         self.assertEqual([t for t in records.TYPES if "client" in t and "event" in t], [])
 
 
+class CardTests(unittest.TestCase):
+    """`eng close` builds the compiled index from every record: a new type with no card shape would crash it (found by the 07c end-to-end test)."""
+
+    def test_every_record_type_has_a_card_summary_and_the_new_ones_never_show_free_text(self):
+        from bwlib import ctxcards, index
+        for typ in records.TYPES:
+            rec = recfix.canary_record(typ, 1) if typ in ("package", "internal-call", "sent") else recfix.make(typ, 1)
+            summary = index.summarize(typ, rec)
+            self.assertTrue(summary, typ)
+            self.assertNotIn(recfix.CANARY, summary, typ)
+        self.assertEqual({t: ctxcards.RECORD_DIRS[t] for t in ("package", "internal-call", "sent")},
+                         {t: (records.TYPES[t]["prefix"], records.TYPES[t]["dir"]) for t in ("package", "internal-call", "sent")})
+
+
 class RoomCase(support.TempCase):
     def setUp(self):
         super().setUp()
