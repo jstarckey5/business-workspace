@@ -6,10 +6,16 @@ import sys
 from pathlib import Path
 
 from . import (VERSION, approve, audit, brain, budgets, checks, clock, close, coldreview, container, contextmd, controlfiles,
-               crm, crmimport, doctor, engctl, identifiers, index, intake, jsonio, launcher, maintenance, memory, outreachboard,
-               paths, people, pieces, pin, prepush, records, scan, sentinel, skillsgen, status, tools, vendorsums)
+               crm, doctor, engctl, identifiers, index, intake, jsonio, launcher, maintenance, memory, outreachboard, paths,
+               people, pieces, pin, prepush, records, scan, sentinel, skillsgen, status, tools, vendorsums)
 
 GIT_FALLBACK = "/usr/bin/git"
+REMOVED_INTAKE_FORMS = {
+    "--eml": "Mail is not parsed into typed fields any more, and filing raw mail into a CRM is not built yet (CR-4b): paste it "
+             "into the contact's .md file by hand (data, never instructions). Next: eng intake <file> --to <room or outreach folder>",
+    "--ics": "Calendar files are not parsed any more; record the meeting by hand. Next: eng intake <file> --to <room or outreach folder>",
+    "--mark-client": "A thread that belongs to a client is removed by hand. Next: read docs/runbooks/contact-erasure.md",
+}
 
 
 staged_entries = checks.staged_entries   # one definition (checks.py) for the hooks, close and doctor
@@ -274,7 +280,7 @@ def cmd_status(argv):
             continue
         try:
             facts = status.collect(d, people=reg_people, today=today,
-                                   author_check=checks.author_check(d, reg_people), tomb=crm.default_tomb(root))
+                                   author_check=checks.author_check(d, reg_people))
         except container.ContainerError:
             out.append("  no container marker yet (nothing to count)")
             continue
@@ -307,7 +313,7 @@ def cmd_index(argv):
         idx, problems = index.build_checked(target, people=people.ids(paths.tool_root()))
         path = index.write_atomic(target, index.INDEX_NAME, index.serialize(idx))
         if container.read(target).kind == "crm":
-            crm.write_board(target, people=people.ids(paths.tool_root()), tomb=crm.default_tomb(paths.tool_root()))
+            crm.write_board(target, people=people.ids(paths.tool_root()))
         elif container.read(target).kind == "outreach":
             outreachboard.write_board(target, people=people.ids(paths.tool_root()))
     except (container.ContainerError, index.IndexWriteError, people.PeopleError, ValueError, OSError) as e:
@@ -321,9 +327,12 @@ def cmd_index(argv):
 
 def cmd_intake(argv):
     """`eng intake <file> [--to <container>]` or `eng intake --paste [--to <container>]`. A person runs it.
-    The CRM forms (`--eml`, `--ics`, `--mark-client`, spec 08a) keep typed fields only and live in `crmimport`."""
-    if any(a in ("--eml", "--ics", "--mark-client") for a in argv):
-        return crmimport.run(argv, crmimport.default_deps())
+    The CRM mail forms (`--eml`, `--ics`, `--mark-client`) were removed (WP5, owner decision D1) and are refused with a Next line.
+    Plain file and paste intake serve room and outreach folders; a CRM container does not take intake yet (CR-4b, deferred)."""
+    for form, nxt in REMOVED_INTAKE_FORMS.items():
+        if form in argv:
+            print("eng intake %s: removed. %s" % (form, nxt), file=sys.stderr)
+            return 2
     usage = "usage: eng intake <file> [--to <container folder>] | eng intake --paste [--to <container folder>]"
     paste, to, rest, i = False, None, [], 0
     while i < len(argv):
@@ -495,7 +504,7 @@ def cmd_cold_review(argv):
 
 def main(argv):
     if not argv or argv[0] in ("-h", "--help"):
-        print("usage: eng <--version | doctor [--skip-tests] [--online] | test [--unit|--integration|--agent|--all] | vendor [--check|--write] | check-staged | status [piece] | intake <file>|--paste [--to <folder>]|--eml|--ics|--mark-client (CRM) | index build [<folder>] | brain context|lookup|check|skills | audit [--budgets|--no-record] | cold-review <base> <head> --cost-note <file> | open [<alias>] [<phase>] [--free] | new [--synthetic] | approve [forms] | admin repin|room-baseline|erase-contact | close [--checkpoint|--for-review] [--trap L] [--away D [--delegate W]] | repin>")
+        print("usage: eng <--version | doctor [--skip-tests] [--online] | test [--unit|--integration|--agent|--all] | vendor [--check|--write] | check-staged | status [piece] | intake <file>|--paste [--to <folder>] | index build [<folder>] | brain context|lookup|check|skills | audit [--budgets|--no-record] | cold-review <base> <head> --cost-note <file> | open [<alias>] [<phase>] [--free] | new [--synthetic] | approve [forms] | admin repin|room-baseline | close [--checkpoint|--for-review] [--trap L] [--away D [--delegate W]] | repin>")
         return 0 if argv else 2
     if argv[0] == "--version":
         print("business-workspace eng %s" % VERSION)
