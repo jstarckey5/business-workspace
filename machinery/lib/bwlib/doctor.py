@@ -562,6 +562,19 @@ def run_unit_tests(rep, root):
         sys.stderr.write(r.stderr[-4000:])
 
 
+def check_wall(rep, root):
+    """Spec 07d: the project wall (`.claude/settings.json` from the template) is installed only by `eng doctor --install-wall` after
+    the real-data gate; the builder's checkout must not carry one. Reports which it is; never installs anything."""
+    from . import wallinstall
+    st = wallinstall.state(root)
+    if st == "installed":
+        rep.ok("the project wall (.claude/settings.json) is installed and equals the template")
+    elif st == "differs":
+        rep.warn(".claude/settings.json differs from the template", "eng doctor --install-wall --replace (owner, after the real-data gate), or remove the file")
+    else:
+        rep.info("the project wall (.claude/settings.json) is not installed here (eng doctor --install-wall, owner-run, after the real-data gate)")
+
+
 def check_enforcement(rep, root, cfg):
     """CR-20: which layer holds each profile. `rules` (deny rules and hooks) is the default; a per-machine `enforce` setting may
     raise a profile to `os` and never lower one. Says so, and fails on a setting that names an unknown profile or value."""
@@ -619,6 +632,7 @@ def run(root=None, skip_tests=False, online=False):
     check_unclosed(rep, state_dir)
     check_maintenance(rep, state_dir)
     check_enforcement(rep, root, cfg)
+    check_wall(rep, root)
     wp = policy.check_docs(root)
     for p in wp:
         rep.fail(p, "make DESIGN 2.3, spec 02a and the generator agree (W18)")
