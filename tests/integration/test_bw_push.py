@@ -210,6 +210,36 @@ class RefusalTests(PushCase):
         self.assertTrue(any(a.startswith("credential.helper=!") and "auth git-credential" in a for a in args), args)
         self.assertIn("push", args)
 
+    def _env_logging_gh(self, log):
+        d = self.tmp / "logging bin"
+        d.mkdir()
+        g = d / "gh"
+        g.write_text('#!/bin/bash\nprintf "GH_CONFIG_DIR=%s\\n" "${GH_CONFIG_DIR:-}" >> "' + str(log) + '"\n'
+                     'if [ "$1 $2" = "api user" ]; then echo jstarckey5; exit 0; fi\nexit 1\n')
+        g.chmod(0o755)
+        return g
+
+    def test_the_machines_isolated_gh_config_folder_is_used_for_the_account_check_and_the_credential_helper(self):
+        """The owner's setup: this project has its own gh config folder (tools file key `gh_config_dir`), so a machine-wide
+        `gh auth switch` in another window cannot change which account the check or the push credentials use."""
+        log = self.tmp / "gh-env.txt"
+        data = json.loads((self.cfg / "tools.json").read_text())
+        data["gh"] = {"path": str(self._env_logging_gh(log))}
+        data["gh_config_dir"] = str(self.tmp / "isolated gh")
+        (self.cfg / "tools.json").write_text(json.dumps(data))
+        self.assertEqual(self.push().returncode, 0)
+        self.assertIn("GH_CONFIG_DIR=%s" % (self.tmp / "isolated gh"), log.read_text())
+
+    def test_without_the_key_gh_gets_no_config_folder_override(self):
+        log = self.tmp / "gh-env.txt"
+        data = json.loads((self.cfg / "tools.json").read_text())
+        data["gh"] = {"path": str(self._env_logging_gh(log))}
+        (self.cfg / "tools.json").write_text(json.dumps(data))
+        env = {k: v for k, v in self.env.items() if k != "GH_CONFIG_DIR"}
+        r = support.run(["/bin/bash", BW_PUSH], cwd=self.repo, env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("isolated", log.read_text())
+
     def test_refuses_extra_arguments_never_forces(self):
         self.assertRefused(self.push("spec/00-x", "--force"))
         self.assertRefused(self.push("--force-with-lease"))

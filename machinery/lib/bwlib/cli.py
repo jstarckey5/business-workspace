@@ -509,6 +509,7 @@ def main(argv):
     if argv[0] == "--version":
         print("business-workspace eng %s" % VERSION)
         return 0
+    tools.apply_gh_config_dir()
     verbs = {"check-staged": cmd_check_staged, "test": cmd_test, "vendor": cmd_vendor, "doctor": cmd_doctor,
              "setup-record": cmd_setup_record, "repin": cmd_repin, "engctl": engctl.main, "config-get": cmd_config_get,
              "pieces": cmd_pieces, "status": cmd_status, "intake": cmd_intake, "index": cmd_index,

@@ -6,7 +6,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from . import jsonio
+from . import jsonio, paths
 
 OWNER = "jstarckey5"
 SCHEMA_VERSION = 1
@@ -95,3 +95,17 @@ def read_config(path):
     if not path.exists():
         return {}
     return jsonio.load_json(path)
+
+
+def apply_gh_config_dir():
+    """Export this project's own gh config folder (tools file key `gh_config_dir`) as GH_CONFIG_DIR, so every gh call of an
+    `eng` verb uses that folder's account and a machine-wide `gh auth switch` elsewhere changes nothing. Never raises: a
+    missing, unreadable or odd file leaves the environment alone."""
+    import os
+    try:
+        v = read_config(paths.config_dir() / "tools.json").get("gh_config_dir")
+    except Exception:
+        return
+    if isinstance(v, str) and v:
+        os.environ["GH_CONFIG_DIR"] = v
+
