@@ -3,12 +3,12 @@
     {
       "id": "IV-A1",
       "kind": "invariant",
-      "line": "IV-A1: One launch function, one room, one profile; a plain start is outside every guarantee (DESIGN 2.3)",
+      "line": "IV-A1: One launch function (terminal or VS Code extension), one room, one profile; a plain start is outside every guarantee (DESIGN 2.3)",
       "tags": [
         "launch",
         "profiles"
       ],
-      "cost_note": "One line; a plain start loses the wall and every isolation guarantee.",
+      "cost_note": "One line; a plain start loses the room settings and every isolation guarantee.",
       "prune": "Delete when the launcher is the only way any session starts and a test proves a plain start is refused."
     },
     {
@@ -47,13 +47,13 @@
     {
       "id": "IV-A11",
       "kind": "invariant",
-      "line": "IV-A11: Every transcript has provenance and a consent record made before capture (DESIGN 2.6)",
+      "line": "IV-A11: Every transcript has provenance; recording consent is recorded only at `eng approve`, never a gate on capture (DESIGN 2.6)",
       "tags": [
         "consent",
         "clients"
       ],
-      "cost_note": "One line; blocks capture without a prior consent record.",
-      "prune": "Delete when intake refuses a transcript lacking a consent record and a test proves it."
+      "cost_note": "One line; keeps provenance on every transcript and puts consent at the terminal verb.",
+      "prune": "Delete when provenance is enforced by intake alone and consent has its own approve form with a test."
     },
     {
       "id": "IV-A12",
@@ -69,24 +69,24 @@
     {
       "id": "IV-N1",
       "kind": "invariant",
-      "line": "IV-N1: Never hold untrusted content, client secrets or personal data, and a way out in one session (DESIGN 2.4)",
+      "line": "IV-N1: Web is allowed in every profile and no session is held by the OS sandbox: rules, hooks and two-developer review catch accidents, and a tricked session can bypass them (DESIGN 2.4)",
       "tags": [
-        "rule-of-two",
+        "web",
         "profiles"
       ],
-      "cost_note": "One line; the Rule of Two is the core safety property.",
-      "prune": "Never prune while any profile holds a way out."
+      "cost_note": "One line; states the owner's decision and its honest limit so nobody assumes a wall.",
+      "prune": "Delete when a stricter sandbox is added to any profile and this line is replaced by what it guarantees."
     },
     {
       "id": "IV-N2",
       "kind": "invariant",
-      "line": "IV-N2: A research session gets no room text, identifier or free text from a room: a typed brief only (DESIGN 2.4)",
+      "line": "IV-N2: A client room blocks only other clients' rooms; its own content leaves only as a draft a person sends (DESIGN 2.4)",
       "tags": [
-        "research",
-        "seal"
+        "seal",
+        "rooms"
       ],
-      "cost_note": "One line; keeps room text out of web-capable research sessions.",
-      "prune": "Delete when the research brief is the only input path and a test proves it."
+      "cost_note": "One line; the room's scope: everything outside client rooms is usable, other rooms are not.",
+      "prune": "Delete when the room policy test proves this scope and no agent needs the reminder."
     },
     {
       "id": "IV-N4",
@@ -102,24 +102,24 @@
     {
       "id": "IV-N5",
       "kind": "invariant",
-      "line": "IV-N5: No build work starts before the client's own decision is recorded (DESIGN 8.1)",
+      "line": "IV-N5: No build work starts before both developers approve the package; the client's approval email is kept in the room as a plain file (DESIGN 8.1)",
       "tags": [
         "clients",
         "process"
       ],
-      "cost_note": "One line; stops build work before the client has decided.",
-      "prune": "Delete when a gate refuses build tasks without a recorded client decision."
+      "cost_note": "One line; stops build work before the developers have approved the package.",
+      "prune": "Delete when a gate refuses build tasks without both developer sign-offs."
     },
     {
       "id": "IV-N10",
       "kind": "invariant",
-      "line": "IV-N10: No lesson, platform change or client message is approved by its author alone (DESIGN 3.2)",
+      "line": "IV-N10: No lesson or platform change is approved by its author alone; both developers sign every package; a client message is a draft a person sends (DESIGN 3.2)",
       "tags": [
         "approval",
         "lessons"
       ],
-      "cost_note": "One line; stops author-only approval of lessons, platform changes and client messages.",
-      "prune": "Delete when the pre-push check enforces a non-author approver everywhere."
+      "cost_note": "One line; stops author-only approval of lessons and platform changes and requires both package signatures.",
+      "prune": "Delete when the pre-push check enforces a non-author approver everywhere and the package sign-off is a gate."
     },
     {
       "id": "IV-N15",

@@ -26,11 +26,12 @@ Nothing here reads or lists `~/.codex`, `~/.claude`, `~/.config`, `~/.ssh` or a 
 """
 import os
 import re
+import stat
 from pathlib import Path
 
 import tomlw
 
-from . import claude_adapter
+from . import claude_adapter, policy
 from .claude_adapter import AdapterError
 
 VERIFIED_BUILD = "codex-cli 0.169.0"
@@ -45,6 +46,9 @@ EXPECTED_TOOLS = frozenset({"exec", "wait", "request_user_input", "request_user_
 SKILL_NAME = re.compile(r"[a-z][a-z0-9-]{1,40}")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 _STRICT = {"none": 3, "read": 2, "write": 1}
+# nested instruction files are listed one by one for the directories that exist at launch (see `build_permissions`); a tree with
+# more directories than this is refused, because a half-protected tree is worse than a clear "start it in a smaller folder"
+MAX_NESTED_DIRS = 300
 
 OPEN_PIECES_ONLY_REASONS = (
     "no read fence: no known Codex hook can rewrite a tool result (T29), the likeliest permanent blocker "
@@ -104,8 +108,10 @@ FACTS = (
 
 _GAPS = (
     "no read fence: a Codex hook that rewrites tool output is not known, so tool results reach the model unfenced (T29)",
-    "no glob write-denies: the Edit-tool globs for nested instruction files (`**/AGENTS.md` and the like) have no Codex "
-    "equivalent; only the concrete paths of the wall are write-protected",
+    "no glob write-denies: a glob entry in a Codex permission table means `none` (no access at all), which would hide the "
+    "generated AGENTS.md, so nested instruction files (`AGENTS.md`, `CLAUDE.md`, `.claude`, `.codex`, `.agents` and the "
+    "like) are write-protected one by one in the directories that exist at launch; a directory created during a session "
+    "can still hold one",
     "history and session files live under the per-launch CODEX_HOME in the denied state directory; their containment and purge "
     "are unverified (checklist item 4)",
     "no hook, so no lesson injection and no prompt-time shopping basket for Codex (no hook has passed the owner checklist, item 1); "
@@ -208,9 +214,21 @@ def build_permissions(wall, cwd, cfg=None, tmp_dir=None):
     for p in wall.allow_write:
         put(p, "write")
     writable = [p for p, m in entries.items() if m == "write"]
+
+    def denied_above(sp):
+        """True when a `none` entry strictly contains `sp`: the path is already out of reach, and a deeper entry would
+        reopen it (a deeper entry wins in Codex: the CRM's `consent/` folder was readable by a free session that way)."""
+        return any(m == "none" and p != sp and _inside(sp, p) for p, m in entries.items() if p != ":minimal")
+
     for p in wall.deny_write:
-        if any(_inside(sp, w) for sp in _spell(p) for w in writable):
+        sps = _spell(p)
+        if any(_inside(sp, w) for sp in sps for w in writable) and not any(denied_above(sp) for sp in sps):
             put(p, "read")
+    # a per-launch directory (research starts in one, inside the denied state directory) is read by nobody later
+    if wall.deny_write_globs and not any(denied_above(sp) for sp in start):
+        for d in _existing_dirs(os.path.realpath(os.path.normpath(str(cwd))), entries):
+            for n in policy.INSTRUCTION_FILES + policy.INSTRUCTION_DIRS:
+                put(os.path.join(d, n), "read")
     if any(entries.get(c) == "read" for c in start):
         raise AdapterError("the launch directory is write-protected by the wall")
     for d in tool_dirs(cfg):
@@ -219,6 +237,36 @@ def build_permissions(wall, cwd, cfg=None, tmp_dir=None):
     for p in wall.allow_read:
         put(p, "read", weak=True)
     return dict(sorted(entries.items()))
+
+
+def _existing_dirs(top, entries):
+    """The real directories at and under `top`, breadth first and sorted: a symlink is not followed, `.git` is not entered, and
+    a directory that is already read-only or denied is left alone (everything under it is protected). Raises when there are
+    more than MAX_NESTED_DIRS."""
+    out, queue = [], [top]
+    while queue:
+        d = queue.pop(0)
+        out.append(d)
+        if len(out) > MAX_NESTED_DIRS:
+            raise AdapterError("this tree has more than %d directories, so its nested instruction files cannot be listed one by "
+                               "one for Codex. Next: start Codex in a smaller folder, or use Claude" % MAX_NESTED_DIRS)
+        try:
+            names = sorted(os.listdir(d))
+        except OSError:
+            continue
+        for n in names:
+            if n == ".git":
+                continue
+            p = os.path.join(d, n)
+            try:
+                if not stat.S_ISDIR(os.lstat(p).st_mode):
+                    continue
+            except OSError:
+                continue
+            if any(m in ("none", "read") and p != ":minimal" and (p == e or _inside(p, e)) for e, m in entries.items()):
+                continue
+            queue.append(p)
+    return out
 
 
 def build_config(wall, cwd, cfg=None, tmp_dir=None):

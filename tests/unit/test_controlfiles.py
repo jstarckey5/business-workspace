@@ -172,7 +172,9 @@ class HashListTests(Case):
         es = self.entries()
         self.assertTrue(es)
         for e in es:
-            self.assertEqual(sorted(e), ["path", "sha256"])
+            self.assertEqual(sorted(e), ["in", "path", "sha256"] if "in" in e else ["path", "sha256"])
+            if "in" in e:
+                self.assertEqual(e["in"], "room")                 # the only scope marker the scanner knows
             self.assertRegex(e["sha256"], r"^[0-9a-f]{64}$")
             self.assertFalse(e["path"].startswith("/"))
 
@@ -183,9 +185,33 @@ class HashListTests(Case):
                 self.assertIn((rel, hashlib.sha256(data).hexdigest()), paths, (kind, rel))
 
     def test_it_is_sorted_and_free_of_duplicates(self):
-        es = self.entries()
+        es = [e for e in self.entries() if "in" not in e]
         keys = [(e["path"], e["sha256"]) for e in es]
         self.assertEqual(keys, sorted(set(keys)))
+        rooms = [(e["path"], e["sha256"]) for e in self.entries() if e.get("in") == "room"]
+        self.assertEqual(rooms, sorted(set(rooms)))
+
+    def test_the_rooms_committed_claude_baseline_is_listed_for_a_room_folder_only(self):
+        """Since the scan flags an instruction-named file in every directory (cold review M5), the `.claude/` baseline that each
+        client room commits (spec 07a) needs an entry: scoped to `rm_<id>/`, byte for byte."""
+        from bwlib import roomkit
+        want = roomkit.baseline_files(self.root)
+        self.assertIn("settings.json", want)
+        rooms = {e["path"]: e["sha256"] for e in self.entries() if e.get("in") == "room"}
+        self.assertEqual(sorted(rooms), sorted(".claude/" + k for k in want))
+        for rel, data in want.items():
+            path = ".claude/" + rel
+            allow = self.entries()
+            self.assertEqual(scan.check_forbidden_name("rm_0001/" + path, data, allow), [], rel)
+            self.assertEqual(len(scan.check_forbidden_name("rm_0001/" + path, data + b" ", allow)), 1, rel)
+            self.assertEqual(len(scan.check_forbidden_name("rm_0001/notes/" + path, data, allow)), 1, rel)
+            if rel == "settings.json":                    # no plain entry exists for it: not allowed at a repo root
+                self.assertEqual(len(scan.check_forbidden_name(path, data, allow)), 1, rel)
+
+    def test_a_root_without_the_settings_template_lists_no_room_baseline_and_the_scan_then_refuses_it(self):
+        (self.root / "machinery" / "templates" / "claude-project-settings.json").unlink()
+        self.assertEqual([e for e in self.entries() if e.get("in") == "room"], [])
+        self.assertEqual(len(scan.check_forbidden_name("rm_0001/.claude/settings.json", b"{}\n", self.entries())), 1)
 
     def test_the_three_pieces_agents_md_variants_are_all_listed_under_the_one_path(self):
         shas = {e["sha256"] for e in self.entries() if e["path"] == "AGENTS.md"}

@@ -29,10 +29,22 @@ See `docs/checklists/04b.md`: the positive path of each `eng approve` form at a 
 See `docs/checklists/08a.md`: the first `eng approve --consent` at a real terminal (item 2, world built by `spikes/owner/make_crm_world.py`). Item 6 leaves one untracked `brain/tombstones/ts_*.json` in the owner's checkout; the checklist says to delete it.
 
 ## Spec 07a (PR1 merged; owner-run, nothing marked done)
-Run `eng new` at a real terminal once; G1 attestation (`eng approve --attest G1`) and the first consent record (`eng intake --prep`, PR2) are owner-run. The checklist `docs/checklists/07a.md` arrives with PR6.
+Run `eng new` at a real terminal once; the first `eng approve` that notes recording consent for a transcript is owner-run (the G1 attestation and `eng intake --prep` are dropped, CR-3 and CR-4). The checklist `docs/checklists/07a.md` arrives with PR6.
 
 ## Spec 09a (built, awaiting owner verification; nothing marked done)
 See `docs/checklists/09a.md`: the first `eng approve --sent` at a real terminal (item 3), after the refusals in items 1 and 2 and before the unsubscribe in item 4. World built by `spikes/owner/make_approve_world.py` (its practice outreach folder now holds a draft that passes every send check; record a consent basis first, item 2). Nothing is sent by any step: no mail, no network, no real prospect.
 
 ## Spec 05a (context shop core; built, awaiting owner verification)
 See `docs/checklists/05a.md`. Four items in a FREE session (no client data): the `ctx` binary by absolute path, the first-guess basket in a live session, a REAL compaction resetting the context epoch (`SessionStart` with source `compact`: the one thing no headless test can do), and `/clear`. Run `./machinery/bin/eng admin repin` first: this spec added control-plane files. A failure of item 3 means the epoch never resets in a compacted session; spec 05b must not rely on it until it passes.
+
+## CR-6 (VS Code extension; not run, owner-run at the end of the implementation and during real use)
+See `docs/checklists/CR-6.md`: project deny rules with decoy data, hooks after trust, the prefilled prompt, a forced permission prompt, the VS Code terminal route for `eng approve`, the command bridge. If item 1 fails, CR-6 and CR-20 conflict and the launch rebuild is reworked. Listed first in the final owner checklist.
+## Invariant edit of 2026-11-17 (owner design changes): owner-run after merge
+AGENTS.md changed (IV-A1, IV-A11, IV-N1, IV-N2, IV-N5, IV-N10), so the control-plane pin no longer matches. Run `./machinery/bin/eng repin`, read the listed paths and type the first 12 characters of the digest. Then, in the main checkout: `./machinery/bin/eng brain skills --write` and commit the regenerated per-piece `AGENTS.md` and `CLAUDE.md` in each cloned piece (they carry the standing orders and invariants).
+
+## CR-6 VS Code extension test (deferred by the owner: do it at the end of the implementation and during real use)
+With decoy data only: (1) project deny rules block a read of a decoy file in the extension; (2) the safety hooks fire after you click "Trust this folder"; (3) the prefilled first prompt appears in the tab. If (1) fails, rooms have no protection in VS Code and the launch rebuild is reworked.
+
+
+## Wall and scan fixes after the second cold review (owner-run, one terminal step)
+`tests/`, `spikes/`, `docs/`, `design/` and `CONTEXT.md` are now part of the pinned control plane (`specs/NEXT.md` N-11). Before the next `./machinery/bin/eng repin`, remove compiled caches the earlier test runs left in your checkout (the pin refuses a `__pycache__` in a pinned folder, as it already does under `machinery/`): `find tests spikes machinery -name __pycache__ -type d -prune -exec rm -rf {} +`. After any later edit to a doc, a test or a spike, `eng repin` is needed before the next sealed launch.

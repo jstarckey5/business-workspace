@@ -14,8 +14,9 @@ text in it (only opaque piece ids):
 
 `check` regenerates and compares: a file that is absent is a warning (slice 1a pieces have none yet), a file that exists
 and differs is a failure (drift, a hand-copied minimal file, a planted edit). `hashlist` is the path-specific sha256 list the
-pre-commit scan reads (`machinery/templates/forbidden-allow.json`) so a generated instruction file or skill that sits in a
-guarded folder name (a skill called `research`, say) is allowed only while it is byte-identical to its template.
+pre-commit scan reads (`machinery/templates/forbidden-allow.json`): the scan refuses an instruction-named file in EVERY directory,
+so a generated instruction file or skill, and a room's committed `.claude/` baseline, is allowed only while it is byte-identical
+to its template, at its own path.
 """
 import hashlib
 import json
@@ -25,7 +26,7 @@ import stat
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import agentsmd, brainfiles, jsonio, pieces as pieces_mod, policy, router, runner, skillsgen
+from . import agentsmd, brainfiles, jsonio, pieces as pieces_mod, policy, roomkit, router, runner, skillsgen
 from .brainfiles import Issue
 
 CLAUDE_MD = "@AGENTS.md\n"
@@ -153,16 +154,28 @@ def expected_tree(root, kind, piece=None):
 
 
 # ----------------------------------------------------------------------------------------------- the template-hash list
+def _room_entries(root):
+    """The `.claude/` baseline that every client room carries and commits (spec 07a: settings plus the room's playbooks), as
+    allow entries marked `"in": "room"`: the scan accepts them only as `rm_<id>/.claude/...`, byte for byte. A root with no
+    settings template has no baseline to list: a room file is then refused by the scan, which fails closed."""
+    try:
+        files = roomkit.baseline_files(root)
+    except roomkit.KitError:
+        return []
+    return [{"path": ".claude/" + rel, "sha256": hashlib.sha256(data).hexdigest(), "in": "room"}
+            for rel, data in sorted(files.items())]
+
+
 def hashlist(root):
-    """[{path, sha256}] for every generated file of the root and of each registered piece: sorted, no duplicates. These
-    two keys are exactly what `scan.check_forbidden_name` reads."""
+    """[{path, sha256}] for every generated file of the root and of each registered piece (sorted, no duplicates), then the
+    room baseline entries (`+ "in": "room"`). These keys are exactly what `scan.check_forbidden_name` reads."""
     seen = set()
     registry = pieces_mod.load(root)
     trees = [expected_tree(root, "root")] + [expected_tree(root, "piece", p) for p in registry]
     for tree in trees:
         for rel, data in tree.items():
             seen.add((rel, hashlib.sha256(data).hexdigest()))
-    return [{"path": p, "sha256": h} for p, h in sorted(seen)]
+    return [{"path": p, "sha256": h} for p, h in sorted(seen)] + _room_entries(root)
 
 
 def write_hashlist(root):

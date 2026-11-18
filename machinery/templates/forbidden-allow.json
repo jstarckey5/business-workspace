@@ -55,6 +55,11 @@
   {
    "path": "CLAUDE.md",
    "sha256": "336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49"
+  },
+  {
+   "path": ".claude/settings.json",
+   "sha256": "257dd4885849ca9e84cfff16766ccaf9d5f83550dafb2f88d5055f6836241f8d",
+   "in": "room"
   }
  ]
 }
