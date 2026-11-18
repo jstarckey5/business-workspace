@@ -257,6 +257,39 @@ class ExclusionTests(PackCase):
         self.assertIn("Because of a preference we agreed: We would rather not.", self.out())
 
 
+class FiguresInTextTests(PackCase):
+    """IV-A4, found in review: a figure typed into a label, a summary, a setting or a reason is the model's own number."""
+
+    def test_a_money_or_time_or_percentage_figure_in_free_text_stops_the_pack(self):
+        for text in ("About $500 all in", "Roughly 500 a year", "Costs 20 per month", "Saves 3 hours a week", "20% cheaper",
+                     "Takes 6 weeks", "EUR 300 setup", "300 USD", "12k to build", "1,200 to start", "5 days of work", "Around 2000"):
+            self.edit("option", 4, summary=text)
+            self.pack.restamp_costs()
+            res = self.render()
+            self.assertTrue(any("figure is typed" in p for p in res.problems), (text, res.problems))
+            self.assertEqual(self.exists(), [], text)
+            self.assertNotIn(text, " ".join(res.problems))
+
+    def test_plain_words_and_small_counts_are_fine(self):
+        for text in ("A two-step process", "Option 3 of 4", "One tool for the whole team", "Uses 3 spreadsheets"):
+            self.edit("option", 4, summary=text)
+            self.pack.restamp_costs()
+            self.assertEqual(self.render().problems, [], text)
+
+    def test_a_figure_in_a_setting_or_a_label_or_a_reason_is_refused_too(self):
+        self.edit("option", 4, label="The 5000 option")
+        self.pack.restamp_costs()
+        self.assertTrue(self.render().problems)
+        self.edit("option", 4, label="Fine")
+        self.edit("option", 3, exclusion={"basis": "fact", "reason": "It costs 900 a year", "claim": self.pack.claim})
+        self.pack.restamp_costs()
+        self.assertTrue(any("figure is typed" in p for p in self.render().problems))
+
+    def test_a_sourced_figure_in_a_claim_statement_is_allowed_because_it_carries_its_class_and_source(self):
+        self.render()
+        self.assertIn("The vendor charges 20 a month per team (checked against the page itself", self.out())
+
+
 class JargonAndSafetyTests(PackCase):
     def test_an_internal_term_or_an_id_in_any_text_stops_the_pack_and_removes_the_old_one(self):
         self.render()

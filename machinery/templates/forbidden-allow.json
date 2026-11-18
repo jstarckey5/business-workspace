@@ -30,7 +30,7 @@
   },
   {
    "path": ".agents/skills/options/SKILL.md",
-   "sha256": "88e6cc9c6e74592c09629e29f5b1c7f89e63c1e908ab8554d1b9aa7388a9b7ab"
+   "sha256": "711fd12c4bde7aa3fa774a6fa81ebc47133ee9764ff2bef2154d510f6e5f6669"
   },
   {
    "path": ".agents/skills/options/agents/openai.yaml",
@@ -66,7 +66,7 @@
   },
   {
    "path": ".claude/skills/options/SKILL.md",
-   "sha256": "0de0230bfbff9afc89d5a1f61a800d28b4636abcadc409d7d6681d8db6dfb2a9"
+   "sha256": "2f9e5c0c16f82293fd144787b27cbf05550d81d8c2c5681772655260cc23323c"
   },
   {
    "path": ".claude/skills/price/SKILL.md",
@@ -104,7 +104,7 @@
   },
   {
    "path": ".claude/skills/options/SKILL.md",
-   "sha256": "0de0230bfbff9afc89d5a1f61a800d28b4636abcadc409d7d6681d8db6dfb2a9",
+   "sha256": "2f9e5c0c16f82293fd144787b27cbf05550d81d8c2c5681772655260cc23323c",
    "in": "room"
   },
   {

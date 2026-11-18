@@ -18,6 +18,7 @@ Rules this module keeps (every one has a test):
 """
 import html
 import os
+import re
 import stat
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -38,6 +39,11 @@ KIND_PLAIN = {"status-quo": "Keep things as they are", "delete-the-step": "Stop 
               "hybrid": "A mix of both", "custom-build": "Build something for you"}
 LINE_PLAIN = {"build-hours": "Our work to set it up", "client-time": "Your time", "licences": "Licences and subscriptions",
               "upkeep": "Keeping it running", "exit": "Getting out of it later", "reserve": "A reserve for surprises"}
+# IV-A4: a figure reaches the client only from a cost line, or from a claim that carries its class and its source. A figure typed into
+# a label, a summary, a setting or a reason is refused: it is the model's own number. (A claim statement may hold a sourced figure.)
+FIGURE = re.compile(r"[$\u20ac\u00a3\u00a5]\s*\d|\d[\d,.]*\s*(?:k\b|m\b|usd|eur|gbp|dollars?|euros?|pounds?|%|hours?\b|hrs?\b|days?\b|"
+                    r"weeks?\b|months?\b|years?\b|/\s*(?:mo|month|yr|year|hr|hour|day)\b|(?:a|per|each)\s+(?:month|year|hour|day|week)\b)"
+                    r"|(?<![\w.])\d{3,}(?![\w])", re.I)
 PAYEE_PLAIN = {"us": "Us", "vendor": "The vendor", "client": "You", "third-party": "Someone else"}
 BASIS_PLAIN = {"fact": "Because of something we found out", "preference": "Because of a preference we agreed"}
 
@@ -175,6 +181,12 @@ def scan(doc):
         for i, text in enumerate(items, 1):
             for p in render.jargon_problems(text, doc.exceptions):
                 out.append("%s, item %d: %s" % (name, i, p))
+    typed = [t for o in doc.options for t in [o["label"], o["summary"]] + [a for kv in o["settings"] for a in kv]]
+    typed += [e[0] for e in doc.excluded] + [e[2] for e in doc.excluded]
+    for i, text in enumerate(typed, 1):
+        if FIGURE.search(text):
+            out.append("a figure is typed into the text of an option or a reason (item %d): every figure comes from a cost line "
+                       "(IV-A4), so say it in words or put it in a cost line" % i)
     return out
 
 
