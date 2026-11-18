@@ -1,1 +1,36 @@
-{"allow": []}
+{
+ "allow": [
+  {
+   "path": ".agents/skills/index/SKILL.md",
+   "sha256": "f9564532190946aa87384d6c3dff6aeddf9025452063baa10a928f6af8fe101f"
+  },
+  {
+   "path": ".agents/skills/router/SKILL.md",
+   "sha256": "e3c9abd8d38cf698caa7513644f6646263efa2f633cbe6983cf7dc39ebc8c288"
+  },
+  {
+   "path": ".claude/skills/index/SKILL.md",
+   "sha256": "f9564532190946aa87384d6c3dff6aeddf9025452063baa10a928f6af8fe101f"
+  },
+  {
+   "path": ".claude/skills/router/SKILL.md",
+   "sha256": "e3c9abd8d38cf698caa7513644f6646263efa2f633cbe6983cf7dc39ebc8c288"
+  },
+  {
+   "path": "AGENTS.md",
+   "sha256": "16065e3ce32ec7e7b460dd2cb951e48d44acc7f36dfd7bfe946dcc2f1159f7c5"
+  },
+  {
+   "path": "AGENTS.md",
+   "sha256": "4cdd18c1dcd680438f5fca0cd3e53eed448b36325547f2c4a428aa24408162d3"
+  },
+  {
+   "path": "AGENTS.md",
+   "sha256": "a2459ada72d955d9a2847a927010c78d3a60d0b516da20acc1823c765c0bf66a"
+  },
+  {
+   "path": "CLAUDE.md",
+   "sha256": "336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49"
+  }
+ ]
+}
