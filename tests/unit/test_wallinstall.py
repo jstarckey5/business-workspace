@@ -1,6 +1,6 @@
 """Spec 07d / 02a: `eng doctor --install-wall` (= `eng admin install-wall`) writes the project `.claude/settings.json` of the OWNER's
 real folder from `machinery/templates/claude-project-settings.json`, so a plain `claude` started in the tree gets the deny rules
-(plain starts stay outside every guarantee: DESIGN 2.3). What must hold:
+(a plain start is a normal tab: DESIGN 2.3, CR-23). What must hold:
 
 - person only: the sentinel, the agent-ancestry check, a controlling terminal and a typed confirmation of the content digest;
 - NEVER by default (`eng doctor` alone writes nothing) and never in the builder's checkout: it refuses in a linked worktree, and

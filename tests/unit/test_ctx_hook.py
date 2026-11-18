@@ -318,6 +318,7 @@ class HookMetamorphicTests(support.TempCase):
 
 class WiringTests(HookCase):
     def run_hook(self, event, stdin, **kw):
+        kw.setdefault("room_fn", lambda ev, st: True)        # CR-23: the permission-mode warning is a client room's
         return hooks.run(event, stdin, state_dir=self.state, names_fn=lambda: [], problems_fn=lambda c: 0, **kw)
 
     def test_the_basket_and_the_warning_arrive_together_as_additional_context_and_a_system_message(self):

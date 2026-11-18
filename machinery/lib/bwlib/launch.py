@@ -301,8 +301,10 @@ def build_plan(root, profile, room, cfg, config_dir, state_dir, environ, proc_ta
     hooks, hook_notes = None, []
     py = (cfg.get("python") or {}).get("path")
     if py:
-        hooks = claude_adapter.hook_settings(py, root)
+        hooks = claude_adapter.hook_settings(py, root, profile)         # a client room: both hooks; an open profile (CR-23): the prompt hook
         for event, (script, _t) in claude_adapter.HOOK_EVENTS.items():   # static pre-flight: the hook scripts exist
+            if event not in hooks:
+                continue
             if not (root / "machinery" / "hooks" / script).is_file():
                 raise LaunchError("the %s hook script is missing (machinery/hooks/%s). Next: restore machinery/hooks from "
                                   "version control, review it and run `eng admin repin`" % (event, script))

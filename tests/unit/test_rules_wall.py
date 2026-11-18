@@ -51,6 +51,8 @@ class World(support.TempCase):
     def settings(self, name, enforce=None):
         w = self.wall(name, enforce)
         cwd = {"room": self.c.sealed / "rm_0001", "crm": self.c.business, "drafting": self.c.outreach}.get(name, self.c.root)
+        if w.enforce == "os":      # CR-23: only a room is generated under `os`; the sandbox renderer itself is still held for every wall
+            return w, claude_adapter.render_os(w, cwd=cwd)
         return w, claude_adapter.build_settings(w, cwd=cwd, root=self.c.root)
 
     def rules(self, name, enforce=None):
@@ -244,11 +246,15 @@ class EveryProtectionIsARuleTests(World):
         rules = self.rules("drafting")
         self.assertNotIn("Read(/%s/**)" % (self.c.outreach / "drafts"), rules)
 
-    def test_the_command_name_denies_stay_for_the_ways_out(self):
+    def test_the_command_name_denies_stay_for_the_ways_out_in_a_room_and_are_gone_elsewhere(self):
+        """CR-23: only a client room denies a command by name; an open profile denies none."""
         for name in PROFILES:
             rules = self.rules(name)
             for c in ("osascript", "open", "security", "gh auth", "ssh", "claude", "codex", "launchctl", "mail", "sendmail"):
-                self.assertIn("Bash(%s:*)" % c, rules, (name, c))
+                if name == "room":
+                    self.assertIn("Bash(%s:*)" % c, rules, (name, c))
+                else:
+                    self.assertNotIn("Bash(%s:*)" % c, rules, (name, c))
 
 
 class RoomReadScopeTests(World):
@@ -406,8 +412,11 @@ class WebAndAllowTests(World):
             w, s = self.settings(name)
             web = {"admin": "none", "research": "allowlist"}.get(name, "yes")
             self.assertEqual(w.web, web, name)
-            allowed = {r for r in s["permissions"]["allow"] if r in ("WebSearch", "WebFetch")}
-            self.assertEqual(allowed, {"WebSearch", "WebFetch"} if web == "yes" else set(), name)
+            # CR-23: the room allows the web tools by name; an open profile has no allow list, its tool list carries them
+            allowed = {r for r in s["permissions"].get("allow", []) if r in ("WebSearch", "WebFetch")}
+            self.assertEqual(allowed, {"WebSearch", "WebFetch"} if (web == "yes" and name == "room") else set(), name)
+            self.assertEqual({t for t in w.tools if t in ("WebSearch", "WebFetch")},
+                             {"WebSearch", "WebFetch"} if web in ("yes", "allowlist") else set(), name)
 
     def test_no_connector_in_any_profile(self):
         for name in PROFILES:
@@ -495,8 +504,11 @@ class GoldenOsRendererTests(unittest.TestCase):
         self.assertEqual(sorted(golden["settings"]), sorted(PROFILES))
         for name in PROFILES:
             wall = self.wall(golden["walls"][name])
-            got = claude_adapter.build_settings(wall, cwd=golden["cwd"][name], root=golden["env"]["root"])
+            got = claude_adapter.render_os(wall, cwd=golden["cwd"][name])             # CR-23: the renderer itself, for every wall
             self.assertEqual(json.dumps(got, indent=1, sort_keys=True), json.dumps(golden["settings"][name], indent=1, sort_keys=True), name)
+            if name == "room":                                                       # and the room through the public entry point
+                via = claude_adapter.build_settings(wall, cwd=golden["cwd"][name], root=golden["env"]["root"])
+                self.assertEqual(json.dumps(via, indent=1, sort_keys=True), json.dumps(golden["settings"][name], indent=1, sort_keys=True))
 
     def test_the_golden_has_the_sandbox_the_deny_lists_and_no_web_allow(self):
         golden = json.loads(self.GOLDEN.read_text())
@@ -506,11 +518,11 @@ class GoldenOsRendererTests(unittest.TestCase):
 
     def test_the_rules_renderer_is_not_the_golden_so_the_test_is_not_vacuous(self):
         golden = json.loads(self.GOLDEN.read_text())
-        wall = self.wall(golden["walls"]["free"])
+        wall = self.wall(golden["walls"]["room"])
         wall.enforce = "rules"
-        got = claude_adapter.build_settings(wall, cwd=golden["cwd"]["free"], root=golden["env"]["root"])
+        got = claude_adapter.build_settings(wall, cwd=golden["cwd"]["room"], root=golden["env"]["root"])
         self.assertNotIn("sandbox", got)
-        self.assertNotEqual(got["permissions"], golden["settings"]["free"]["permissions"])
+        self.assertNotEqual(got["permissions"], golden["settings"]["room"]["permissions"])
 
 
 if __name__ == "__main__":

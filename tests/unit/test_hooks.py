@@ -48,6 +48,14 @@ class PromptWarnTests(unittest.TestCase):
         self.assertIsNone(pw({"prompt": "hello"}))                       # no mode given: nothing to say
         self.assertIsNone(pw({"prompt": "hello", "permission_mode": "dontAsk"}))
 
+    def test_outside_a_room_the_permission_mode_is_not_warned_about_but_a_restricted_name_still_is(self):
+        """CR-23: `mode_check` is False for an open session; the identifier warning is not part of the wall."""
+        for mode in ("default", "acceptEdits", "plan", "bypassPermissions", "dontAsk"):
+            self.assertIsNone(hooks.prompt_warn({"prompt": "hello", "permission_mode": mode}, lambda: list(NAMES), False), mode)
+        out = hooks.prompt_warn({"prompt": "about Zebra Holdings", "permission_mode": "default"}, lambda: list(NAMES), False)
+        self.assertIn("restricted identifier", out["systemMessage"])
+        self.assertNotIn("permission mode", out["systemMessage"])
+
     def test_both_warnings_arrive_in_one_message(self):
         out = pw({"prompt": "about Zebra Holdings", "permission_mode": "default"})
         self.assertIn("restricted identifier", out["systemMessage"])
@@ -63,6 +71,49 @@ class PromptWarnTests(unittest.TestCase):
     def test_it_never_blocks_never_allows_and_never_adds_context_for_the_model(self):
         out = pw({"prompt": "Zebra Holdings", "permission_mode": "default"})
         self.assertEqual(set(out), {"systemMessage"})
+
+
+class RoomScopeTests(support.TempCase):
+    """CR-23: `hooks.run` asks whether the prompt is in a client room before it warns about the permission mode."""
+
+    def run_prompt(self, event, room_fn=None, **kw):
+        return hooks.run("UserPromptSubmit", json.dumps(dict({"prompt": "hello", "permission_mode": "default"}, **event)),
+                         state_dir=self.tmp / "st", names_fn=lambda: [], context_fn=lambda e, s: None, room_fn=room_fn, **kw)
+
+    def test_the_injected_answer_decides(self):
+        self.assertIn("permission mode", self.run_prompt({}, room_fn=lambda e, s: True)[1])
+        self.assertEqual(self.run_prompt({}, room_fn=lambda e, s: False), (0, ""))
+
+    def test_a_scope_check_that_crashes_says_nothing_about_the_mode(self):
+        def boom(e, s):
+            raise RuntimeError("x")
+        self.assertEqual(self.run_prompt({}, room_fn=boom), (0, ""))
+
+    def test_by_default_a_room_marker_on_the_path_up_from_the_folder_makes_it_a_room(self):
+        from tests import recfix
+        room = recfix.container(self.tmp / "sealed repo" / "rm_0001", "room")
+        (room / "records" / "deep" / "er").mkdir(parents=True)
+        for cwd in (room, room / "records", room / "records" / "deep" / "er"):
+            self.assertIn("permission mode", self.run_prompt({"cwd": str(cwd)})[1], cwd)
+
+    def test_by_default_no_marker_a_non_room_marker_a_relative_or_missing_folder_is_not_a_room(self):
+        from tests import recfix
+        piece = recfix.container(self.tmp / "piece", "outreach")
+        for ev in ({}, {"cwd": str(self.tmp)}, {"cwd": str(piece)}, {"cwd": "relative/dir"}, {"cwd": 5}, {"cwd": str(self.tmp / "nope")}):
+            self.assertEqual(self.run_prompt(ev), (0, ""), ev)
+
+    def test_a_launcher_record_decides_before_the_folder_does(self):
+        from tests import recfix
+        from bwlib import ctxhook
+        room = recfix.container(self.tmp / "r" / "rm_0001", "room")
+        orig = ctxhook.resolve_session
+        try:
+            ctxhook.resolve_session = lambda state, *a, **k: {"profile": "free", "cwd": "/x"}
+            self.assertEqual(self.run_prompt({"cwd": str(room)}), (0, ""))
+            ctxhook.resolve_session = lambda state, *a, **k: {"profile": "room", "cwd": str(room)}
+            self.assertIn("permission mode", self.run_prompt({"cwd": str(self.tmp)})[1])
+        finally:
+            ctxhook.resolve_session = orig
 
 
 class StopGuardTests(support.TempCase):
@@ -218,12 +269,31 @@ class ScriptProcessTests(support.TempCase):
         self.run_script("prompt_warn.py", "not json")
         self.assertEqual(len(self.blocked()), 1)
 
-    def test_a_prompt_with_the_wrong_permission_mode_warns_through_the_real_script(self):
-        r = self.run_script("prompt_warn.py", json.dumps({"prompt": "hello", "permission_mode": "default"}))
-        self.assertEqual(r.returncode, 0)
-        out = json.loads(r.stdout)
-        self.assertEqual(set(out), {"systemMessage"})
-        self.assertIn("permission mode", out["systemMessage"])
+    def room_dir(self):
+        from tests import recfix
+        return recfix.container(self.tmp / "room dir" / "rm_0001", "room")
+
+    def test_a_prompt_with_the_wrong_permission_mode_warns_through_the_real_script_in_a_room(self):
+        room = self.room_dir()
+        (room / "records").mkdir(exist_ok=True)
+        for cwd in (room, room / "records"):                                  # the room folder or one inside it
+            r = self.run_script("prompt_warn.py", json.dumps({"prompt": "hello", "permission_mode": "default", "cwd": str(cwd)}))
+            self.assertEqual(r.returncode, 0)
+            out = json.loads(r.stdout)
+            self.assertEqual(set(out), {"systemMessage"})
+            self.assertIn("permission mode", out["systemMessage"])
+
+    def test_a_prompt_outside_a_room_gets_no_permission_mode_warning_through_the_real_script(self):
+        """CR-23: a session that is not in a client room is a normal tab; there is no `dontAsk` to warn about."""
+        from tests import recfix
+        crm = recfix.container(self.tmp / "crm dir", "crm")
+        for cwd in (self.tmp, crm, None):
+            ev = {"prompt": "hello", "permission_mode": "default"}
+            if cwd is not None:
+                ev["cwd"] = str(cwd)
+            r = self.run_script("prompt_warn.py", json.dumps(ev))
+            self.assertEqual(r.returncode, 0, cwd)
+            self.assertNotIn("permission mode", r.stdout, cwd)
 
     def test_stop_without_a_container_prints_nothing(self):
         r = self.run_script("stop_guard.py", json.dumps({"cwd": str(self.tmp), "session_id": "s1"}))
@@ -259,7 +329,7 @@ class ScriptProcessTests(support.TempCase):
         spaced = self.tmp / "a folder with spaces" / "machinery"
         shutil.copytree(support.ROOT / "machinery", spaced, ignore=shutil.ignore_patterns("__pycache__", "eng", "eng-approve",
                                                                                              "engctl"))
-        r = self.run_script("x", json.dumps({"prompt": "hi", "permission_mode": "default"}),
+        r = self.run_script("x", json.dumps({"prompt": "hi", "permission_mode": "default", "cwd": str(self.room_dir())}),
                             script=spaced / "hooks" / "prompt_warn.py", shell=True)
         self.assertEqual(r.returncode, 0)
         self.assertIn("permission mode", r.stdout)

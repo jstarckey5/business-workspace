@@ -3,13 +3,13 @@
     {
       "id": "IV-A1",
       "kind": "invariant",
-      "line": "IV-A1: One launch function (terminal or VS Code extension), one room, one profile; a plain start is outside every guarantee (DESIGN 2.3)",
+      "line": "IV-A1: A client room is entered only through the one launch function (terminal or VS Code extension): one room, one profile; any other session is a normal tab (DESIGN 2.3)",
       "tags": [
         "launch",
         "profiles"
       ],
-      "cost_note": "One line; a plain start loses the room settings and every isolation guarantee.",
-      "prune": "Delete when the launcher is the only way any session starts and a test proves a plain start is refused."
+      "cost_note": "One line; a session not started by the launcher is a normal tab with no room settings, and only a client room needs the launcher.",
+      "prune": "Delete when a client room can be entered in no other way and a test proves a plain start inside a room is refused."
     },
     {
       "id": "IV-A2",

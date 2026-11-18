@@ -201,7 +201,7 @@ class M5InstructionFileTests(WallCase):
         for name in NON_ADMIN:
             w = policy.generate(policy.load_profile(self.c.root, name),
                                 self.c.policy_env(room="rm_0001" if name == "room" else None, enforce="os"))
-            s = claude_adapter.build_settings(w, cwd=self.c.root, root=self.c.root)
+            s = claude_adapter.render_os(w, cwd=self.c.root)           # CR-23: the sandbox renderer itself, for every wall
             deny = s["sandbox"]["filesystem"]["denyWrite"]
             self.assertEqual(deny, w.deny_write + w.deny_write_globs, name)
             rules = s["permissions"]["deny"]
@@ -239,7 +239,7 @@ class OneListTwoEmissionsTests(WallCase):
         env = self.c.policy_env(room=room, enforce="os")
         wall = policy.generate(prof, env)
         self.assertEqual(wall.enforce, "os")
-        s = claude_adapter.build_settings(wall, cwd=self.c.root, root=self.c.root)
+        s = claude_adapter.render_os(wall, cwd=self.c.root)        # CR-23: the sandbox renderer itself, for every wall
         return policy.write_denies(prof, env), wall, s["sandbox"]["filesystem"]["denyWrite"], s["permissions"]["deny"]
 
     def spellings(self, p):

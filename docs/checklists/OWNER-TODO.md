@@ -62,3 +62,7 @@ See `docs/checklists/07d.md`: counsel and the open questions, the subprocessor r
 
 ## WP6 (Codex parity; built, owner-run items listed)
 See `docs/checklists/OWNER-TODO-WP6.md`: the first local probe run (`eng agents check codex`, no model), the first Codex room launch in the practice room, and the real-session confirmations mapped to `docs/checklists/01b.md` items 1, 2, 4, 7, 8 and 9. Codex room launches are gated by the local probes, not by those items; they stay listed as unconfirmed.
+
+## CR-23 (security only in client rooms, handoff items 2 and 6; built, owner-run items listed)
+1. `AGENTS.md` (IV-A1) and `brain/facts/rules.json` and `brain/policy/*.yaml` changed, so the control-plane pin no longer matches and the generated files are stale. In the main checkout, in a terminal: `./machinery/bin/eng repin` (read the listed paths, type the first 12 characters of the digest), then `./machinery/bin/eng brain skills --write` and commit what it regenerates. The builder did not run `eng repin`.
+2. After that, open one open session with decoy data only (`./machinery/bin/eng open --free`) and confirm: no permission prompt storm for ordinary commands (your own Claude settings decide), `ls`, `cat` and `git status` run, no Stop-hook block when you finish. Then open the practice room (`eng open`) and confirm the room is as before (a `cat` of a file is refused). If an open tab asks for a permission on every command, set your own mode in your user settings; `specs/NEXT.md` N-CR23-1 says why.

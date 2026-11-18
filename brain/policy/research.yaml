@@ -1,6 +1,6 @@
 {
   "profile": "research",
-  "description": "Web research in an empty directory from a typed brief; reads nothing in the tree (kept as hygiene, not a safety rule).",
+  "description": "Web research in an empty directory from a typed brief; reads nothing in the tree. Open context (CR-23): no command allowlist, no command-name denies and no blocking hook; only a client room is held by rules.",
   "started": "an empty directory, headless or web-only",
   "reads": [],
   "writes": [],
@@ -9,21 +9,7 @@
     "WebFetch"
   ],
   "commands": [],
-  "deny_commands": [
-    "osascript",
-    "open",
-    "security",
-    "gh auth",
-    "ssh",
-    "claude",
-    "codex",
-    "launchctl",
-    "mail",
-    "sendmail",
-    "mutt",
-    "mailx",
-    "gh"
-  ],
+  "deny_commands": [],
   "web": "allowlist",
   "connectors": "none",
   "sealed": "deny",

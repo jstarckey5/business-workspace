@@ -54,15 +54,15 @@
   },
   {
    "path": "AGENTS.md",
-   "sha256": "0daffd74dba759cbb5033008225ef6eb857805709d62984e3030476ff6f6cd10"
-  },
-  {
-   "path": "AGENTS.md",
    "sha256": "2649afd480912bcc5c302ddfce6b8d59bc2def5f1a5da8e86249bee0300987a6"
   },
   {
    "path": "AGENTS.md",
-   "sha256": "3c05823b7dca97e34ab1eca90478e77694077697160c068c1c3d24459cbcaa25"
+   "sha256": "4df8deb4c16449804cd630cb42c921ca04fbfaaac942cbf374797660b3fd2b01"
+  },
+  {
+   "path": "AGENTS.md",
+   "sha256": "65cfcb227987d33f19a5f8916ba52f986887037a68b8c06dcf7ddba78a7c26b2"
   },
   {
    "path": "CLAUDE.md",

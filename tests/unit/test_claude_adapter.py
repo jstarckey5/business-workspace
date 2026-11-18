@@ -8,6 +8,7 @@ from bwlib import claude_adapter, policy
 
 ROOT = support.ROOT
 PROFILES = ("free", "research", "crm", "drafting", "room", "admin")
+OPEN = tuple(p for p in PROFILES if p != "room")          # CR-23: only the room is generated as a wall; tests/unit/test_open_profiles.py has the rest
 FORBIDDEN_BARE = {"Read", "Edit", "Write", "Bash", "Glob", "Grep"}
 
 
@@ -39,13 +40,18 @@ class SettingsTests(AdapterCase):
             self.assertNotIn("sandbox", s, name)
             self.assertTrue(s["permissions"]["deny"], name)
 
-    def test_os_switch_sandbox_section_mirrors_the_wall_for_every_profile(self):
+    def test_os_switch_sandbox_section_mirrors_the_wall_for_the_room(self):
+        """CR-23: the `enforce: os` switch is kept for the room; an open profile has no sandbox of ours (the renderer itself is still
+        checked for every wall against the golden: GoldenOsRendererTests)."""
         for name in PROFILES:
             s, w = self.settings(name, enforce="os")
             self.assertEqual(w.enforce, "os", name)
+            if name != "room":
+                self.assertNotIn("sandbox", s, name)
+                continue
             sb = s["sandbox"]
             self.assertTrue(sb["enabled"], name)
-            self.assertEqual(sb["autoAllowBashIfSandboxed"], name in ("free", "research", "admin"), name)
+            self.assertEqual(sb["autoAllowBashIfSandboxed"], False, name)
             self.assertIs(sb["allowUnsandboxedCommands"], False, name)
             fs = sb["filesystem"]
             self.assertEqual(fs["denyRead"], w.deny_read, name)
@@ -53,11 +59,14 @@ class SettingsTests(AdapterCase):
             self.assertEqual(fs.get("allowRead", []), w.allow_read, name)
             self.assertEqual(fs.get("allowWrite", []), w.allow_write, name)
 
-    def test_connectors_off_and_dontask_default_mode(self):
+    def test_connectors_off_everywhere_and_dontask_default_mode_for_the_room_only(self):
         for name in PROFILES:
             s, _ = self.settings(name)
             self.assertIs(s["disableClaudeAiConnectors"], True)
-            self.assertEqual(s["permissions"]["defaultMode"], "dontAsk")
+            if name == "room":
+                self.assertEqual(s["permissions"]["defaultMode"], "dontAsk")
+            else:
+                self.assertNotIn("defaultMode", s["permissions"], name)
 
     def test_no_forbidden_keys_anywhere(self):
         for name in PROFILES:
@@ -70,7 +79,7 @@ class SettingsTests(AdapterCase):
         for name in PROFILES:
             for enforce in (None, "os"):
                 s, w = self.settings(name, enforce=enforce)
-                want = policy.permission_denies_os(w) if enforce == "os" else policy.permission_denies(w)
+                want = policy.permission_denies_os(w) if (enforce == "os" and name == "room") else policy.permission_denies(w)
                 self.assertEqual(s["permissions"]["deny"], want, (name, enforce))
 
     def test_allow_rules_are_never_a_bare_file_or_shell_tool_name(self):
@@ -80,43 +89,39 @@ class SettingsTests(AdapterCase):
         for name in PROFILES:
             for enforce in (None, "os"):
                 s, _ = self.settings(name, enforce=enforce)
+                self.assertTrue(name == "room" or "allow" not in s["permissions"], name)         # CR-23: an open profile has no allow list
                 for rule in s["permissions"].get("allow", []):
                     self.assertNotIn(rule, FORBIDDEN_BARE, (name, rule))
                     self.assertTrue("(" in rule or rule in ("WebSearch", "WebFetch"), (name, rule))
 
-    def test_under_rules_free_and_admin_may_run_any_command_and_the_others_only_their_list(self):
+    def test_under_rules_the_room_may_run_only_its_list_and_an_open_profile_has_no_allow_list_at_all(self):
         for name in PROFILES:
             s, w = self.settings(name)
+            if name != "room":
+                self.assertNotIn("allow", s["permissions"], name)
+                self.assertNotIn("Bash(*)", json.dumps(s), name)
+                continue
             bash = [r for r in s["permissions"]["allow"] if r.startswith("Bash(")]
-            if name in ("free", "admin"):
-                self.assertEqual(bash, ["Bash(*)"], name)
-            elif name == "research":                                     # no shell tool: nothing to allow
-                self.assertEqual(bash, [], name)
-            else:
-                self.assertEqual(bash, policy.bash_allow_rules(w), name)
-                self.assertNotIn("Bash(*)", bash)
-        s, w = self.settings("free", enforce="os")                      # under os the sandbox auto-allows: the list as before
+            self.assertEqual(bash, policy.bash_allow_rules(w), name)
+            self.assertNotIn("Bash(*)", bash)
+        s, w = self.settings("room", enforce="os")                      # under os the sandbox carries the paths: the list as before
         self.assertNotIn("Bash(*)", s["permissions"]["allow"])
 
-    def test_web_is_allowed_by_name_where_the_profile_has_web_and_nowhere_else(self):
-        for name in PROFILES:
-            s, w = self.settings(name)
-            allowed = [r for r in s["permissions"]["allow"] if r in ("WebSearch", "WebFetch")]
-            self.assertEqual(sorted(allowed), ["WebFetch", "WebSearch"] if w.web == "yes" else [], name)
+    def test_web_is_allowed_by_name_in_the_room_that_has_web(self):
+        s, w = self.settings("room")
+        allowed = [r for r in s["permissions"]["allow"] if r in ("WebSearch", "WebFetch")]
+        self.assertEqual(sorted(allowed), ["WebFetch", "WebSearch"] if w.web == "yes" else [])
 
-    def test_edit_allow_is_scoped_to_the_working_directory_only(self):
-        for name in ("free", "crm", "drafting", "room", "admin"):
-            s, _ = self.settings(name)
-            edits = [r for r in s["permissions"]["allow"] if r.startswith("Edit(")]
-            self.assertEqual(edits, ["Edit(/%s/**)" % self.cwd(name)], name)
-        s, _ = self.settings("research")
-        self.assertEqual([r for r in s["permissions"].get("allow", []) if r.startswith("Edit(")], [])
+    def test_edit_allow_is_scoped_to_the_working_directory_only_in_the_room(self):
+        s, _ = self.settings("room")
+        edits = [r for r in s["permissions"]["allow"] if r.startswith("Edit(")]
+        self.assertEqual(edits, ["Edit(/%s/**)" % self.cwd("room")])
 
     def test_bash_allow_rules_use_the_quoted_absolute_form(self):
         s, w = self.settings("room")
         self.assertEqual([r for r in s["permissions"]["allow"] if r.startswith("Bash(")], policy.bash_allow_rules(w))
-        s, w = self.settings("free", enforce="os")       # spec 05a: under os the free session lists `ctx` and the sandbox runs the rest
-        self.assertEqual(len(policy.bash_allow_rules(w)), 1)
+        s, w = self.settings("room", enforce="os")       # the room lists `ctx` and the engctl verbs, quoted and absolute
+        self.assertEqual(len(policy.bash_allow_rules(w)), 2)
         self.assertTrue(policy.bash_allow_rules(w)[0].endswith('/machinery/bin/ctx":*)'))
 
     def test_web_tools_in_every_profile_but_admin(self):
@@ -125,7 +130,7 @@ class SettingsTests(AdapterCase):
             self.assertEqual(any(t in w.tools for t in ("WebSearch", "WebFetch")), name != "admin", name)
 
     def test_paths_with_spaces_are_preserved(self):
-        s, w = self.settings("free", enforce="os")
+        s, w = self.settings("room", enforce="os")
         self.assertTrue(any(" " in p for p in s["sandbox"]["filesystem"]["denyRead"]))
         s, w = self.settings("free")
         self.assertTrue(any(" " in r for r in s["permissions"]["deny"] if r.startswith("Read(")))
@@ -189,10 +194,10 @@ class ArgvTests(AdapterCase):
             self.assertIn("--tools=" + ",".join(w.tools), a, name)
             self.assertNotIn("--tools", a)
 
-    def test_user_setting_source_is_never_used_and_no_bare_read_allow_flag(self):
+    def test_user_setting_source_is_never_used_for_the_room_and_no_bare_read_allow_flag(self):
         for name in PROFILES:
             a = self.argv(name)
-            self.assertEqual(a[a.index("--setting-sources") + 1], "project")
+            self.assertEqual(a[a.index("--setting-sources") + 1], "project" if name == "room" else "user,project", name)
             self.assertNotIn("--allowedTools", a)
             self.assertNotIn("--allowed-tools", a)
             self.assertNotIn("--dangerously-skip-permissions", a)
