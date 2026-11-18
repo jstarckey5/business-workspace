@@ -96,13 +96,15 @@ def claims_by_snapshot(claims):
     return out
 
 
-def _latest_verdict(runs, subject):
-    """The newest verifier run for a snapshot; among runs in one second a failure beats a pass (the pessimistic reading)."""
+def _latest_verdict(runs, subject, current=None):
+    """The newest verifier run for a snapshot. Several runs in one second cannot be told apart by time, so among them: a run on the
+    CURRENT inputs beats one on older inputs, then a failure beats a pass (the pessimistic reading), then the id (as gates._latest)."""
     mine = [r for r in runs.values() if r["gate"] == VERIFIER_GATE and r.get("subject") == subject]
     if not mine:
         return None
     newest = max(r["provenance"]["at"] for r in mine)
-    return max((r for r in mine if r["provenance"]["at"] == newest), key=lambda r: (r["result"] == "fail", r["id"]))
+    return max((r for r in mine if r["provenance"]["at"] == newest),
+               key=lambda r: (r["inputs_digest"] == current, r["result"] == "fail", r["id"]))
 
 
 class ClaimFacts:
@@ -140,10 +142,11 @@ class ClaimFacts:
             return "D", why
         if not quote_in_snapshot(text, c["quote"]):
             return "D", "the quote is not in the page"
-        run = _latest_verdict(runs, snap["id"])
+        digest = verifier_digest(snap, groups.get(snap["id"], []))
+        run = _latest_verdict(runs, snap["id"], digest)
         if run is None:
             return "D", "the verifier has not run on this page"
-        if run["inputs_digest"] != verifier_digest(snap, groups.get(snap["id"], [])):
+        if run["inputs_digest"] != digest:
             stale_runs.add(run["id"])
             return "D", "the verifier verdict is STALE"
         verdict = {v["claim"]: v["supports"] for v in run.get("verdicts", [])}
