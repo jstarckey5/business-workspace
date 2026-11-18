@@ -11,10 +11,11 @@ import re
 import stat
 from pathlib import Path
 
-from . import (brain, brainfiles, budgets, clock, delta, facts, identifiers as ids, lessons, runner, specs_check)
+from . import (brain, brainfiles, budgets, clock, controlfiles, delta, facts, identifiers as ids, lessons, runner,
+               specs_check)
 from .brainfiles import Issue
 
-CHECKS = ("content", "lessons", "contradictions", "budgets", "specs", "delta-table", "names")
+CHECKS = ("content", "lessons", "contradictions", "budgets", "specs", "delta-table", "names", "generated-files")
 BUDGET_LINES = re.compile(r"(?:at most|≤)\s*(\d[\d,]*)\s*lines and (\d[\d,]*)\s*characters")
 BUDGET_CONTEXT = re.compile(r"CONTEXT\.md.{0,60}?(?:at most|≤)\s*(\d[\d,]*)\s*characters")
 STATEMENT_FILES = ("AGENTS.md", "PLAN.md", "design/DESIGN.md")
@@ -138,6 +139,7 @@ def run(root, *, identifiers, today=None, clones=None, cfg=None, pins=None):
     issues += _guard("specs", lambda: specs_check.check(root))
     issues += _guard("delta-table", lambda: delta.check(root))
     issues += _guard("names", lambda: names_in_brain(root, identifiers))
+    issues += _guard("generated-files", lambda: controlfiles.check(root, cfg) + controlfiles.check_hashlist(root))
     seen, out = set(), []
     for i in issues:
         k = _key(i)
