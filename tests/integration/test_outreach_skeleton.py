@@ -59,7 +59,8 @@ class SkeletonTests(unittest.TestCase):
         from bwlib import outreachboard
         board = outreachboard.build(copy, people={"jacob", "jake"}, crm_root=False)
         self.assertEqual(board.data["counts"], {"ready": 0, "blocked": 0, "sent": 0})
-        self.assertFalse((copy / ".claude").exists())               # the wall is not installed in the folder a session starts in
+        self.assertFalse((copy / ".claude" / "settings.json").exists())    # the wall is not installed in the folder a session starts in
+        self.assertTrue((copy / ".claude" / "skills" / "draft" / "SKILL.md").is_file())      # the generated playbook is (02b)
 
     def test_the_readme_states_the_send_rule_and_the_forbidden_content(self):
         text = (OUT / "README.md").read_text()
