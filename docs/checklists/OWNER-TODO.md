@@ -33,3 +33,10 @@ Run `eng new` at a real terminal once; G1 attestation (`eng approve --attest G1`
 
 ## Spec 05a (context shop core; built, awaiting owner verification)
 See `docs/checklists/05a.md`. Four items in a FREE session (no client data): the `ctx` binary by absolute path, the first-guess basket in a live session, a REAL compaction resetting the context epoch (`SessionStart` with source `compact`: the one thing no headless test can do), and `/clear`. Run `./machinery/bin/eng admin repin` first: this spec added control-plane files. A failure of item 3 means the epoch never resets in a compacted session; spec 05b must not rely on it until it passes.
+
+## Invariant edit of 2026-11-17 (owner design changes): owner-run after merge
+AGENTS.md changed (IV-A1, IV-A11, IV-N1, IV-N2, IV-N5, IV-N10), so the control-plane pin no longer matches. Run `./machinery/bin/eng repin`, read the listed paths and type the first 12 characters of the digest. Then, in the main checkout: `./machinery/bin/eng brain skills --write` and commit the regenerated per-piece `AGENTS.md` and `CLAUDE.md` in each cloned piece (they carry the standing orders and invariants).
+
+## CR-6 VS Code extension test (deferred by the owner: do it at the end of the implementation and during real use)
+With decoy data only: (1) project deny rules block a read of a decoy file in the extension; (2) the safety hooks fire after you click "Trust this folder"; (3) the prefilled first prompt appears in the tab. If (1) fails, rooms have no protection in VS Code and the launch rebuild is reworked.
+
