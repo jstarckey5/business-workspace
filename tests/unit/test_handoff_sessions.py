@@ -95,7 +95,7 @@ class SessionIdentityTests(unittest.TestCase):
     def test_the_launcher_helper_and_the_checker_agree_on_the_session_email(self):
         self.assertEqual(checks.session_email("jacob"), "jacob+session@session.bw.invalid")
         import inspect
-        self.assertIn("+session@session.bw.invalid", inspect.getsource(launch.build_plan))
+        self.assertIn("+session@session.bw.invalid", inspect.getsource(launch._session_identity))   # one helper, both agents (02b)
 
 
 if __name__ == "__main__":
