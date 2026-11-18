@@ -135,6 +135,38 @@ class PushPolicyTests(PushWorld):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("checked-out", r.stderr)
 
+    def test_main_is_not_pushed_from_a_dirty_tree_because_the_records_checked_would_not_be_the_records_sent(self):
+        """The integrity check reads the working tree. A committed bad record 'fixed' by an uncommitted edit would pass it
+        while the commit that is pushed is still broken."""
+        d = self.repo / "rm_0001" / "records" / "tasks"
+        d.mkdir(parents=True)
+        (d / "tk_00000001.json").write_text("{broken")
+        self.commit("bad record")
+        (d / "tk_00000001.json").write_text(json.dumps(recfix.make("task", 1)))      # fixed, but not committed
+        r = self.push()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("uncommitted", r.stderr)
+        self.assertIn("Next:", r.stderr)
+        self.assertIsNone(self.remote("main"))
+        self.assertEqual(self.push(to="wip/jacob/rm_0001").returncode, 0)             # wip is not asked for integrity
+        G(self.repo, "add", "-A", env=self.env)
+        self.commit("fix it")
+        self.assertEqual(self.push().returncode, 0)
+
+    def test_an_untracked_file_in_the_tree_also_blocks_main_and_a_gitignored_one_does_not(self):
+        (self.repo / ".gitignore").write_text("scratch.log\n.derived/\n")
+        self.commit("ignore")
+        (self.repo / "scratch.log").write_text("ignored\n")
+        (self.repo / ".derived").mkdir()
+        (self.repo / ".derived" / "STATUS.md").write_text("derived\n")
+        self.assertEqual(self.push().returncode, 0)                                  # ignored files do not count
+        self.commit("second", files={"rm_0001/more.md": "more\n"})
+        (self.repo / "stray.md").write_text("untracked\n")
+        r = self.push()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("uncommitted", r.stderr)
+        self.assertEqual(self.push(to="wip/jacob/x").returncode, 0)                  # wip is not asked for integrity
+
     def test_deleting_main_on_the_remote_is_refused_but_deleting_a_wip_branch_is_not(self):
         self.assertEqual(self.push().returncode, 0)
         self.assertEqual(self.push(to="wip/jacob/rm_0001").returncode, 0)

@@ -105,15 +105,27 @@ def session_emails(people_ids):
     return {session_email(p) for p in people_ids}
 
 
+def author_check(container_dir, people_ids):
+    """`(author_of, session_emails)` for `records.validate`, or `(None, None)` when there are no registered people. The
+    second layer for human-act records (DESIGN 2.6): a record whose ADDING commit was authored by a model session's
+    identity is a blocking error. `author_of` never raises (a folder git cannot read means "no known author"). Only for
+    the verbs a person runs: a sandboxed session cannot run git here, which is also why this is not wired into engctl."""
+    if not people_ids:
+        return None, None
+    inner = records.git_author_of(container_dir)
+
+    def author_of(path):
+        try:
+            return inner(path)
+        except (OSError, ValueError):
+            return None
+    return author_of, session_emails(people_ids)
+
+
 def integrity_problems(container_dir, kind, people_ids=None, git=GIT_FALLBACK):
-    """Error-level problems of the container's records, including the second layer for human-act records: a record
-    whose adding commit was authored by a model session's identity is refused (the OS write-deny of the record paths
-    stays the control; this is the second layer, DESIGN 2.6). Returns [records.Problem]."""
-    author_of = None
-    emails = None
-    if people_ids:
-        author_of = records.git_author_of(container_dir)
-        emails = session_emails(people_ids)
+    """Error-level problems of the container's records, including the git-author second layer (the OS write-deny of the
+    record paths stays the control). Returns [records.Problem]."""
+    author_of, emails = author_check(container_dir, people_ids)
     problems = records.validate(container_dir, kind, people=set(people_ids) if people_ids else None,
                                 author_of=author_of, session_emails=emails)
     return [p for p in problems if p.level == "error"]

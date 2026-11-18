@@ -145,15 +145,24 @@ def _containers(top):
 
 
 def integrity(deps, tip):
-    """Problems that block `main` only. Records are validated in the working tree, which must be the commit pushed."""
+    """Problems that block `main` only (a push that also carries a wip branch still sends the wip branch). The records are
+    validated in the working tree, so the tree must BE the commit pushed: HEAD is the pushed commit and nothing is
+    uncommitted or untracked (gitignored files do not count). Otherwise a committed bad record 'fixed' by an uncommitted
+    edit would pass while the broken commit is the one that goes out."""
     head = (_text(deps, "rev-parse", "HEAD") or "").strip()
     if head != tip:
-        raise Block("pre-push: main can be pushed only from the checked-out main, so its records can be validated "
-                    "(HEAD is not the commit being pushed). Next: git checkout main, then push again")
+        return ["main can be pushed only from the checked-out main, so its records can be validated (HEAD is not the "
+                "commit being pushed). Next: git checkout main, then push again"]
+    dirty = _text(deps, "status", "--porcelain", "--untracked-files=all")
+    if dirty is None:
+        return ["the working tree could not be inspected, so main cannot be checked. Next: eng doctor"]
+    if dirty.strip():
+        return ["the working tree has uncommitted or untracked changes, so the records checked would not be the records "
+                "sent. Next: eng close (it commits your folder), or git stash, then push again"]
     try:
         ids = people.ids(deps.root)
     except people.PeopleError as e:
-        raise Block("pre-push: %s" % e)
+        return [str(e)]
     out = []
     for d, kind in _containers(deps.repo):
         if kind is None:

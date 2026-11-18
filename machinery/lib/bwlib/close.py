@@ -263,7 +263,8 @@ def _run(o, deps):
                 tty.close()
         head = _git(deps, repo, "rev-parse", "HEAD").stdout.strip()
         if not o.checkpoint:
-            facts = handoff.facts_for(target, head=head, branch=branch, people_ids=ids, unclosed=len(mine), away=away)
+            facts = handoff.facts_for(target, head=head, branch=branch, people_ids=ids, unclosed=len(mine), away=away,
+                                      author_check=checks.author_check(target, ids))
             path, superseded = handoff.write(target, info.kind, person=person, head=head, lines=lines, facts=facts)
             created.append(path)
         if trap is not None:
@@ -272,7 +273,7 @@ def _run(o, deps):
         try:
             idx, _ = index.build_checked(target, people=ids)
             index.write_atomic(target, index.INDEX_NAME, index.serialize(idx))
-            facts_now = status.collect(target, people=ids)
+            facts_now = status.collect(target, people=ids, author_check=checks.author_check(target, ids))
             status.write(target, status.render(facts_now, person=person))
         except (OSError, ValueError, container.ContainerError, records.RecordError):
             deps.err.write("note: the derived index or STATUS.md could not be rebuilt (eng doctor shows why)\n")

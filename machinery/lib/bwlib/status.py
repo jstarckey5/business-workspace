@@ -255,12 +255,15 @@ def _bucket(work, who):
     return work.setdefault(who, {"open": 0, "blocked": 0, "done": 0, "items": [], "overdue": []})
 
 
-def collect(root, kind=None, *, today=None, people=None):
-    """The facts for one container, recomputed from its validated records. Writes nothing."""
+def collect(root, kind=None, *, today=None, people=None, author_check=None):
+    """The facts for one container, recomputed from its validated records. Writes nothing. `author_check` is the optional
+    `(author_of, session_emails)` of `checks.author_check` (spec 04b): the verbs a person runs pass it so a human-act record
+    added by a model session's git identity is a blocking error; callers that do not pass it are unchanged."""
     info = container.read(root, kind)
     today = today or clock.today()
     loaded = records.load_all(root, info.kind)
-    problems = records.validate(root, info.kind, people=people, loaded=loaded)
+    author_of, emails = author_check if author_check else (None, None)
+    problems = records.validate(root, info.kind, people=people, loaded=loaded, author_of=author_of, session_emails=emails)
     bad = {p.path for p in problems if p.level == "error" and p.blocks}
     valid = {t: {rid: r for rid, r in recs.items() if os.path.join(records.TYPES[t]["dir"], rid + ".json") not in bad}
              for t, recs in loaded[0].items()}

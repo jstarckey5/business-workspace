@@ -254,7 +254,8 @@ def cmd_status(argv):
                     skipped += 1
                     continue
                 try:
-                    facts = status.collect(room, people=reg_people, today=today)
+                    facts = status.collect(room, people=reg_people, today=today,
+                                           author_check=checks.author_check(room, reg_people))
                 except (container.ContainerError, ValueError, OSError):
                     skipped += 1
                     continue
@@ -264,7 +265,8 @@ def cmd_status(argv):
                            % (skipped, "y" if skipped == 1 else "ies"))
             continue
         try:
-            facts = status.collect(d, people=reg_people, today=today)
+            facts = status.collect(d, people=reg_people, today=today,
+                                   author_check=checks.author_check(d, reg_people))
         except container.ContainerError:
             out.append("  no container marker yet (nothing to count)")
             continue

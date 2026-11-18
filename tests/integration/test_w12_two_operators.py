@@ -164,6 +164,26 @@ class TwoOperatorsAcrossPieces(support.TempCase):
         self.assertEqual(later["based_on_handoffs"], [names[0][:-5]])
         self.assertEqual(later["person"], "jake")
 
+    def test_eng_status_as_a_process_shows_a_session_authored_human_act_record_as_an_error_and_not_as_an_approval(self):
+        """The git-author second layer, end to end through the verb a person runs."""
+        from bwlib import checks
+        jacob = self.ops["jacob"]
+        room = jacob["clones"]["sealed"] / "rm_0001"
+        recfix.put(room, "approval", 1)
+        session = checks.session_email("jacob")
+        env = dict(self.base_env, GIT_AUTHOR_EMAIL=session, GIT_COMMITTER_EMAIL=session)
+        G(jacob["clones"]["sealed"], "add", "-A", env=env)
+        G(jacob["clones"]["sealed"], "commit", "-q", "-m", "a session wrote an approval", env=env)
+        lines, text = self.board(jacob)
+        self.assertRegex("\n".join(lines), r"rm_0001[^\n]*validation 1 error\(s\)")
+        # the same record committed under the person's own identity is a valid approval and no error
+        G(jacob["clones"]["sealed"], "reset", "-q", "--hard", "HEAD~1", env=self.base_env)
+        recfix.put(room, "approval", 1)
+        G(jacob["clones"]["sealed"], "add", "-A", env=self.base_env)
+        G(jacob["clones"]["sealed"], "commit", "-q", "-m", "a person's approval", env=self.base_env)
+        lines, text = self.board(jacob)
+        self.assertRegex("\n".join(lines), r"rm_0001[^\n]*validation 0 error\(s\)")
+
     def test_the_two_operators_never_share_a_state_or_config_directory_or_an_identity(self):
         a, b = self.ops["jacob"], self.ops["jake"]
         self.assertNotEqual(a["env"]["BW_STATE_DIR"], b["env"]["BW_STATE_DIR"])
