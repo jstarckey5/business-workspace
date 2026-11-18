@@ -15,7 +15,7 @@ Also enforced by a script, a hook or the OS layer; listed so you do not argue wi
 - IV-A6: Every outbound item is a draft that a person sends; no session sends (DESIGN 8.3)
 - IV-A11: Every transcript has provenance; recording consent is recorded only at `eng approve`, never a gate on capture (DESIGN 2.6)
 - IV-A12: Untrusted content is fenced as data and never placed in instructions (DESIGN 2.2)
-- IV-N1: Web is allowed in every profile and no session is held by the OS sandbox: rules, hooks and two-developer review catch accidents, and a tricked session can bypass them (DESIGN 2.4)
+- IV-N1: Web is allowed in every profile but admin; Claude sessions are held by rules, hooks and two-developer review, not the OS sandbox, so a tricked session can bypass them; Codex keeps its OS wall (DESIGN 2.4)
 - IV-N2: A client room blocks only other clients' rooms; its own content leaves only as a draft a person sends (DESIGN 2.4)
 - IV-N4: A gate never passes because the AI said so (DESIGN 0)
 - IV-N5: No build work starts before both developers approve the package; the client's approval email is kept in the room as a plain file (DESIGN 8.1)
