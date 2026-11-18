@@ -7,7 +7,8 @@ from pathlib import Path
 from tests import support
 
 ROOT_FILES = ("AGENTS.md", "CLAUDE.md", "CONTEXT.md", "PLAN.md")
-TREES = ("design", "specs", "brain", "registry", "docs", "machinery/audit", "machinery/templates", "machinery/bin")
+TREES = ("design", "specs", "brain", "registry", "docs", "machinery/audit", "machinery/templates", "machinery/bin",
+         "machinery/schemas")
 
 
 def workspace(tmp, name="work space"):
