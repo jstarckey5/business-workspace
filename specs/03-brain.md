@@ -12,10 +12,10 @@ DESIGN 3 (all), 0, 2.2; analysis 9 (invariants) and 11.5 (traps).
 - `brain/lenses/*` (question, output field, stop condition each); `brain/facts/` schema (URL, quote, as-of, expiry); `brain/memory/` symptom notes with lookup; `brain/maps/` (piece map, flows, `CHANGE-IMPACT.md` over facts with opaque ids) and a drift check.
 - Lessons schema and validator (DESIGN 3.2), the scanner (closed vocabularies; digits only in typed numeric fields; proper nouns only from a public list), the candidate and promote stubs against `eng approve`.
 - `CONTEXT.md` generator: deterministic, ≤ 6,000 characters, piece ids and static text only (no client names, counts or status).
-- Audit (`machinery/audit/`): contradictions, dangling references, map drift, always-loaded budgets, rules without a cost note, expired lessons, client names in the brain, generated control files; its weekly due date shows in `status`. (The specs-without-tests check, the override-table check and the cold review bundle script were built here and removed again by WP3 of `docs/handoff-lighten-workspace.md`; a cold review is assembled by hand, DESIGN 3.4.)
+- Audit (`machinery/audit/`): contradictions, dangling references, map drift, always-loaded budgets, rules without a cost note, expired lessons, client names in the brain, generated control files; its weekly due date shows in `status`. (The specs-without-tests check, the override-table check and the cold review bundle script were built here and removed again by WP3 of `docs/handoff-lighten-workspace.md`: that the template's Tests section exists in every spec and that every acceptance test has an owner row are now checked by hand in spec 12, and a cold review is assembled by hand, DESIGN 3.4.)
 
 ## Tests (write first)
-W3, the audit plants (a planted contradiction, a planted map drift, a rule with no cost note, a lesson missing a field), W13 (budgets per agent per working directory; standing orders equal the canonical file), a lesson with a planted identifier is rejected, a lesson without a cost note, tags or failing case is rejected.
+W3, W4 (a planted contradiction, a planted map drift, a rule with no cost note, a lesson missing a field), W13 (budgets per agent per working directory; standing orders equal the canonical file), a lesson with a planted identifier is rejected, a lesson without a cost note, tags or failing case is rejected.
 
 ## Done when
 All pass; `AGENTS.md` and `CONTEXT.md` are short and clear to the owner.

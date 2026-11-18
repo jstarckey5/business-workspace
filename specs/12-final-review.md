@@ -12,7 +12,7 @@ Close the design: attack what was built, reconcile the documents with reality, a
 - Tag a release and archive the review log.
 
 ## Tests (write first)
-The audit script runs clean; every spec is `done`; every acceptance test is mapped to a phase and exists; every dispositioned finding has a change or a recorded reason.
+The audit script runs clean; every spec is `done`; every acceptance test is mapped to an owner in `specs/TESTS.md` and exists, and every spec has a Tests section (checked by hand: no script checks either any more); every dispositioned finding has a change or a recorded reason.
 
 ## Done when
 No open blocker or major finding; remaining items are listed with owners.

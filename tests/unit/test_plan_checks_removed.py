@@ -1,7 +1,7 @@
 """WP3 (docs/handoff-lighten-workspace.md): the plan-checking scripts are gone and nothing still points at them.
 
 Removed: the delta-table check (`delta.py`, `delta-checks.json`), the specs-without-tests check (`specs_check.py`) and the
-cold-review bundle script (`coldreview.py`, `eng cold-review`), W4, and DESIGN section 14 (the override table). Kept: the
+cold-review bundle script (`coldreview.py`, `eng cold-review`) and DESIGN section 14 (the override table); W4 stays, cut down to the plants for the checks that stay. Kept: the
 audit's budgets, lessons, contradictions, names and generated-files checks. Each test fails if the removed thing comes back
 or if a live file still names it.
 """
@@ -26,7 +26,7 @@ LIVE = ("machinery", "brain", "AGENTS.md", "CLAUDE.md", "CONTEXT.md", "PLAN.md",
         "design/reference/README.md", "specs/TESTS.md", "specs/00-index.md", "specs/03-brain.md", "docs/hooks.md")
 TEXT = (".py", ".md", ".json", ".yaml", ".txt", ".sh")
 STALE = re.compile(r"delta[- _]table|delta-checks|specs_check|specs-check|spec-without-tests|coldreview|cold-review|"
-                   r"cold-reviewer protocol|DESIGN (?:section )?14\b|\bW4\b(?! part)|bwlib\.delta|from \. import .*\bdelta\b")
+                   r"cold-reviewer protocol|DESIGN (?:section )?14\b|bwlib\.delta|from \. import .*\bdelta\b")
 SELF = {"tests/unit/test_plan_checks_removed.py"}
 
 
@@ -121,10 +121,15 @@ class DesignIsOneTextTests(unittest.TestCase):
         self.assertNotIn("| Blueprint rule |", self.text)
         self.assertNotRegex(self.text, r"(?i)this document \*\*overrides\*\*|where specified")
 
-    def test_w4_is_gone_from_section_12_and_from_the_test_table(self):
-        self.assertNotRegex(self.text, r"(?m)^- \*\*W4\*\*")
+    def test_w4_is_cut_down_to_the_checks_that_stay(self):
+        w4 = re.search(r"(?m)^- \*\*W4\*\*.*$", self.text).group(0)
         tests_md = (ROOT / "specs" / "TESTS.md").read_text()
-        self.assertNotRegex(tests_md, r"(?m)^\| W4 ")
+        row = re.search(r"(?m)^\| W4 .*$", tests_md).group(0)
+        for line in (w4, row):
+            self.assertIn("contradiction", line)
+            self.assertIn("map drift", line)
+            self.assertNotIn("delta", line)
+            self.assertNotIn("without tests", line.replace("(The plants for a spec without tests", ""))
         for w in ("W3", "W5", "W13"):                      # its neighbours stay
             self.assertRegex(self.text, r"(?m)^- \*\*%s\*\*" % w)
             self.assertRegex(tests_md, r"(?m)^\| %s " % w)
