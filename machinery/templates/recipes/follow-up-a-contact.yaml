@@ -1,0 +1,13 @@
+{
+  "id": "follow-up-a-contact",
+  "piece": "pc_business",
+  "task_class": "follow-up",
+  "time_class": "quick",
+  "triggers": ["follow-up", "followup", "contact", "reply", "interaction"],
+  "needs": [
+    {"need": "the contacts", "type": "contact", "tags": [], "required": true},
+    {"need": "next actions", "type": "next-action", "tags": [], "required": true},
+    {"need": "consent records", "type": "consent", "tags": [], "required": true},
+    {"need": "earlier interactions", "type": "interaction", "tags": [], "required": false}
+  ]
+}

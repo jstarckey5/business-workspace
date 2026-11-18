@@ -523,8 +523,8 @@ class SessionsAndMaintenanceTests(DoctorBase):
 
 
 class UnitHelperTests(unittest.TestCase):
-    def test_hook_markers_cover_the_three_git_hooks_and_the_two_agent_hooks(self):
-        self.assertEqual(sorted(doctor.HOOK_MARKERS), ["Stop", "UserPromptSubmit", "pre-commit", "pre-merge-commit", "pre-push"])
+    def test_hook_markers_cover_the_three_git_hooks_and_the_three_agent_hooks(self):
+        self.assertEqual(sorted(doctor.HOOK_MARKERS), ["SessionStart", "Stop", "UserPromptSubmit", "pre-commit", "pre-merge-commit", "pre-push"])
 
     def test_the_agent_name_test_is_the_one_the_verbs_use(self):
         self.assertTrue(procs.agent_name("claude"))
