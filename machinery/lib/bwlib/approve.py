@@ -322,7 +322,7 @@ def do_pack(form, deps):
         raise UsageError("%s. Next: eng approve --pack <a folder name under deliverables/>" % e) from None
     except OSError:
         raise Refusal("the pack could not be read. Next: check deliverables/%s" % slug) from None
-    problems = [p for chk in approvals.PACK_CHECKS for p in chk(target, slug)]
+    problems = [p for chk in approvals.pack_checks() for p in chk(target, slug)]
     if problems:
         raise Refusal("send-time check failed: %s. Next: fix it and run the approval again" % "; ".join(problems))
     person = _person(deps, target)
