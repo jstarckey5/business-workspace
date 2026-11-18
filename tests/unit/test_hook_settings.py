@@ -21,7 +21,7 @@ class HookSettingsTests(support.TempCase):
 
     def test_two_events_each_with_one_command_in_the_quoted_absolute_form(self):
         h = self.hooks()
-        self.assertEqual(sorted(h), ["Stop", "UserPromptSubmit"])
+        self.assertEqual(sorted(h), ["SessionStart", "Stop", "UserPromptSubmit"])
         for event, entries in h.items():
             (entry,) = entries
             (hook,) = entry["hooks"]
@@ -130,7 +130,7 @@ class LaunchWiringTests(support.TempCase):
     def test_the_per_launch_settings_file_carries_the_hooks_for_every_profile(self):
         for profile, room in (("free", None), ("room", "rm_0001"), ("crm", None), ("drafting", None)):
             s = self.settings(self.plan(profile, room))
-            self.assertEqual(sorted(s["hooks"]), ["Stop", "UserPromptSubmit"], profile)
+            self.assertEqual(sorted(s["hooks"]), ["SessionStart", "Stop", "UserPromptSubmit"], profile)
             self.assertEqual(prelaunch.check_settings(s, approved_hooks=s["hooks"]), [], profile)
 
     def test_the_hook_scripts_named_are_the_ones_in_this_tree_and_inside_the_pinned_control_plane(self):

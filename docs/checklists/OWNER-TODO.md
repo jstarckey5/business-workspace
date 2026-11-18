@@ -21,3 +21,6 @@ See `docs/checklists/OWNER-TODO-01c.md` (one entry per item plus setup) and the 
 See `docs/checklists/OWNER-TODO-01b.md` and the recording form `docs/checklists/01b.md`. No Codex model session was run by the builder (the vendor answers on scripted use, `docs/external-questions.md` Q-A2, are not in).
 
 ## Further owner steps (from specs built so far) are appended below by each spec.
+
+## Spec 05a (context shop core; built, awaiting owner verification)
+See `docs/checklists/05a.md`. Four items in a FREE session (no client data): the `ctx` binary by absolute path, the first-guess basket in a live session, a REAL compaction resetting the context epoch (`SessionStart` with source `compact`: the one thing no headless test can do), and `/clear`. Run `./machinery/bin/eng admin repin` first: this spec added control-plane files. A failure of item 3 means the epoch never resets in a compacted session; spec 05b must not rely on it until it passes.

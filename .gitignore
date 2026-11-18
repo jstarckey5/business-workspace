@@ -9,6 +9,7 @@ __pycache__/
 machinery/bin/eng
 machinery/bin/engctl
 machinery/bin/eng-approve
+machinery/bin/ctx
 # derived views (the compiled index and STATUS.md, spec 04a) are rebuilt at open and close, never committed
 .derived/
 # NOTE: `results/` is deliberately NOT ignored (a spike may commit results).
