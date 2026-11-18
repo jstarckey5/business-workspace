@@ -6,7 +6,7 @@ recorded as sent, and says why not by rule name:
 
   contact-unresolved   the contact is not a valid record of the CRM, or the CRM (bw-business) is not cloned: drafting is blocked
   consent-none         the CRM holds no consent basis for the contact
-  consent-unreadable   a file in the CRM's consent folder cannot be read: no contact can be cleared (fail safe)
+  consent-unreadable   the CRM consent view says unknown (a consent file cannot be read or attributed): not cleared (fail safe)
   do-not-contact       the CRM's consent store says unsubscribed or do-not-contact (the later entry wins, by the writer's stamp)
   unsubscribe-line     the text has no accepted unsubscribe line (the record's own flag is not trusted)
   unmarked-personal-claim / unsupported-claim-sentence / unsourced-claim / claim-not-listed / claim-unused / claim-unverified
@@ -25,13 +25,14 @@ A blocked draft is a WARNING for validation (`send blocked (rule): ...`), not an
 Messages name the rule, counts and ids; they never repeat the draft's text, a quote, a name or a link (those are the prospect's
 words or a planted instruction). The CRM is read, never written, here.
 """
+import datetime as dt
 import hashlib
 import os
 import re
 import stat
+import subprocess
 import urllib.parse
 
-import jsonload
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -121,44 +122,7 @@ class CrmView:
     contacts: dict = field(default_factory=dict)
     orgs: dict = field(default_factory=dict)
     states: dict = field(default_factory=dict)
-    invalid_suppressed: set = field(default_factory=set)   # contacts a readable suppression entry names although it fails validation
-    unreadable: int = 0                                    # consent files that could not be read at all
     error: str = ""
-
-
-SUPPRESS_KINDS = ("unsubscribe", "do-not-contact")
-CONTACT_ID = re.compile(r"ct_[0-9a-f]{8}")
-
-
-def lenient_consent(crm_root, valid_ids):
-    """(contacts suppressed by an entry that FAILS validation but is readable, number of consent files that cannot be read).
-    A suppression must fail safe (cold review of 08a, M3): a do-not-contact record with one stray property, or a file nobody can
-    parse, must never read as "ok to contact". Entries that passed the schema are judged by `crm.consent_states` (which lets a
-    later basis re-list a contact); only the ones left out of it are read here, with no schema, no author check."""
-    d = Path(crm_root) / "consent"
-    if os.path.islink(d):
-        return set(), 1
-    if not d.is_dir():
-        return set(), 0
-    suppressed, unreadable = set(), 0
-    for p in sorted(d.iterdir(), key=lambda x: x.name):
-        if p.name.startswith(".") or p.suffix != ".json" or p.stem in valid_ids:
-            continue
-        try:
-            lst = os.lstat(p)
-            if not stat.S_ISREG(lst.st_mode) or lst.st_nlink > 1 or lst.st_size > records.MAX_RECORD_BYTES:
-                raise OSError("not a plain record file")
-            data = jsonload.loads(records._read_snapshot(p, lst))
-        except (OSError, ValueError, RecursionError):
-            unreadable += 1
-            continue
-        if not isinstance(data, dict):
-            unreadable += 1
-        elif data.get("kind") in SUPPRESS_KINDS and isinstance(data.get("contact"), str) and CONTACT_ID.fullmatch(data["contact"]):
-            suppressed.add(data["contact"])
-        elif data.get("kind") not in ("basis",) + SUPPRESS_KINDS:
-            unreadable += 1        # a file that says nothing we recognise: it may have been a suppression
-    return suppressed, unreadable
 
 
 def load_crm(crm_root, outreach_root, people=None):
@@ -179,10 +143,10 @@ def load_crm(crm_root, outreach_root, people=None):
     bad = {p.path for p in probs if p.level == "error" and p.blocks}
     valid = {t: {rid: r for rid, r in recs.items() if "%s/%s.json" % (records.TYPES[t]["dir"], rid) not in bad}
              for t, recs in loaded[0].items()}
-    states = crm.consent_states(loaded[0]["consent"], valid["contact"], crm.untrusted_consents(probs))
-    suppressed, unreadable = lenient_consent(crm_root, set(loaded[0]["consent"]))
-    return CrmView(contacts=valid["contact"], orgs=valid["organisation"], states=states, invalid_suppressed=suppressed,
-                   unreadable=unreadable)
+    # the CRM's OWN consent view (fail-safe: an entry that fails its schema still suppresses, a file nobody can classify makes
+    # every contact `unknown`): the gate must never be more permissive than the CRM
+    states = crm.consent_report(crm_root, loaded[0], valid["contact"], valid["interaction"], probs)["states"]
+    return CrmView(contacts=valid["contact"], orgs=valid["organisation"], states=states)
 
 
 # ---------------------------------------------------------------------------------------------------------- the files
@@ -289,10 +253,39 @@ def sends_by(recs, person, date):
     return sum(1 for s in recs["send-log"].values() if s["provenance"].get("person") == person and s["date"] == date)
 
 
-def _volume_blocked(drafts, people, rules, iso):
-    """(blocked ids, {owner label: count}) for the drafts created on `iso`: at most `volume_per_day` per owner, and a cap over
-    all owners (a made-up owner name cannot escape: unregistered names share one bucket)."""
-    day = sorted((d for d in drafts.values() if d["created"] == iso), key=lambda d: d["id"])
+def written_today(root, drafts, today, file_time=True):
+    """Ids of the drafts WRITTEN today, whatever date the record says (a session types `created` itself, so it is not evidence): in a
+    git folder a draft whose record or body is untracked or changed since the last commit was made in this working session; with no
+    git, a file whose own modification date is today. A draft committed on an earlier day stays out of today's count."""
+    root = Path(root)
+    ids = {i for i, d in drafts.items() if d["created"] == today.isoformat()}
+    try:
+        r = subprocess.run(["/usr/bin/git", "status", "--porcelain", "-z", "--untracked-files=all", "--", "drafts"], cwd=str(root),
+                           capture_output=True, text=True, timeout=20)
+        if r.returncode == 0 and subprocess.run(["/usr/bin/git", "rev-parse", "--show-toplevel"], cwd=str(root), capture_output=True,
+                                                text=True, timeout=20).stdout.strip() in (str(root), os.path.realpath(root)):
+            for entry in r.stdout.split("\0"):
+                m = re.fullmatch(r".. drafts/(dr_[0-9a-f]{8})\.(?:json|md)", entry)
+                if m and m.group(1) in drafts:
+                    ids.add(m.group(1))
+            return ids
+    except (OSError, subprocess.SubprocessError):
+        pass
+    for i in (drafts if file_time else ()):
+        for ext in ("json", "md"):
+            try:
+                if dt.date.fromtimestamp(os.lstat(root / "drafts" / ("%s.%s" % (i, ext))).st_mtime) == today:
+                    ids.add(i)
+            except OSError:
+                pass
+    return ids
+
+
+def _volume_blocked(root, drafts, people, rules, today, file_time=True):
+    """(blocked ids, {owner label: count}) for the drafts written today (`written_today`): at most `volume_per_day` per owner, and a
+    cap over all owners (a made-up owner name cannot escape: unregistered names share one bucket)."""
+    mine = written_today(root, drafts, today, file_time)
+    day = sorted((d for i, d in drafts.items() if i in mine), key=lambda d: d["id"])
     buckets, blocked = {}, set()
     for d in day:
         buckets.setdefault(_owner_label(d.get("owner"), people), []).append(d["id"])
@@ -303,9 +296,10 @@ def _volume_blocked(drafts, people, rules, iso):
     return blocked, {k: len(v) for k, v in sorted(buckets.items())}
 
 
-def assess(root, recs, *, people=None, today=None, crm_root=None, rules=None):
+def assess(root, recs, *, people=None, today=None, crm_root=None, rules=None, file_time=True):
     """Judge every draft and claim of the outreach folder at `root` (`recs` as `records.load_all` returns them). `crm_root`:
-    None finds the CRM beside the outreach folder, False says there is none. Reads files; writes nothing."""
+    None finds the CRM beside the outreach folder, False says there is none. `file_time` False leaves a file's own modification
+    date out of the volume guard (tests that pin `today` to a made-up day). Reads files; writes nothing."""
     P = records.Problem
     today = today or clock.today()
     iso = today.isoformat()
@@ -342,7 +336,7 @@ def assess(root, recs, *, people=None, today=None, crm_root=None, rules=None):
             for sid in sids[1:]:
                 out.problems.append(P("error", where("send-log", sid), "a second send record for one draft (one send is recorded once)",
                                       blocks=False))
-    vol_blocked, out.volume = (_volume_blocked(drafts, people, rules, iso) if rules else (set(), {}))
+    vol_blocked, out.volume = (_volume_blocked(root, drafts, people, rules, today, file_time) if rules else (set(), {}))
 
     for did, d in sorted(drafts.items()):
         dv = DraftView(did, "ready", owner=d.get("owner", ""), contact=d["contact"])
@@ -389,19 +383,17 @@ def assess(root, recs, *, people=None, today=None, crm_root=None, rules=None):
             dv.blockers.append(("rules-unreadable", rules_error))
         if view.error:
             dv.blockers.append(("contact-unresolved", view.error))
-        elif view.unreadable:
-            dv.blockers.append(("consent-unreadable", "a file in the CRM's consent folder cannot be read, so no contact can be cleared "
-                                                      "(a suppression must fail safe). Next: engctl validate in the CRM folder"))
         else:
             contact = view.contacts.get(d["contact"])
             if contact is None:
                 dv.blockers.append(("contact-unresolved", "the contact is not a valid record of the CRM"))
-            elif d["contact"] in view.invalid_suppressed:
-                dv.blockers.append(("do-not-contact", "the CRM holds an unsubscribe or do-not-contact entry for this contact that fails "
-                                                      "validation; it still suppresses. Next: engctl validate in the CRM folder"))
             else:
                 state = view.states.get(d["contact"], {}).get("state", "none")
-                if state in crm.SUPPRESSED_STATES:
+                if state == "unknown":
+                    dv.blockers.append(("consent-unreadable", "a file in the CRM's consent folder cannot be read or attributed, so this "
+                                                              "contact cannot be cleared (a suppression must fail safe). Next: engctl "
+                                                              "validate in the CRM folder"))
+                elif state in crm.SUPPRESSED_STATES:
                     dv.blockers.append(("do-not-contact", "the CRM records this contact as unsubscribed or do-not-contact (never contact)"))
                 elif state == "none":
                     dv.blockers.append(("consent-none", "the CRM holds no consent basis for this contact. Next: eng approve --to <the CRM "
