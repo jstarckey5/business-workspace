@@ -31,3 +31,5 @@ See `docs/checklists/08a.md`: the first `eng approve --consent` at a real termin
 ## Spec 07a (PR1 merged; owner-run, nothing marked done)
 Run `eng new` at a real terminal once; G1 attestation (`eng approve --attest G1`) and the first consent record (`eng intake --prep`, PR2) are owner-run. The checklist `docs/checklists/07a.md` arrives with PR6.
 
+## Spec 05a (context shop core; built, awaiting owner verification)
+See `docs/checklists/05a.md`. Four items in a FREE session (no client data): the `ctx` binary by absolute path, the first-guess basket in a live session, a REAL compaction resetting the context epoch (`SessionStart` with source `compact`: the one thing no headless test can do), and `/clear`. Run `./machinery/bin/eng admin repin` first: this spec added control-plane files. A failure of item 3 means the epoch never resets in a compacted session; spec 05b must not rely on it until it passes.

@@ -72,7 +72,7 @@ Stacked PRs: main repo `spec/07a-1-room` (this one), then intake and consent, le
 **Not verified**
 - That the first prompt `/frame <room id>` starts an explicit-only skill in an INTERACTIVE session on 2.1.287 (the first-prompt form is a 01c interactive item); only the headless form can be exercised here.
 - That a frame produced by a model follows the playbook well: the gates and `engctl validate` check the records, a person samples the falsification list and the lens answers (an obligation, not a protection).
-- `due_confirmed_by` is a field the session writes after the operator says so in the session: a prompt-injected session could write a registered person's id. A terminal-only confirmation (an `eng approve` form for due dates) is proposed in `specs/NEXT.md` N-6.
+- `due_confirmed_by` is a field the session writes after the operator says so in the session: a prompt-injected session could write a registered person's id. A terminal-only confirmation (an `eng approve` form for due dates) is proposed in `specs/NEXT.md` N-11.
 
 ### PR 4 status: the `what-we-heard` renderer and the jargon scan (T27) (branch `spec/07a-4-render`, stacked on PR 3 because the frame record's `jargon_exceptions` field is PR 3's)
 

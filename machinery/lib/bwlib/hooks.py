@@ -11,6 +11,10 @@ Rules this module keeps (ADR 0003, blueprint 7; the per-event table is docs/hook
    script, and exit 2 on these events has effects other than on PreToolUse (ADR 0003 N4).
  - Hooks are not a boundary and fail open on a timeout; the wall (profile, deny rules, sandbox) carries the guarantees.
  - The prompt hook's message says only "a restricted identifier": never which one, never which room.
+Spec 05a extends this, additively: UserPromptSubmit may also add a fenced first-guess basket from the context shop as
+`additionalContext` (bwlib/ctxhook.py; silent for a request that is not about the workspace, and a crash in the basket
+code is logged while the warning above still goes out), and `SessionStart` bumps the shop's context epoch after a compaction
+or a clear. Neither adds a decision of any kind.
 Marker: when BW_HOOK_MARKER names a file, each hook appends "<event> fired" to it (what `eng doctor` proves the hook
 with). The marker changes nothing else.
 """
@@ -27,7 +31,7 @@ BLOCK_LIMIT = 2
 SESSION = re.compile(r"[A-Za-z0-9_-]{1,64}")
 IDENT_MIN = 5          # a squashed alias shorter than this matches innocent text; single short words are review-only
 MAX_PROMPT = 200_000
-EVENTS = ("UserPromptSubmit", "Stop")
+EVENTS = ("UserPromptSubmit", "Stop", "SessionStart")
 
 
 def hook_dir(state_dir):
@@ -161,7 +165,33 @@ def _names():
     return identifiers.provider(root, cfg)()
 
 
-def run(event_name, stdin_text, *, state_dir=None, names_fn=None, problems_fn=None, environ=None):
+def _context(event, state):
+    """The context shop's first-guess basket for this prompt (spec 05a), or None."""
+    from . import ctxhook, paths
+    return ctxhook.prompt_context(event, state, paths.tool_root())
+
+
+def _session_start(event, state):
+    from . import ctxhook
+    ctxhook.session_start(event, state)
+
+
+def _with_context(out, event, state, context_fn):
+    """Add the shop's basket as `additionalContext` to the warning (if any). A crash in the basket code is logged and the
+    warning still goes out; a basket that is not non-empty text is dropped."""
+    try:
+        text = context_fn(event, state)
+    except BaseException as e:
+        _append(state, "errors.jsonl", {"event": "UserPromptSubmit", "at": clock.now_iso(), "error": type(e).__name__,
+                                        "part": "context"})
+        return out
+    if isinstance(text, str) and text:
+        out = dict(out or {})
+        out["hookSpecificOutput"] = {"hookEventName": "UserPromptSubmit", "additionalContext": text}
+    return out
+
+
+def run(event_name, stdin_text, *, state_dir=None, names_fn=None, problems_fn=None, environ=None, context_fn=None):
     """The whole of one hook: returns (exit code, text to print). NEVER raises and NEVER returns 2."""
     from . import paths
     try:
@@ -172,9 +202,12 @@ def run(event_name, stdin_text, *, state_dir=None, names_fn=None, problems_fn=No
             if not isinstance(event, dict):
                 raise ValueError("event is not an object")
             if event_name == "UserPromptSubmit":
-                out = prompt_warn(event, names_fn or _names)
+                out = _with_context(prompt_warn(event, names_fn or _names), event, state, context_fn or _context)
             elif event_name == "Stop":
                 out = stop_guard(event, state, problems_fn or _validation_errors)
+            elif event_name == "SessionStart":
+                _session_start(event, state)
+                out = None
             else:
                 return 0, ""
         except BaseException as e:   # the per-event crash policy

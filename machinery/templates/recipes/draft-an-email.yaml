@@ -1,0 +1,13 @@
+{
+  "id": "draft-an-email",
+  "piece": "pc_outreach",
+  "task_class": "draft",
+  "time_class": "deep",
+  "triggers": ["draft", "email", "outreach", "message", "claims"],
+  "needs": [
+    {"need": "the contacts", "type": "contact", "tags": [], "required": true},
+    {"need": "consent records (unsubscribe and do-not-contact first)", "type": "consent", "tags": [], "required": true},
+    {"need": "sourced claims", "type": "claim", "tags": [], "required": true},
+    {"need": "earlier drafts", "type": "draft", "tags": [], "required": false}
+  ]
+}
