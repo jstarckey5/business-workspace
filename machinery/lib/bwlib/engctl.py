@@ -1,4 +1,4 @@
-"""`engctl`: the two internal verbs a room session may call (`new-id`, `validate`). Every path argument is
+"""`engctl`: the internal verbs a room session may call (`new-id`, `validate`, `digest`). Every path argument is
 realpath-confined to the container (the current directory); a literal `../b` is refused here, not by the agent.
 """
 import os
@@ -72,12 +72,24 @@ def cmd_validate(argv, root):
     return 1 if any(p.level == "error" for p in probs) else 0
 
 
+def cmd_digest(argv, root):
+    """`engctl digest requirements`: the roll-up digest of the room's requirements, which tasks are stamped with (read-only).
+    A session cannot compute a sha256 itself, and a task stamped with an old digest makes the plan stale."""
+    if argv != ["requirements"]:
+        raise ValueError("usage: engctl digest requirements")
+    base = os.path.realpath(root)
+    if _kind(base, None) != "room":
+        raise ValueError("requirements belong to a room: run it inside a client room")
+    print(records.requirements_digest(base))
+    return 0
+
+
 def main(argv):
     root = os.getcwd()
     try:
-        if not argv or argv[0] not in ("new-id", "validate"):
-            raise ValueError("usage: engctl <new-id|validate> ...")
-        return {"new-id": cmd_new_id, "validate": cmd_validate}[argv[0]](argv[1:], root)
+        if not argv or argv[0] not in ("new-id", "validate", "digest"):
+            raise ValueError("usage: engctl <new-id|validate|digest> ...")
+        return {"new-id": cmd_new_id, "validate": cmd_validate, "digest": cmd_digest}[argv[0]](argv[1:], root)
     except (ValueError, OSError, records.RecordError, jsonio.jsonload.DuplicateKeyError) as e:
         print("engctl: %s" % e, file=sys.stderr)
         return 2

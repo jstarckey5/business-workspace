@@ -53,6 +53,7 @@ CONTEXT SHOPPING
 Only read-only root skills are model-invocable; playbooks and every action-taking skill are explicit-only (added by their specs).
 - router (model-invocable, read-only): decide whether a request touches this workspace, and which piece and profile.
 - index (model-invocable, read-only): what the brain holds and how to look it up (lenses, maps, memory notes).
+- frame (explicit-only, clients rooms): capture and frame a room's first material into records with quotes; the operator starts it.
 
 ## Output rules
 - Lead with the answer; give reasons only when they change a decision.
