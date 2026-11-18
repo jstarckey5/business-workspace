@@ -44,7 +44,8 @@ USAGE = """usage: eng approve [--to <folder>] [<review/person/id>]
        eng approve [--to <room>] --exception "<reason>" --for <absent person>
        eng approve [--to <crm>] --consent <contact id> <basis|unsubscribe|do-not-contact> [--basis <b>] [--date YYYY-MM-DD]
        eng approve [--to <outreach>] --sent <draft id> [--date YYYY-MM-DD]
-       eng admin repin"""
+       eng admin repin
+       eng admin erase-contact <ct id> [--to <crm>] [--with-org]"""
 
 UNBUILT_ADMIN = {"convert-prospect": "08b", "new-piece": "06", "split-piece": "06", "retire-piece": "06",
                  "delete-room": "11", "archive": "11", "migrate": "11", "adopt": "11", "promote": "10",
@@ -580,7 +581,7 @@ def _repin(deps):
 
 
 def run_admin(argv, deps):
-    """`eng admin <task>`: terminal-only platform tasks. Only `repin` is built here; the rest name their spec."""
+    """`eng admin <task>`: terminal-only platform tasks. `repin` (02a) and `erase-contact` (08a) are built; the rest name their spec."""
     code = _guard(deps)
     if code is not None:
         return code
@@ -590,8 +591,11 @@ def run_admin(argv, deps):
             print("eng admin repin: it takes no arguments (it asks on the terminal)", file=deps.err)
             return EXIT_USAGE
         return _run(lambda: _repin(deps), deps)
+    if task == "erase-contact":
+        from . import crmerase           # imported here: crmerase uses this module's guard, prompt and error classes
+        return _run(lambda: crmerase.erase(rest, deps), deps)
     if task in UNBUILT_ADMIN:
         print("eng admin %s: not built yet (spec %s). Next: eng admin repin" % (task, UNBUILT_ADMIN[task]), file=deps.err)
         return EXIT_USAGE
-    print("usage: eng admin repin   (other tasks arrive with their specs)", file=deps.err)
+    print("usage: eng admin repin | erase-contact <ct id>   (other tasks arrive with their specs)", file=deps.err)
     return EXIT_USAGE
