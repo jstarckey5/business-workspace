@@ -76,6 +76,6 @@ Only read-only root skills are model-invocable; playbooks and every action-takin
 - Push only through `machinery/bin/bw-push`, and never as any GitHub account except `jstarckey5`.
 - Quote every path; use `"$HOME/..."`, never a quoted `~`. macOS system bash is 3.2.
 - Synthetic data only until the real-data gate (spec 07d) is done. Never probe real credential folders.
-- Tests first; run `./machinery/bin/eng test` before every commit.
+- Tests first. Every commit: the leak scan plus `eng test -k <what changed>`; before a PR merges: `eng test` then `eng test --slow` on that tree.
 - Read `STATUS.md` first in a piece or room, and again after any compaction.
 - Change the control plane (this file, `brain/policy`, `brain/skills`, `machinery/`) only on an admin branch the other operator approves (DESIGN 2.5).
