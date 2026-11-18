@@ -57,3 +57,8 @@ Nothing here has been run by the builder.
 
 ## Spec 07d (the real-data gate; built, awaiting the owner; nothing marked done)
 See `docs/checklists/07d.md`: counsel and the open questions, the subprocessor register (confirm each vendor's terms), the first real backup and the restore test, the secrets scan in a throwaway clone, the week-one guide on the practice client, the engagement letter, the items that are NOT built (seal conformance 02c, O-11), and, last, the gate line and `eng doctor --install-wall` (item 8). Real data stays out until the gate line is written in `docs/decisions.md`.
+
+See `docs/checklists/07d.md`: counsel and the open questions, the subprocessor register (confirm each vendor's terms), the first real backup and the restore test, the secrets scan in a throwaway clone, the week-one guide on the practice client, the engagement letter, and the items that are NOT built (`install-wall`, seal conformance 02c, O-11). Real data stays out until the last line of that checklist is written in `docs/decisions.md`.
+
+## WP6 (Codex parity; built, owner-run items listed)
+See `docs/checklists/OWNER-TODO-WP6.md`: the first local probe run (`eng agents check codex`, no model), the first Codex room launch in the practice room, and the real-session confirmations mapped to `docs/checklists/01b.md` items 1, 2, 4, 7, 8 and 9. Codex room launches are gated by the local probes, not by those items; they stay listed as unconfirmed.

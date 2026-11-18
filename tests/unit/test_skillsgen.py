@@ -298,6 +298,29 @@ class RealTreeTests(unittest.TestCase):
         for kind in ("root", "piece"):
             skillsgen.expected(self.ROOT, kind)
 
+    def test_w17_the_codex_visible_list_is_exactly_the_expected_one_for_every_profile_location(self):
+        """WP6: what Codex is offered is the model-invocable set of the location's kind and NOTHING else, for every profile Codex
+        launches (the root for free and admin, a piece for crm and drafting, the sealed piece for a room), and every explicit-only
+        skill of the real brain is written for Codex with the yaml that hides it, so no explicit-only skill can become visible."""
+        from bwlib import codex_adapter
+        want = {"free": ["index", "router"], "admin": ["index", "router"], "crm": [], "drafting": [], "room": []}
+        kinds = {"free": "root", "admin": "root", "crm": "piece", "drafting": "piece", "room": "piece"}
+        self.assertEqual(set(want), set(codex_adapter.PROFILES))
+        for profile, names in want.items():
+            self.assertEqual(skillsgen.model_visible(self.ROOT, kinds[profile]), names, profile)
+        for kind in ("root", "piece"):
+            tree = skillsgen.expected(self.ROOT, kind)
+            for name in skillsgen.explicit_only(self.ROOT, kind):
+                self.assertEqual(tree[CODEX + "/%s/agents/openai.yaml" % name], skillsgen.OPENAI_YAML, name)
+            for name in skillsgen.model_visible(self.ROOT, kind):
+                self.assertNotIn(CODEX + "/%s/agents/openai.yaml" % name, tree, name)
+
+    def test_every_real_skill_is_either_model_visible_or_explicit_only_never_both_or_neither(self):
+        for kind in ("root", "piece"):
+            vis, exp = set(skillsgen.model_visible(self.ROOT, kind)), set(skillsgen.explicit_only(self.ROOT, kind))
+            self.assertEqual(vis & exp, set())
+            self.assertEqual({s.name for s in skillsgen.load_sources(self.ROOT) if s.fields["scope"] == kind}, vis | exp)
+
 
 if __name__ == "__main__":
     unittest.main()

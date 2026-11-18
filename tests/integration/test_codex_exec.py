@@ -105,11 +105,11 @@ class ExecTests(ExecCase):
         for d in (launch, launch / "codex-home", launch / "home", launch / "tmp"):
             self.assertEqual(d.stat().st_mode & 0o777, 0o700, d)
 
-    def test_a_sealed_room_means_zero_spawns_and_no_files(self):
+    def test_a_refused_room_means_zero_spawns_and_no_files(self):
         r = self.run_launch("room", "rm_0001")
         self.assertNotEqual(r.returncode, 0)
         self.assertEqual(self.spawns(), 0)
-        self.assertIn("open-pieces-only", r.stderr)
+        self.assertIn("Next:", r.stderr)                     # no pin and no current probe record here: refused before any file
         self.assertFalse((self.c.state_dir / "launch").exists())
         self.assertFalse((self.c.state_dir / "sessions").exists() and list((self.c.state_dir / "sessions").iterdir()))
 

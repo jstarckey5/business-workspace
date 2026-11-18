@@ -210,7 +210,7 @@ class DurationsTests(RunnerTierFlagsBase):
         self.assertIn("tests.integration.test_b.T.test_y", r.stdout)
 
     def test_durations_rows_are_sorted_slowest_first(self):
-        make_project(self.tmp, unit_body="import time; time.sleep(0.3)")
+        make_project(self.tmp, unit_body="import time; time.sleep(1.0)")
         self.make_many(2)
         r = self.run_runner("--unit", "--durations", "3")
         rows = [l for l in r.stdout.splitlines() if "tests.unit." in l]

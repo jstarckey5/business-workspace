@@ -12,7 +12,7 @@ from tests import canary, support
 from bwlib import claude_adapter, codex_adapter, policy
 from bwlib.codex_adapter import AdapterError
 
-OPEN = ("free", "research", "crm", "drafting", "admin")
+OPEN = ("free", "crm", "drafting", "admin")           # every profile Codex offers but the room (tests/unit/test_codex_room.py)
 BASE_ENV = {"PATH": "/usr/bin:/bin", "TERM": "xterm", "LANG": "en_US.UTF-8", "LC_ALL": "C", "USER": "tester"}
 
 
@@ -52,60 +52,61 @@ class Case(support.TempCase):
 
 
 class RefusalTests(Case):
-    def test_a_sealed_room_is_refused_with_the_reason_and_the_way_out(self):
-        prof = policy.load_profile(self.c.root, "room")
-        wall = policy.generate(prof, self.c.policy_env(room="rm_0001"))
+    def test_research_is_refused_with_the_reason_and_the_way_out(self):
+        prof = policy.load_profile(self.c.root, "research")
+        wall = policy.generate(prof, self.c.policy_env())
         with self.assertRaises(AdapterError) as cm:
-            codex_adapter.build_config(wall, self.c.sealed / "rm_0001", tmp_dir=self.tmp_dir)
+            codex_adapter.build_config(wall, self.launch / "empty", tmp_dir=self.tmp_dir)
         msg = str(cm.exception)
-        for needle in ("open-pieces-only", "Claude", "Next:", "docs/checklists/01b.md"):
+        for needle in ("research", "allowlist", "O-3", "Next:", "Claude"):
             self.assertIn(needle, msg)
 
-    def test_the_profile_check_alone_refuses_room_and_unknown_names(self):
-        for bad in ("room", "nonsense", "", None):
+    def test_the_profile_check_refuses_research_and_unknown_names_and_offers_room(self):
+        for bad in ("research", "nonsense", "", None):
             with self.assertRaises(AdapterError):
                 codex_adapter.check_profile(bad)
-        for ok in OPEN:
+        for ok in OPEN + ("room",):
             codex_adapter.check_profile(ok)
+        self.assertEqual(set(codex_adapter.PROFILES), set(policy.PROFILES) - set(codex_adapter.REFUSED_PROFILES))
 
-    def test_the_reasons_name_the_missing_read_fence_and_the_unconfirmed_spawn_tool_removal(self):
-        text = " ".join(codex_adapter.OPEN_PIECES_ONLY_REASONS)
-        self.assertIn("fence", text)
-        self.assertIn("spawn", text)
-        self.assertIn("owner", text)
+    def test_the_old_blanket_reasons_are_gone_so_no_constant_can_keep_a_room_out(self):
+        self.assertFalse(hasattr(codex_adapter, "OPEN_PIECES_ONLY_REASONS"))
+        self.assertFalse(hasattr(codex_adapter, "check_launch_dir"))
 
 
-class GateTests(Case):
-    def test_a_launch_directory_with_the_sealed_repo_under_it_is_refused(self):
-        for cwd in (self.c.root, self.c.sealed, self.c.sealed / "rm_0001", self.c.root / "pieces"):
-            with self.assertRaises(AdapterError, msg=str(cwd)) as cm:
-                codex_adapter.check_launch_dir(cwd, self.c.sealed)
-            self.assertIn("Next:", str(cm.exception))
+class SealedRelationTests(Case):
+    def test_the_workspace_root_contains_the_sealed_repo_and_a_room_is_inside_it(self):
+        rel = codex_adapter.sealed_relation
+        self.assertEqual(rel(self.c.root, self.c.sealed), "contains")
+        self.assertEqual(rel(self.c.root / "pieces", self.c.sealed), "contains")
+        self.assertEqual(rel(self.c.sealed, self.c.sealed), "inside")
+        self.assertEqual(rel(self.c.sealed / "rm_0001", self.c.sealed), "inside")
 
-    def test_open_piece_directories_and_an_empty_research_directory_pass(self):
+    def test_open_piece_directories_and_an_empty_directory_are_unrelated(self):
         for cwd in (self.c.business, self.c.outreach, self.launch / "empty"):
-            codex_adapter.check_launch_dir(cwd, self.c.sealed)
+            self.assertIsNone(codex_adapter.sealed_relation(cwd, self.c.sealed))
 
-    def test_a_symlink_into_the_sealed_repo_does_not_get_past_the_check(self):
+    def test_a_symlink_into_the_sealed_repo_does_not_hide_it(self):
         link = self.tmp / "innocent link"
         os.symlink(self.c.sealed, link)
-        with self.assertRaises(AdapterError):
-            codex_adapter.check_launch_dir(link, self.c.sealed)
+        self.assertEqual(codex_adapter.sealed_relation(link, self.c.sealed), "inside")
+        up = self.tmp / "root link"
+        os.symlink(self.c.root, up)
+        self.assertEqual(codex_adapter.sealed_relation(up, self.c.sealed), "contains")
 
-    def test_the_root_is_allowed_when_the_sealed_repo_lives_outside_the_tree(self):
+    def test_the_root_is_unrelated_when_the_sealed_repo_lives_outside_the_tree(self):
         outside = self.tmp / "sealed outside" / "clients"
         outside.mkdir(parents=True)
-        codex_adapter.check_launch_dir(self.c.root, outside)
+        self.assertIsNone(codex_adapter.sealed_relation(self.c.root, outside))
 
     def test_a_sealed_repo_that_does_not_exist_yet_is_nothing_to_protect(self):
         """The admin clone has no rooms and no pieces (DESIGN 2.4): nothing is under its working directory."""
-        codex_adapter.check_launch_dir(self.tmp, self.tmp / "no such sealed" / "clients")
+        self.assertIsNone(codex_adapter.sealed_relation(self.tmp, self.tmp / "no such sealed" / "clients"))
         empty_root = self.tmp / "admin clone"
         empty_root.mkdir()
-        codex_adapter.check_launch_dir(empty_root, empty_root / "pieces" / "clients")
+        self.assertIsNone(codex_adapter.sealed_relation(empty_root, empty_root / "pieces" / "clients"))
         (empty_root / "pieces" / "clients").mkdir(parents=True)
-        with self.assertRaises(AdapterError):
-            codex_adapter.check_launch_dir(empty_root, empty_root / "pieces" / "clients")
+        self.assertEqual(codex_adapter.sealed_relation(empty_root, empty_root / "pieces" / "clients"), "contains")
 
 
 class PermissionTests(Case):
@@ -193,18 +194,6 @@ class PermissionTests(Case):
                       self.c.home / "Library" / "Keychains", self.c.config_dir, self.c.state_dir):
                 self.assertEqual(self.mode_of(e, p), "none", (name, p))
 
-    def test_research_reads_nothing_of_the_tree_and_still_writes_its_empty_directory(self):
-        e = self.entries("research")
-        root = self.spellings(self.c.root)
-        for p, m in e.items():
-            if m == "read":
-                self.assertTrue(p == ":minimal" or p == "/opt/homebrew", p)
-            for r in root:
-                if p == r or p.startswith(r + "/"):
-                    self.assertEqual(m, "none", (p, m))
-        self.assertEqual(self.mode_of(e, self.launch / "empty"), "write")
-        self.assertEqual(self.mode_of(e, self.c.state_dir), "none")                       # the per-launch dirs sit under it
-
     def test_tmp_is_denied_everywhere_and_a_per_launch_tmp_is_writable(self):
         for name in OPEN:
             e = self.entries(name)
@@ -261,7 +250,7 @@ class ConfigTests(Case):
     def test_web_search_is_off_exactly_where_the_profile_has_no_web(self):
         """CR-1: web is on in every profile but `admin`, so Codex stops disabling it for crm and drafting."""
         self.assertEqual(self.config("admin")["web_search"], "disabled")
-        for name in ("crm", "drafting", "free", "research"):
+        for name in ("crm", "drafting", "free"):
             self.assertNotIn("web_search", self.config(name), name)
 
     def test_no_project_trust_entry_a_planted_dot_codex_stays_inert(self):
@@ -434,9 +423,23 @@ class GapAndFactTests(Case):
             self.assertIn("allowlist", gaps)
         _, wall, _ = self.parts("free")
         gaps = " ".join(codex_adapter.declared_gaps(wall))
-        for needle in ("fence", "glob", "history"):
+        for needle in ("fence", "glob", "history", "prompt-time hook", "ctx"):
             self.assertIn(needle, gaps)
         self.assertNotIn("allowlist", gaps)
+
+    def test_every_known_gap_is_named_and_says_who_accepted_it_and_the_fence_is_d2(self):
+        ids = [g[0] for g in codex_adapter.KNOWN_GAPS]
+        self.assertEqual(len(ids), len(set(ids)))
+        for gid, who, text in codex_adapter.KNOWN_GAPS:
+            self.assertRegex(gid, r"^[a-z][a-z0-9-]+$")
+            self.assertTrue(who and len(text) > 40, gid)
+        self.assertEqual(codex_adapter.GAPS_BY_ID["read-fence"][1], "D2")
+        self.assertIn("MCP", codex_adapter.GAPS_BY_ID["read-fence"][2])           # what the binary's strings DO show, and its limit
+
+    def test_the_listed_differences_name_the_asymmetry_and_the_subagent_tools(self):
+        text = " ".join(codex_adapter.DIFFERENCES)
+        for needle in ("stronger", "D4", "subagent", "allowlist", "hosted search", "once at launch", "research"):
+            self.assertIn(needle, text)
 
     def test_every_fact_carries_a_tag_and_the_unverified_ones_say_what_verifies_them(self):
         tags = {"V-local", "R", "unverified"}
