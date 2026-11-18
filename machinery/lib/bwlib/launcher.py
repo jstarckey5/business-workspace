@@ -371,7 +371,8 @@ def _run(o, deps):
         if dead:
             head = _git(deps, repo, "rev-parse", "HEAD").stdout.strip()
             branch = _git(deps, repo, "symbolic-ref", "--short", "-q", "HEAD").stdout.strip()
-            facts = handoff.facts_for(target, head=head, branch=branch, people_ids=ids, unclosed=len(dead))
+            facts = handoff.facts_for(target, head=head, branch=branch, people_ids=ids, unclosed=len(dead),
+                                      author_check=checks.author_check(target, ids))
             try:
                 p, _ = handoff.write(target, info.kind, person=me, head=head, lines=[], facts=facts)
             except (handoff.HandoffError, records.RecordError, OSError) as e:
@@ -384,7 +385,7 @@ def _run(o, deps):
         # STATUS first, then validation
         facts_now = None
         try:
-            facts_now = status.collect(target, people=ids)
+            facts_now = status.collect(target, people=ids, author_check=checks.author_check(target, ids))
             seen = status.seen_get(deps.state(), target)
             text = status.render(facts_now, person=me, freshness=status.freshness_line(repo, git=deps.git_path(), fetch=None,
                                                                                       env=deps.env),

@@ -58,10 +58,15 @@ def ancestors(tbl, pid):
     return out
 
 
+def agent_name(name):
+    """True when a process NAME is an agent binary's (claude, codex), by name and never by a pinned path."""
+    return bool(_AGENT.match(name or ""))
+
+
 def agent_ancestor(tbl, pid):
     """The name of the first ancestor whose process NAME is an agent binary's (claude, codex), else None. Matched by
     name, never by a pinned path: `claude`, `claude-code` and `Codex Helper` match, `claudette` does not."""
     for _pid, name in ancestors(tbl, pid):
-        if _AGENT.match(name):
+        if agent_name(name):
             return name
     return None
