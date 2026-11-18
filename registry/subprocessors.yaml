@@ -1,0 +1,61 @@
+{
+  "reviewed": "2026-11-18",
+  "parties": [
+    {
+      "id": "anthropic",
+      "name": "Anthropic",
+      "service": "Claude, the AI assistant our operators work with",
+      "purpose": "to help us read, write and check the work",
+      "sees": "the text of every file a working session reads and every answer it writes, including the parts of your material we give it",
+      "where": "on Anthropic's servers; how long it is kept depends on the plan we use and is not confirmed yet",
+      "client_material": "yes",
+      "terms": "unconfirmed",
+      "terms_note": "the written terms for paid client work have not been read yet (question Q-C2); retention on our plan is unknown (question Q-A1)"
+    },
+    {
+      "id": "openai",
+      "name": "OpenAI",
+      "service": "Codex, a second AI assistant",
+      "purpose": "an alternative assistant for our own work",
+      "sees": "the text of the files a Codex session reads and the answers it writes",
+      "where": "on OpenAI's servers",
+      "client_material": "not-yet",
+      "terms": "unconfirmed",
+      "terms_note": "not used on client material until its checks pass (spec 02c) and its written terms are read (questions Q-A2, Q-C2)"
+    },
+    {
+      "id": "github",
+      "name": "GitHub",
+      "service": "the service that stores our private code and notes",
+      "purpose": "to keep our work backed up and shared between the two operators, including each client's folder",
+      "sees": "everything we save to those private repositories, including the client folders",
+      "where": "on GitHub's servers, in private repositories that only the two operators can open",
+      "client_material": "yes",
+      "terms": "unconfirmed",
+      "terms_note": "the written terms for paid client work have not been read yet (question Q-C2)"
+    },
+    {
+      "id": "tldv",
+      "name": "tl;dv",
+      "service": "a meeting recording and transcript service",
+      "purpose": "to write down what is said in a meeting",
+      "sees": "the sound, the video and the transcript of a meeting that is recorded with it",
+      "where": "on the service's servers",
+      "client_material": "conditional",
+      "condition": "only when a meeting is recorded with it and everyone in the meeting has been told",
+      "terms": "unconfirmed",
+      "terms_note": "recording notice and the vendor's terms are with counsel (question Q-C1); until answered no recording is stored with client material"
+    },
+    {
+      "id": "backup",
+      "name": "The second backup location",
+      "service": "an encrypted copy of our repositories kept in a second place",
+      "purpose": "so that our work can be restored if a computer is lost",
+      "sees": "only an encrypted file; the passphrase is never kept with it",
+      "where": "in a place the owner names before the first real client",
+      "client_material": "not-yet",
+      "terms": "unconfirmed",
+      "terms_note": "the location is not chosen yet (spec 07d, docs/runbooks/backup-and-restore.md)"
+    }
+  ]
+}
