@@ -90,7 +90,7 @@ class SchemaFilesTests(unittest.TestCase):
     def test_human_act_types_are_exactly_the_documented_ones(self):
         # PR2 adds `run` (DESIGN 2.6: runs/ is a terminal-created, runner-written path)
         self.assertEqual({n for n, s in records.TYPES.items() if s["human_act"]},
-                         {"approval", "consent", "send-log", "run"})
+                         {"approval", "consent", "send-log", "run", "meeting-prep"})   # 07a: the consent record
 
 
 class ValidateBasicsTests(support.TempCase):
