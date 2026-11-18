@@ -8,6 +8,7 @@ loop is visible before 08b adds the follow-up task. Nothing here sends anything,
 (it runs inside the verb; the OS write-deny of `send-log/` is the control, DESIGN 2.6).
 """
 import hashlib
+import os
 from pathlib import Path
 
 from . import clock, container, outreach, outreachrules, records
@@ -18,18 +19,22 @@ class SendError(ValueError):
 
 
 def crm_folder(option, outreach_root, tool_root):
-    """The CRM folder the interaction goes to: `--crm` if the person gave one (it must be a CRM container), else the one the
-    registry puts beside the outreach folder; False when there is none (the gate then blocks every draft with
-    `contact-unresolved`). Raises SendError only for a `--crm` that is not a CRM folder."""
-    if option is not None:
-        try:
-            info = container.read(Path(option))
-        except container.ContainerError as e:
-            raise SendError("--crm does not name a CRM folder (%s). Next: --crm <the bw-business folder>" % e) from None
-        if info.kind != "crm" or Path(option).is_symlink():
-            raise SendError("--crm does not name a CRM folder. Next: --crm <the bw-business folder>")
-        return Path(option)
-    return outreach.find_crm(outreach_root, tool_root) or outreach.NO_CRM
+    """The CRM folder the interaction goes to: the one the registry puts beside the outreach folder (`outreach.find_crm`: a real
+    directory, a CRM container of piece pc_business); False when there is none (the gate then blocks every draft with
+    `contact-unresolved`). `--crm` is only a way to say which one, so it must BE that folder (the same real path; a symlink, another
+    piece id or a second copy elsewhere is refused): a person's typo must not put an interaction into the wrong repository."""
+    found = outreach.find_crm(outreach_root, tool_root)
+    if option is None:
+        return found or outreach.NO_CRM
+    try:
+        info = container.read(Path(option))
+    except container.ContainerError as e:
+        raise SendError("--crm does not name a CRM folder (%s). Next: --crm <the bw-business folder>" % e) from None
+    if (info.kind != "crm" or info.piece != "pc_business" or Path(option).is_symlink() or found is None
+            or os.path.realpath(option) != os.path.realpath(found)):
+        raise SendError("--crm is not the registered CRM (the pc_business folder the registry puts beside this outreach folder). "
+                        "Next: --crm <the bw-business folder>, or leave --crm out")
+    return Path(found)
 
 
 def gate(root, draft_id, recs, *, people, person, date, crm_root, rules=None):

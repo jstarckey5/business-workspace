@@ -10,7 +10,7 @@ import json
 import os
 import unittest
 
-from bwlib import clock, outreach, records
+from bwlib import clock, crm, outreach, records
 from tests import crmfix, outreachfix as of, recfix, support
 
 
@@ -26,7 +26,7 @@ class GateCase(support.TempCase):
 
     def assess(self, **kw):
         recs, _ = records.load_all(self.p.out, "outreach")
-        args = dict(people={"jacob", "jake"}, today=self.today, crm_root=self.p.crm, rules=of.rules())
+        args = dict(people={"jacob", "jake"}, today=self.today, crm_root=self.p.crm, rules=of.rules(), file_time=False)
         args.update(kw)
         return outreach.assess(self.p.out, recs, **args)
 
@@ -275,17 +275,48 @@ class ConsentFailSafeTests(GateCase):
         (self.p.crm / "consent").symlink_to(self.tmp / "moved consent")
         self.assertIn("consent-unreadable", rules_of(self.view()))
 
-    def test_dotfiles_and_other_extensions_in_the_consent_folder_are_not_records_and_block_nothing(self):
+    def test_dotfiles_and_files_that_are_not_consent_leftovers_block_nothing(self):
         (self.p.crm / "consent" / ".DS_Store").write_bytes(b"\x00\x01")
         (self.p.crm / "consent" / ".gitkeep").write_text("")
         (self.p.crm / "consent" / "notes.txt").write_text("not a record")
         self.assertEqual(self.view().status, "ready")
 
-    def test_a_valid_basis_after_a_valid_suppression_still_re_lists_but_an_invalid_suppression_never_does(self):
+    def test_a_merge_or_editor_leftover_beside_a_consent_entry_blocks_every_draft(self):
+        """Review round 3, M3: `cs_x.json.orig` may be a suppression nobody reads; the CRM's own view says `unknown` and so must the gate."""
+        for name in ("cs_bbbbbbb2.json.orig", "cs_bbbbbbb2.json.bak", "cs_bbbbbbb2.json~", "cs_bbbbbbb2.json.rej"):
+            f = self.p.crm / "consent" / name
+            f.write_text(json.dumps({"id": "cs_bbbbbbb2", "contact": of.CT, "kind": "do-not-contact"}))
+            v = self.view()
+            self.assertEqual(v.status, "blocked", name)
+            self.assertIn("consent-unreadable", rules_of(v), name)
+            f.unlink()
+        self.assertEqual(self.view().status, "ready")
+
+    def test_a_suppression_whose_contact_field_is_not_a_contact_id_blocks_the_send_it_cannot_be_attributed(self):
+        for label, contact in (("a name", "Sam"), ("a list", [of.CT]), ("a number", 5), ("empty", ""), ("another shape", "ct_zzzzzzzz")):
+            for kind in ("do-not-contact", "unsubscribe"):
+                self.consent_file(5, contact=contact, kind=kind)
+                v = self.view()
+                self.assertEqual(v.status, "blocked", (label, kind))
+                self.assertTrue({"consent-unreadable", "do-not-contact"} & set(rules_of(v)), (label, kind))
+        (self.p.crm / "consent" / (recfix.rid("consent", 5) + ".json")).unlink()
+        self.assertEqual(self.view().status, "ready")
+
+    def test_the_gate_and_the_crms_own_consent_view_agree_on_every_one_of_these_cases(self):
+        def crm_state():
+            loaded = records.load_all(self.p.crm, "crm")
+            r = crm.consent_report(self.p.crm, loaded[0], loaded[0]["contact"], loaded[0]["interaction"], [])
+            return r["states"][of.CT]["state"]
+        self.assertEqual(crm_state(), "basis")
+        self.consent_file(5, contact="Sam")
+        self.assertEqual(crm_state(), "unknown")
+        self.assertEqual(self.view().status, "blocked")
+
+    def test_a_valid_basis_after_a_valid_suppression_still_re_lists_but_a_later_invalid_suppression_does_not(self):
         self.p.consent(2, "unsubscribe", at="2026-12-03T10:00:00Z")
         self.p.consent(3, "basis", at="2026-12-03T11:00:00Z")
         self.assertEqual(self.view().status, "ready")
-        self.consent_file(4, zz=1)
+        self.consent_file(4, zz=1, provenance={"verb": "eng approve --consent", "person": "jacob", "at": "2026-12-03T12:00:00Z"})
         self.assertIn("do-not-contact", rules_of(self.view()))
 
 
@@ -432,6 +463,49 @@ class VolumeTests(GateCase):
         self.p.send_log(1, draft=recfix.rid("draft", 10))
         a = self.assess(rules=of.rules(volume_per_day=3))
         self.assertEqual(a.drafts[recfix.rid("draft", 10)].status, "sent")
+
+
+class SelfAttestedDateTests(support.TempCase):
+    """Review round 3, m2: the volume guard must not trust the draft's own `created` date."""
+
+    def run_guard(self, p, today, limit=2):
+        recs, _ = records.load_all(p.out, "outreach")
+        return outreach.assess(p.out, recs, people={"jacob", "jake"}, today=today, crm_root=p.crm, rules=of.rules(volume_per_day=limit))
+
+    def test_drafts_written_today_count_whatever_date_they_carry_not_a_git_folder_uses_the_file_time(self):
+        import datetime
+        p = of.Pieces(self.tmp).good()
+        today = datetime.date.today()
+        for n in (2, 3, 4, 5):
+            p.draft(n, created="2020-01-01")
+        a = self.run_guard(p, today)
+        self.assertEqual(a.volume.get("jacob"), 5)
+        self.assertEqual(sum(1 for d in a.drafts.values() if "volume-guard" in rules_of(d)), 3)
+
+    def test_in_a_git_folder_uncommitted_drafts_count_and_old_committed_ones_do_not(self):
+        import datetime
+        env = support.clean_env(self.tmp / "e")
+        p = of.Pieces(self.tmp / "g", git=True, env=env, email="jacob@example.invalid")
+        p.file_page(); p.claim()
+        for n in (2, 3, 4, 5):
+            p.draft(n, created="2020-01-01")
+        today = datetime.date(2030, 1, 1)                      # a day on which no file was touched
+        a = self.run_guard(p, datetime.date.today())
+        self.assertEqual(sum(1 for d in a.drafts.values() if "volume-guard" in rules_of(d)), 2)
+        support.git(p.out, "add", "-A", env=env)
+        support.git(p.out, "commit", "-q", "-m", "old drafts", env=env)
+        a = self.run_guard(p, datetime.date(2030, 1, 1))
+        self.assertFalse(any("volume-guard" in rules_of(d) for d in a.drafts.values()))
+        a = self.run_guard(p, datetime.date.today())            # committed, dated long ago: not made today any more
+        self.assertFalse(any("volume-guard" in rules_of(d) for d in a.drafts.values()))
+
+    def test_a_draft_that_carries_todays_date_still_counts_as_before(self):
+        import datetime
+        p = of.Pieces(self.tmp).good()
+        for n in (2, 3):
+            p.draft(n, created="2026-12-04")
+        a = self.run_guard(p, datetime.date(2026, 12, 4))
+        self.assertEqual(sum(1 for d in a.drafts.values() if "volume-guard" in rules_of(d)), 1)
 
 
 class SentTests(GateCase):
