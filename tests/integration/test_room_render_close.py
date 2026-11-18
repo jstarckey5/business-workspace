@@ -18,7 +18,7 @@ class RenderOnCloseTests(support.TempCase):
         self.w = roomfix.ClientWorld(self.tmp, remote=True)
         self.room = self.w.new_room()
         self.addCleanup(clock.set_clock, None)
-        self.notes = roomfix.put_input(self.room, 1, NOTES, capture="notes", source="typed", consent_line="ok")
+        self.notes = roomfix.put_input(self.room, 1, NOTES, source="typed")
 
     def frame(self, statement="A monthly invoice export", **over):
         for n, (kind, text, quote) in enumerate((("need", statement, "monthly invoice export"),
@@ -31,6 +31,7 @@ class RenderOnCloseTests(support.TempCase):
                  "assumptions": [{"question": recfix.rid("requirement", 3), "default": "the owner"}]}
         frame.update(over)
         recfix.put(self.room, "frame", 1, **frame)
+        roomfix.stamp_frame(self.room)
 
     def deps(self):
         self.out, self.err = io.StringIO(), io.StringIO()
@@ -58,6 +59,21 @@ class RenderOnCloseTests(support.TempCase):
         shown = G(self.w.origin, "show", "main:%s/deliverables/what-we-heard/what-we-heard.md" % self.room.name,
                   env=self.w.env).stdout
         self.assertIn("Who approves the export", shown)
+
+    def test_a_new_input_after_the_frame_holds_the_playback_back_but_the_close_still_saves_the_work(self):
+        """CR-10 and CR-7: what a client will see blocks; saving never does. The earlier copy is removed, with a Next line."""
+        self.frame()
+        self.assertEqual(close.run(["--to", str(self.room)], self.deps()), 0)
+        self.assertTrue((self.doc_dir() / "what-we-heard.md").is_file())
+        roomfix.put_input(self.room, 2, "A late note: also credit notes.\n", source="typed")
+        rc = close.run(["--to", str(self.room)], self.deps())
+        self.assertEqual(rc, 0, self.err.getvalue())
+        self.assertEqual([p.name for p in self.doc_dir().iterdir()] if self.doc_dir().exists() else [], [])
+        err = self.err.getvalue()
+        self.assertIn("NOT rendered", err)
+        self.assertIn("new input", err)
+        self.assertIn("Next:", err)
+        self.assertEqual(G(self.w.sealed, "status", "--porcelain", env=self.w.env).stdout.strip(), "")
 
     def test_the_committed_document_has_no_id_no_name_and_no_jargon(self):
         self.frame()

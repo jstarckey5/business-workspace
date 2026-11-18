@@ -68,11 +68,24 @@ def put_input(room, n, text, name="notes.md", **extra):
 
 
 def put_prep(room, n=1, **over):
-    fields = dict(meeting="kickoff", participants=["alex"], capture_method="notes", consent_line="Alex agreed to notes",
-                  notice_written=True, notice_spoken_logged=True, auto_capture_off=True, objection_handling="stop and delete",
-                  recording_declined=False)
+    """An ordinary meeting-prep note (CR-4: no consent role, not a human-act record)."""
+    fields = dict(meeting="kickoff", participants=["alex"], capture_method="notes")
     fields.update(over)
     return recfix.put(room, "meeting-prep", n, **fields)
+
+
+def stamp_frame(room, n=1, **over):
+    """Re-stamp frame n with the room's CURRENT requirements digest and its filed-input manifest (what the frame playbook does
+    with `engctl digest requirements` and `engctl digest inputs`), keeping every other field."""
+    from bwlib import records
+    path = Path(room) / recfix.path_of("frame", n)
+    rec = json.loads(path.read_text())
+    recs, _ = records.load_all(room, "room")
+    rec["requirements_digest"] = records.digest_requirements(recs["requirement"])
+    rec["inputs"] = sorted(recs["intake"])
+    rec.update(over)
+    path.write_text(json.dumps(rec, indent=1) + "\n")
+    return path
 
 
 class ClientWorld:

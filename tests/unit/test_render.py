@@ -32,9 +32,9 @@ class RoomCase(support.TempCase):
         self.addCleanup(clock.set_clock, None)
         clock.set_clock(__import__("datetime").datetime(2026, 11, 17, 9, 0, tzinfo=__import__("datetime").timezone.utc))
         self.r = recfix.container(self.tmp / "clients repo" / "rm_0a1b2c3d", "room", "rm_0a1b2c3d")
-        self.notes = roomfix.put_input(self.r, 1, NOTES, capture="notes", source="typed", consent_line="ok")
-        self.caps = roomfix.put_input(self.r, 2, CAPTIONS, name="call.txt", capture="transcript", source="asr", meeting="kickoff")
-        self.diag = roomfix.put_input(self.r, 3, DIAGRAM, name="flow.md", kind="diagram", capture="document", source="document",
+        self.notes = roomfix.put_input(self.r, 1, NOTES, source="typed")
+        self.caps = roomfix.put_input(self.r, 2, CAPTIONS, name="call.txt", source="asr", meeting="kickoff")
+        self.diag = roomfix.put_input(self.r, 3, DIAGRAM, name="flow.md", kind="diagram", source="document",
                                       stored_as="inputs/diagrams/%s.md" % recfix.rid("intake", 3))
 
     def populate(self, **frame_over):
@@ -55,6 +55,7 @@ class RoomCase(support.TempCase):
                      assumptions=[{"question": recfix.rid("requirement", 6), "default": "the finance lead approves each export"}])
         frame.update(frame_over)
         recfix.put(self.r, "frame", 1, **frame)
+        roomfix.stamp_frame(self.r)       # the frame is current: it records the digest and the input manifest it was built from
 
     def doc(self, **kw):
         return render.build(self.r, **kw)
@@ -198,6 +199,7 @@ class NoIdsNoJargonTests(RoomCase):
     def test_a_statement_with_jargon_blocks_the_whole_document(self):
         self.populate()
         req(self.r, 1, "need", "The requirement is a monthly export", self.notes + ":1", quote="monthly invoice export")
+        roomfix.stamp_frame(self.r)
         res = render.render_room(self.r)
         self.assertEqual(res.written, [])
         self.assertTrue(res.problems)
@@ -207,6 +209,7 @@ class NoIdsNoJargonTests(RoomCase):
     def test_the_exception_line_in_the_frame_lets_a_flagged_everyday_word_through(self):
         self.populate(jargon_exceptions=[{"term": "room", "reason": "everyday English"}])
         req(self.r, 1, "need", "There is room for a monthly export", self.notes + ":1", quote="monthly invoice export")
+        roomfix.stamp_frame(self.r)
         res = render.render_room(self.r)
         self.assertEqual(res.problems, [])
         self.assertEqual(len(res.written), 2)
@@ -215,6 +218,7 @@ class NoIdsNoJargonTests(RoomCase):
         self.populate()
         req(self.r, 4, "need", "You said two people review each export", self.caps + ":1", source="asr",
             quote="reviewed by two people before it goes")
+        roomfix.stamp_frame(self.r)
         res = render.render_room(self.r)
         self.assertEqual(res.written, [])
         self.assertTrue(any("captions" in p for p in res.problems))
@@ -222,6 +226,7 @@ class NoIdsNoJargonTests(RoomCase):
     def test_the_same_words_from_typed_notes_are_fine(self):
         self.populate()
         req(self.r, 1, "need", "You said the export is monthly", self.notes + ":1", quote="monthly invoice export")
+        roomfix.stamp_frame(self.r)
         self.assertEqual(render.render_room(self.r).problems, [])
 
     def test_the_heading_and_the_assumptions_are_scanned_too(self):
@@ -234,9 +239,126 @@ class NoIdsNoJargonTests(RoomCase):
         self.populate()
         self.assertEqual(len(render.render_room(self.r).written), 2)
         req(self.r, 1, "need", "A requirement again", self.notes + ":1", quote="monthly invoice export")
+        roomfix.stamp_frame(self.r)
         res = render.render_room(self.r)
         self.assertTrue(res.problems)
         self.assertEqual(sorted(p.name for p in (self.r / "deliverables" / "what-we-heard").glob("*")), [])
+
+
+class HeldBackTests(RoomCase):
+    """CR-10: what a client will see BLOCKS. The playback is held back (nothing written, an earlier copy removed) when a claim
+    in it cannot be checked or the frame no longer matches the room; every other gate only warns."""
+
+    def written(self):
+        d = self.r / "deliverables" / "what-we-heard"
+        return sorted(p.name for p in d.glob("*")) if d.exists() else []
+
+    def test_a_current_checked_frame_renders(self):
+        self.populate()
+        res = render.render_room(self.r)
+        self.assertEqual((res.held_back, len(res.written)), ([], 2))
+
+    def test_a_quote_that_is_not_in_its_input_holds_the_playback_back(self):
+        self.populate()
+        req(self.r, 1, "need", "The export is monthly", self.notes + ":1", quote="a sentence nobody ever wrote")
+        roomfix.stamp_frame(self.r)
+        res = render.render_room(self.r)
+        self.assertEqual(res.written, [])
+        self.assertTrue(any("quote" in h for h in res.held_back), res.held_back)
+        self.assertEqual(self.written(), [])
+
+    def test_a_requirement_changed_after_the_frame_holds_it_back_and_removes_the_earlier_copy(self):
+        self.populate()
+        self.assertEqual(len(render.render_room(self.r).written), 2)
+        req(self.r, 1, "need", "The monthly export, now weekly", self.notes + ":1", quote="monthly invoice export")
+        res = render.render_room(self.r)
+        self.assertTrue(any("STALE" in h for h in res.held_back), res.held_back)
+        self.assertEqual(self.written(), [])
+
+    def test_an_input_filed_after_the_frame_holds_it_back(self):
+        self.populate()
+        roomfix.put_input(self.r, 9, "A late note about credit notes.\n", source="typed")
+        res = render.render_room(self.r)
+        self.assertTrue(any("new input" in h for h in res.held_back), res.held_back)
+        self.assertEqual(res.written, [])
+
+    def test_no_frame_holds_it_back(self):
+        self.populate()
+        import shutil
+        shutil.rmtree(self.r / "records" / "frames")
+        self.assertTrue(any("no frame" in h for h in render.render_room(self.r).held_back))
+
+    def test_a_forged_personal_data_hash_holds_it_back(self):
+        self.populate()
+        recfix.put(self.r, "requirement", 7, rec={"id": recfix.rid("requirement", 7), "created": "2026-11-01", "kind": "need",
+                                                  "statement": "We use the finance lead's direct number", "source": "typed",
+                                                  "source_ref": self.notes, "personal_data": True,
+                                                  "quote_hash": "sha256:" + "ab" * 32,
+                                                  "quote_span": {"start_line": 1, "end_line": 1}})
+        roomfix.stamp_frame(self.r)
+        self.assertTrue(any("personal" in h for h in render.render_room(self.r).held_back))
+
+    def test_missing_tasks_and_unconfirmed_dates_do_not_hold_the_playback_back(self):
+        """They are internal: G2 warns about them, the playback gate does not look at them."""
+        self.populate()
+        self.assertEqual(len(render.render_room(self.r).written), 2)
+
+    def test_the_close_step_says_why_and_ends_with_a_next_command_and_no_client_text(self):
+        self.populate()
+        req(self.r, 1, "need", recfix.CANARY, self.notes + ":1", quote="a sentence nobody ever wrote")
+        roomfix.stamp_frame(self.r)
+        notes = render.close_step(self.r)
+        text = " ".join(notes)
+        self.assertIn("NOT rendered", text)
+        self.assertIn("Next:", text)
+        self.assertNotIn(recfix.CANARY, text)
+        self.assertNotIn("sentence nobody", text)
+
+    def test_a_room_with_no_requirements_is_skipped_not_held_back(self):
+        res = render.render_room(self.r)
+        self.assertTrue(res.skipped)
+        self.assertEqual(res.held_back, [])
+
+
+class GapRenderTests(RoomCase):
+    """CR-8: an unresolved gap is a labelled assumption with its default, shown under what we are not sure about."""
+
+    def gaps(self, *gaps):
+        self.populate(gaps=list(gaps))
+
+    @staticmethod
+    def gap(n, what="Which day the export runs", default="the first of the month", state="open", tag="ask-client"):
+        return {"id": "gp_%08x" % n, "what": what, "tag": tag, "default": default, "state": state}
+
+    def unsure(self):
+        return render.to_markdown(self.doc()).split("## What we are not sure about")[1]
+
+    def test_an_open_gap_appears_with_its_default_as_our_working_assumption(self):
+        self.gaps(self.gap(1))
+        t = self.unsure()
+        self.assertIn("Which day the export runs", t)
+        self.assertIn("Until we hear otherwise we will assume: the first of the month", t)
+
+    def test_every_tag_shows_when_open_and_a_resolved_gap_does_not(self):
+        self.gaps(self.gap(1, what="Who signs off", tag="assume"), self.gap(2, what="Which bank", tag="find-ourselves"),
+                  self.gap(3, what="Settled question", state="resolved"))
+        t = self.unsure()
+        self.assertIn("Who signs off", t)
+        self.assertIn("Which bank", t)
+        self.assertNotIn("Settled question", t)
+
+    def test_no_tag_name_gap_id_or_internal_label_reaches_the_document(self):
+        self.gaps(self.gap(1))
+        out = render.to_markdown(self.doc()) + render.to_html(self.doc())
+        for bad in ("ask-client", "find-ourselves", "gp_"):
+            self.assertNotIn(bad, out)
+
+    def test_jargon_in_a_gap_blocks_the_document_like_any_other_text(self):
+        self.gaps(self.gap(1, what="Which gate applies"))
+        roomfix.stamp_frame(self.r)
+        res = render.render_room(self.r)
+        self.assertEqual(res.written, [])
+        self.assertTrue(res.problems)
 
 
 class Plain(html.parser.HTMLParser):

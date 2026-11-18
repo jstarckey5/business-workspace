@@ -1,51 +1,17 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "meeting-prep",
+  "description": "An ordinary note about one meeting (who attended, how it was captured). It has no consent role and no gate reads it (CR-4: recording consent is noted only at eng approve).",
   "type": "object",
   "required": [
     "id",
     "created",
     "meeting",
     "participants",
-    "capture_method",
-    "provenance"
+    "capture_method"
   ],
   "additionalProperties": false,
   "properties": {
-    "meeting": {
-      "type": "string"
-    },
-    "notice_written": {
-      "type": "boolean"
-    },
-    "notice_spoken_logged": {
-      "type": "boolean"
-    },
-    "participants": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
-    },
-    "objection_handling": {
-      "type": "string"
-    },
-    "auto_capture_off": {
-      "type": "boolean"
-    },
-    "capture_method": {
-      "enum": [
-        "notes",
-        "transcript",
-        "reconstructed"
-      ]
-    },
-    "recording_declined": {
-      "type": "boolean"
-    },
-    "consent_line": {
-      "type": "string"
-    },
     "id": {
       "type": "string",
       "pattern": "^mp_[0-9a-f]{8}$"
@@ -54,26 +20,21 @@
       "type": "string",
       "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
     },
-    "provenance": {
-      "type": "object",
-      "required": [
-        "verb",
-        "person",
-        "at"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "verb": {
-          "type": "string"
-        },
-        "person": {
-          "type": "string"
-        },
-        "at": {
-          "type": "string",
-          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
-        }
+    "meeting": {
+      "type": "string"
+    },
+    "participants": {
+      "type": "array",
+      "items": {
+        "type": "string"
       }
+    },
+    "capture_method": {
+      "enum": [
+        "notes",
+        "transcript",
+        "reconstructed"
+      ]
     }
   }
 }

@@ -60,6 +60,7 @@ RECORD_DIRS = {
     "requirement": ("rq", "records/requirements"), "task": ("tk", "records/tasks"), "handoff": ("ho", "records/handoffs"),
     "meeting-prep": ("mp", "records/meeting-prep"), "frame": ("fr", "records/frames"),
     "approval": ("ap", "records/approvals"), "run": ("rn", "records/runs"), "intake": ("in", "inputs/provenance"),
+    "message": ("ms", "messages"),
     "finding": ("fd", "records/findings"), "triage": ("tr", "records/triage"), "contact": ("ct", "contacts"),
     "organisation": ("og", "organisations"), "interaction": ("ix", "interactions"),
     "next-action": ("na", "next-actions"), "consent": ("cs", "consent"), "claim": ("cl", "prospect-research/claims"),

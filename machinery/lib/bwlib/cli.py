@@ -333,7 +333,8 @@ def cmd_index(argv):
 
 
 def cmd_intake(argv):
-    """`eng intake <file> [--to <container>]` or `eng intake --paste [--to <container>]`. A person runs it.
+    """`eng intake <file> [--to <container>]` or `eng intake --paste [--to <container>]`. A person runs it. LIGHT intake (CR-4):
+    the file may be anywhere readable, a file placed directly in the room included; no consent, quarantine or staging copy.
     The CRM mail forms (`--eml`, `--ics`, `--mark-client`) were removed (WP5, owner decision D1) and are refused with a Next line.
     Plain file and paste intake serve room and outreach folders; a CRM container does not take intake yet (CR-4b, deferred)."""
     for form, nxt in REMOVED_INTAKE_FORMS.items():
@@ -364,7 +365,6 @@ def cmd_intake(argv):
     try:
         container.read(target)
         who = people.identify(root, target)
-        staging = cfg.get("staging_dir") or str(paths.state_dir() / "staging")
         sealed = next((dest for pid, _repo, dest in pieces.destinations(root, cfg) if pid == "pc_clients"), None)
         if sealed is None:
             raise intake.IntakeError("no sealed clients piece is registered. Next: check registry/pieces.yaml")
@@ -373,7 +373,7 @@ def cmd_intake(argv):
             data = intake.read_bounded(sys.stdin.buffer, intake.DEFAULT_MAX_BYTES)
             res = intake.paste_into(target, data, person=who, aliases_provider=provider)
         else:
-            res = intake.file_into(target, rest[0], staging, person=who, aliases_provider=provider)
+            res = intake.file_into(target, rest[0], person=who, aliases_provider=provider)
     except (intake.IntakeError, people.PeopleError) as e:
         return _refusal("eng intake", e, "eng intake --help")
     except (container.ContainerError, records.RecordError, ValueError, OSError) as e:

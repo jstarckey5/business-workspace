@@ -16,7 +16,7 @@ class GuardTests(support.TempCase):
     def setUp(self):
         super().setUp()
         self.w = fx.World(self.tmp)
-        self.argv = ["--to", str(self.w.room), "--attest", "G1", "nothing else is missing"]
+        self.argv = ["--to", str(self.w.room), "--attest", "G3", "nothing else is missing"]
         self.before = self.w.tree(self.w.room)
 
     def assertNothingHappened(self, rc, code):

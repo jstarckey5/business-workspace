@@ -9,7 +9,7 @@ from tests import support, roomfix, approvefix as fx
 from bwlib import records, roomnew, rooms, scan, sentinel, status, container
 
 SKELETON_DIRS = ("records/requirements", "records/tasks", "records/handoffs", "records/meeting-prep",
-                 "records/approvals", "records/runs", "records/client-events", "records/frames", "inputs/provenance",
+                 "records/approvals", "records/runs", "records/frames", "messages", "inputs/provenance",
                  "inputs/diagrams", "inputs/summaries", "deliverables", "options")
 
 
@@ -26,6 +26,15 @@ class CreateTests(support.TempCase):
         for d in SKELETON_DIRS:
             self.assertTrue((room / d).is_dir(), d)
             self.assertTrue((room / d / ".gitkeep").is_file(), d)
+
+    def test_there_is_no_client_events_directory_or_record_type_cr13(self):
+        """CR-13: the recorded client decision is dropped; the client's approval email is an ordinary filed input."""
+        room = self.w.new_room()
+        self.assertFalse((room / "records" / "client-events").exists())
+        self.assertFalse((room / "client-events").exists())
+        self.assertNotIn("client-event", records.TYPES)
+        self.assertNotIn("client-events", (room / "README.md").read_text())
+        self.assertNotIn("meeting-prep", (room / "README.md").read_text())
 
     def test_every_record_directory_of_every_room_type_exists(self):
         room = self.w.new_room()

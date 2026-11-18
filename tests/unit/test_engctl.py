@@ -29,6 +29,19 @@ class NewIdTests(EngctlCase):
         self.assertRegex(rid, r"^tk_[0-9a-f]{8}$")
         self.assertTrue((self.room / "records" / "tasks" / (rid + ".json")).exists())
 
+    def test_a_gap_id_is_printed_and_nothing_is_created(self):
+        """CR-8: a frame gap has an opaque `gp_` id the session cannot invent; it is not a record file, so nothing is created."""
+        r = self.run_engctl("new-id", "gap")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertRegex(r.stdout.strip(), r"^gp_[0-9a-f]{8}$")
+        self.assertEqual([p for p in self.room.rglob("*") if p.is_file() and p.name != ".bw-container.json"], [])
+        self.assertNotEqual(self.run_engctl("new-id", "gap", "--dir", "x").returncode, 0)
+
+    def test_a_message_gets_its_id_in_messages(self):
+        r = self.run_engctl("new-id", "message")
+        self.assertRegex(r.stdout.strip(), r"^ms_[0-9a-f]{8}$")
+        self.assertTrue((self.room / "messages" / (r.stdout.strip() + ".json")).exists())
+
     def test_unknown_type_and_extra_args_refused(self):
         self.assertNotEqual(self.run_engctl("new-id", "nonsense").returncode, 0)
         self.assertNotEqual(self.run_engctl("new-id", "task", "--bogus").returncode, 0)
@@ -128,7 +141,7 @@ class QuoteHashTests(EngctlCase):
 
     def setUp(self):
         super().setUp()
-        self.rid = roomfix.put_input(self.room, 1, self.TEXT, capture="notes", source="typed", consent_line="ok")
+        self.rid = roomfix.put_input(self.room, 1, self.TEXT, source="typed")
 
     def expect(self, *folded):
         import hashlib

@@ -1,5 +1,7 @@
-"""Spec 04a PR2: `eng intake <file>` and `--paste` basics: staging confinement, symlink and hardlink refusal, size
-cap, instruction filenames, the misfile guard (aliases from a provider; tests pass a fake registry), provenance."""
+"""LIGHT intake (spec 04a PR2, reworked by CR-4): `eng intake <file>` and `--paste`. No staging copy, no consent requirement, no
+quarantine: a file may be anywhere readable, a file placed directly in the room included. What stays are the silent accident-
+catchers: a real regular file (not a symlink), the size cap, UTF-8 text, instruction-bearing names, the misfile guard (aliases from
+a provider; tests pass a fake registry), and provenance."""
 import datetime as dt
 import hashlib
 import inspect
@@ -25,12 +27,12 @@ class IntakeCase(support.TempCase):
     def setUp(self):
         super().setUp()
         self.addCleanup(clock.set_clock, None)
-        self.staging = self.tmp / "bw state" / "staging"
-        self.staging.mkdir(parents=True)
+        self.drop = self.tmp / "downloads"      # an ordinary folder: intake no longer needs a staging directory
+        self.drop.mkdir(parents=True)
         self.room = recfix.container(self.tmp / "clients repo" / "rm_aaaa", "room", "rm_aaaa")
 
     def stage(self, name, data=b"meeting notes about the budget\n"):
-        p = self.staging / name
+        p = self.drop / name
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(data if isinstance(data, bytes) else data.encode())
         return p
@@ -38,7 +40,7 @@ class IntakeCase(support.TempCase):
     def file(self, src, **kw):
         kw.setdefault("aliases_provider", provider)
         kw.setdefault("person", "jacob")
-        return intake.file_into(self.room, src, self.staging, **kw)
+        return intake.file_into(self.room, src, **kw)
 
     def refused(self, src=None, **kw):
         with self.assertRaises(intake.IntakeError) as c:
@@ -84,11 +86,11 @@ class HappyPathTests(IntakeCase):
         self.assertRegex(self.file(src3)["stored_as"], r"^inputs/in_[0-9a-f]{8}\.(bin|txt)$")
         self.assertRegex(self.file(self.stage("x." + "a" * 40))["stored_as"], r"\.bin$")
 
-    def test_nested_paths_inside_staging_are_fine_and_relative_paths_resolve_from_cwd(self):
+    def test_nested_paths_are_fine_and_relative_paths_resolve_from_cwd(self):
         src = self.stage("sub dir/deeper/notes.txt")
         self.assertTrue(self.file(src)["id"])
         old = os.getcwd()
-        os.chdir(self.staging)
+        os.chdir(self.drop)
         try:
             self.assertTrue(self.file("sub dir/deeper/notes.txt")["id"])
         finally:
@@ -96,11 +98,11 @@ class HappyPathTests(IntakeCase):
 
     def test_outreach_containers_are_allowed_crm_is_not(self):
         o = recfix.container(self.tmp / "out", "outreach")
-        self.assertTrue(intake.file_into(o, self.stage("a.md"), self.staging, person="jacob",
+        self.assertTrue(intake.file_into(o, self.stage("a.md"), person="jacob",
                                          aliases_provider=provider)["id"])
         c = recfix.container(self.tmp / "biz", "crm")
         with self.assertRaises(intake.IntakeError) as e:
-            intake.file_into(c, self.stage("b.md"), self.staging, person="jacob", aliases_provider=provider)
+            intake.file_into(c, self.stage("b.md"), person="jacob", aliases_provider=provider)
         self.assertIn("Next:", str(e.exception))
         self.assertFalse((c / "inputs").exists())
 
@@ -111,7 +113,7 @@ class HappyPathTests(IntakeCase):
 
         def racing_open(path, flags, *a, **k):
             fd = real_open(path, flags, *a, **k)
-            if Path(path).name == src.name and not calls and "dir_fd" in k:
+            if Path(path).name == src.name and not calls:
                 calls.append(1)
                 src.write_bytes(b"second, changed after the open")
             return fd
@@ -126,123 +128,122 @@ class HappyPathTests(IntakeCase):
         self.assertEqual(rec["sha256"], "sha256:" + hashlib.sha256(stored).hexdigest())
 
 
-class StagingConfinementTests(IntakeCase):
-    def test_a_file_outside_staging_is_refused(self):
-        outside = self.tmp / "elsewhere" / "notes.md"
-        outside.parent.mkdir()
-        outside.write_text("hi")
-        msg = self.refused(outside)
-        self.assertIn("Next:", msg)
-        self.assertIn("staging", msg)
+class LightPathTests(IntakeCase):
+    """CR-4: no staging directory, no per-component walk. Anywhere readable is fine; what is refused is not a file."""
+
+    def test_a_file_anywhere_readable_is_filed_with_no_staging_directory_configured(self):
+        elsewhere = self.tmp / "some other place" / "x.md"
+        elsewhere.parent.mkdir()
+        elsewhere.write_text("notes from anywhere\n")
+        self.assertTrue(self.file(elsewhere)["id"])
+
+    def test_the_signature_has_no_staging_parameter(self):
+        import inspect
+        self.assertNotIn("staging", inspect.signature(intake.file_into).parameters)
+        self.assertFalse(hasattr(intake, "_locate"))
+
+    def test_a_file_placed_directly_in_the_room_can_be_filed(self):
+        dropped = self.room / "dropped notes.md"
+        dropped.write_text("The client sent these straight into the folder.\n")
+        res = self.file(dropped)
+        self.assertTrue((self.room / res["stored_as"]).is_file())
+        self.assertTrue(dropped.exists())         # the original is left alone
+
+    def test_a_file_in_a_folder_of_the_room_is_filed_too(self):
+        f = self.room / "from client" / "mail.md"
+        f.parent.mkdir()
+        f.write_text("A pasted email, as data.\n")
+        self.assertTrue(self.file(f)["id"])
+
+    def test_instruction_bearing_names_below_the_room_are_still_refused(self):
+        for rel in (".claude/settings.json", "notes/.codex/x.md", "sub/CLAUDE.md", "AGENTS.md"):
+            f = self.room / rel
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text("text\n")
+            msg = self.refused(f)
+            self.assertIn("instruction", msg, rel)
+            self.assertIn("Next:", msg, rel)
         self.nothing_stored()
 
-    def test_dot_dot_traversal_out_of_staging_is_refused(self):
-        outside = self.tmp / "elsewhere.md"
-        outside.write_text("hi")
-        self.refused(str(self.staging / ".." / ".." / "elsewhere.md"))
-        self.refused(str(self.staging) + "/sub/../../../elsewhere.md")
-        self.nothing_stored()
+    def test_a_parent_folder_called_dot_claude_outside_the_room_is_not_a_reason_to_refuse(self):
+        """A worktree or a home folder can sit under .claude; only the file's own name and folders below the room count."""
+        f = self.tmp / ".claude" / "worktrees" / "x" / "notes.md"
+        f.parent.mkdir(parents=True)
+        f.write_text("fine\n")
+        self.assertTrue(self.file(f)["id"])
 
-    def test_a_sibling_directory_with_the_same_prefix_is_not_staging(self):
-        sib = Path(str(self.staging) + "-other")
-        sib.mkdir()
-        (sib / "n.md").write_text("hi")
-        self.refused(sib / "n.md")
+    def test_a_missing_file_a_directory_and_a_special_file_are_refused_with_next(self):
+        self.assertIn("Next:", self.refused(self.drop / "nope.md"))
+        (self.drop / "d").mkdir()
+        self.assertIn("Next:", self.refused(self.drop / "d"))
+        os.mkfifo(self.drop / "pipe.md")
+        self.assertIn("regular", self.refused(self.drop / "pipe.md"))
 
-    def test_the_staging_directory_itself_and_directories_are_refused(self):
-        self.refused(self.staging)
-        (self.staging / "d").mkdir()
-        self.refused(self.staging / "d")
-
-    def test_a_missing_file_or_missing_staging_is_a_refusal_with_next(self):
-        self.assertIn("Next:", self.refused(self.staging / "nope.md"))
-        with self.assertRaises(intake.IntakeError) as c:
-            intake.file_into(self.room, self.staging / "x", self.tmp / "no staging", person="jacob",
-                             aliases_provider=provider)
-        self.assertIn("Next:", str(c.exception))
-
-    def test_a_symlink_as_the_file_is_refused_even_to_a_file_inside_staging(self):
+    def test_a_symlink_as_the_file_is_refused(self):
         real = self.stage("real.md")
-        os.symlink(real, self.staging / "link.md")
-        self.assertIn("symlink", self.refused(self.staging / "link.md"))
-        outside = self.tmp / "secret.md"
-        outside.write_text("secret")
-        os.symlink(outside, self.staging / "link2.md")
-        self.refused(self.staging / "link2.md")
+        os.symlink(real, self.drop / "link.md")
+        self.assertIn("symlink", self.refused(self.drop / "link.md"))
+        outside = self.tmp / "outside.md"
+        outside.write_text("secret\n")
+        os.symlink(outside, self.drop / "link2.md")
+        self.refused(self.drop / "link2.md")
         self.nothing_stored()
-
-    def test_a_symlinked_directory_component_is_refused(self):
-        real = self.tmp / "real dir"
-        real.mkdir()
-        (real / "n.md").write_text("hi")
-        os.symlink(real, self.staging / "dirlink")
-        self.assertIn("symlink", self.refused(self.staging / "dirlink" / "n.md"))
-        inner = self.staging / "d2"
-        inner.mkdir()
-        os.symlink(inner, self.staging / "alias")
-        (inner / "n.md").write_text("hi")
-        self.refused(self.staging / "alias" / "n.md")
-
-    def test_a_directory_swapped_for_a_symlink_after_the_checks_is_not_followed(self):
-        real = self.stage("sub dir/n.md", "harmless\n")
-        secret_dir = self.tmp / "secret dir"
-        secret_dir.mkdir()
-        (secret_dir / "n.md").write_text("SENSITIVE")
-        real_open = os.open
-        swapped = []
-
-        def swap_then_open(path, flags, *a, **k):
-            if path == "sub dir" and "dir_fd" in k and not swapped:
-                swapped.append(1)
-                os.rename(self.staging / "sub dir", self.staging / "moved away")
-                os.symlink(secret_dir, self.staging / "sub dir")
-            return real_open(path, flags, *a, **k)
-
-        with mock.patch("bwlib.intake.os.open", side_effect=swap_then_open):
-            msg = self.refused(real)
-        self.assertEqual(swapped, [1])
-        self.assertIn("symlink", msg)
-        self.nothing_stored()
-
-    def test_a_hardlinked_file_is_refused(self):
-        a = self.stage("a.md")
-        os.link(a, self.staging / "b.md")
-        self.assertIn("hardlink", self.refused(self.staging / "a.md"))
-        self.assertIn("hardlink", self.refused(self.staging / "b.md"))
-        self.nothing_stored()
-
-    def test_special_files_are_refused_without_blocking(self):
-        os.mkfifo(self.staging / "pipe.md")
-        self.assertIn("regular", self.refused(self.staging / "pipe.md"))
-
-    def test_staging_reached_through_a_symlinked_prefix_still_confines_to_the_real_staging(self):
-        link = self.tmp / "staging link"
-        os.symlink(self.staging, link)
-        src = self.stage("n.md")
-        res = intake.file_into(self.room, link / "n.md", link, person="jacob", aliases_provider=provider)
-        self.assertTrue(res["id"])
-        outside = self.tmp / "out.md"
-        outside.write_text("x")
-        with self.assertRaises(intake.IntakeError):
-            intake.file_into(self.room, outside, link, person="jacob", aliases_provider=provider)
 
     def test_messages_never_echo_file_names_or_contents(self):
-        evil = self.tmp / (SECRET + ".md")
-        evil.write_text(SECRET)
-        msg = self.refused(evil)
-        self.assertNotIn("SENSITIVE", msg)
-        os.symlink(self.stage("x.md"), self.staging / (SECRET + "-link.md"))
-        self.assertNotIn("SENSITIVE", self.refused(self.staging / (SECRET + "-link.md")))
+        self.stage("x.md", SECRET)
+        os.symlink(self.drop / "x.md", self.drop / (SECRET + "-link.md"))
+        self.assertNotIn("SENSITIVE", self.refused(self.drop / (SECRET + "-link.md")))
+
+    def test_nothing_is_written_when_a_guard_refuses(self):
+        self.refused(self.drop / "nope.md")
+        self.nothing_stored()
+
+
+class NoConsentFlowTests(IntakeCase):
+    """CR-4, T18: filing never asks about recording consent and never quarantines. Consent is noted only at `eng approve`."""
+    TRANSCRIPT = "00:01 Alex: hello, thanks for joining\n00:09 Alex: we need the monthly export\n"
+
+    def test_a_transcript_with_no_consent_note_is_filed_not_refused_and_not_quarantined(self):
+        res = self.file(self.stage("call-transcript.txt", self.TRANSCRIPT))
+        self.assertTrue((self.room / res["stored_as"]).is_file())
+        self.assertEqual(sorted(p.name for p in self.room.iterdir() if p.is_dir()), ["inputs"])
+        self.assertFalse(any("quarantine" in str(p).lower() for p in self.room.rglob("*")))
+
+    def test_filing_writes_exactly_one_input_and_one_provenance_record_and_no_consent_record(self):
+        self.file(self.stage("call-transcript.txt", self.TRANSCRIPT))
+        files = sorted(str(p.relative_to(self.room)).rsplit(".", 1)[-1] for p in self.room.rglob("*")
+                       if p.is_file() and p.name != ".bw-container.json")
+        self.assertEqual(files, ["json", "txt"])
+        self.assertFalse((self.room / "records" / "meeting-prep").exists())
+        self.assertFalse((self.room / "records" / "approvals").exists())
+
+    def test_the_provenance_record_carries_no_consent_field(self):
+        res = self.file(self.stage("call-transcript.txt", self.TRANSCRIPT))
+        rec = json.loads((self.room / "inputs" / "provenance" / (res["id"] + ".json")).read_text())
+        for gone in ("capture", "consent_line", "consent_prep"):
+            self.assertNotIn(gone, rec)
+
+    def test_there_is_no_consent_or_prep_or_capture_parameter(self):
+        import inspect
+        for fn in (intake.file_into, intake.paste_into):
+            params = set(inspect.signature(fn).parameters)
+            self.assertFalse(params & {"consent", "capture", "prep", "meeting", "quarantine"}, params)
+
+    def test_the_module_text_names_no_consent_gate_or_quarantine_step(self):
+        src = inspect.getsource(intake).lower()
+        self.assertNotIn("quarantine_dir", src)
+        self.assertNotIn("meeting-prep", src)
+        self.assertNotIn("consent_prep", src)
 
 
 class SizeAndKindTests(IntakeCase):
     def test_oversize_is_refused_before_reading_and_at_exactly_the_cap_is_allowed(self):
         self.stage("ok.txt", b"x" * 100)
-        self.assertTrue(self.file(self.staging / "ok.txt", max_bytes=100)["id"])
+        self.assertTrue(self.file(self.drop / "ok.txt", max_bytes=100)["id"])
         self.stage("big.txt", b"x" * 101)
-        self.assertIn("too large", self.refused(self.staging / "big.txt", max_bytes=100))
+        self.assertIn("too large", self.refused(self.drop / "big.txt", max_bytes=100))
         self.stage("big2.txt", b"x" * (intake.DEFAULT_MAX_BYTES + 1))
-        self.assertIn("too large", self.refused(self.staging / "big2.txt"))
+        self.assertIn("too large", self.refused(self.drop / "big2.txt"))
 
     def test_the_default_cap_is_what_the_pre_commit_scan_lets_through(self):
         from bwlib import scan
@@ -250,7 +251,7 @@ class SizeAndKindTests(IntakeCase):
 
     def test_an_empty_file_is_refused(self):
         self.stage("empty.md", b"")
-        self.assertIn("empty", self.refused(self.staging / "empty.md"))
+        self.assertIn("empty", self.refused(self.drop / "empty.md"))
 
     def test_a_file_that_grows_while_being_read_is_still_capped(self):
         p = self.stage("grow.txt", b"x" * 50)
@@ -267,9 +268,9 @@ class SizeAndKindTests(IntakeCase):
 
     def test_binary_and_non_utf8_content_is_refused_because_the_guard_cannot_read_it(self):
         self.stage("a.pdf", b"%PDF-1.4\x00\x01\x02")
-        self.assertIn("text", self.refused(self.staging / "a.pdf"))
+        self.assertIn("text", self.refused(self.drop / "a.pdf"))
         self.stage("b.txt", b"caf\xe9 not utf8")
-        self.assertIn("text", self.refused(self.staging / "b.txt"))
+        self.assertIn("text", self.refused(self.drop / "b.txt"))
         self.nothing_stored()
 
     def test_instruction_like_text_in_content_is_data_and_is_accepted(self):
@@ -278,13 +279,12 @@ class SizeAndKindTests(IntakeCase):
 
 
 class InstructionFilenameTests(IntakeCase):
-    def test_instruction_bearing_names_are_rejected_in_any_case_and_any_component(self):
+    def test_instruction_bearing_file_names_are_rejected_in_any_case(self):
         for i, name in enumerate(("CLAUDE.md", "claude.md", "AGENTS.md", "Agents.MD", ".claude", ".codex", ".agents",
-                                  ".claude/settings.json", "notes/.codex/x.md", "sub/CLAUDE.md", ".claude.json",
-                                  ".agents.md", "CLAUDE.local.md")):
+                                  ".claude.json", ".agents.md", "CLAUDE.local.md")):
             rel = "c%d/%s" % (i, name)
             self.stage(rel)
-            msg = self.refused(self.staging / rel)
+            msg = self.refused(self.drop / rel)
             self.assertIn("instruction", msg, name)
             self.assertIn("Next:", msg, name)
         self.nothing_stored()
@@ -340,7 +340,7 @@ class MisfileGuardTests(IntakeCase):
         self.assertIn("Next:", msg)
         self.assertNotIn("registry unreadable", msg)
         with self.assertRaises(intake.IntakeError):
-            intake.file_into(self.room, src, self.staging, person="jacob", aliases_provider=None)
+            intake.file_into(self.room, src, person="jacob", aliases_provider=None)
         self.nothing_stored()
 
     def test_a_malformed_provider_result_fails_closed(self):
@@ -355,7 +355,7 @@ class MisfileGuardTests(IntakeCase):
     def test_outreach_containers_refuse_every_rooms_alias(self):
         o = recfix.container(self.tmp / "out", "outreach")
         with self.assertRaises(intake.IntakeError) as c:
-            intake.file_into(o, self.stage("n.md", "about Own Client\n"), self.staging, person="jacob",
+            intake.file_into(o, self.stage("n.md", "about Own Client\n"), person="jacob",
                              aliases_provider=provider)
         self.assertIn("rm_aaaa", str(c.exception))
 
@@ -411,7 +411,7 @@ class ContainerAndFailureTests(IntakeCase):
         plain = self.tmp / "plain"
         plain.mkdir()
         with self.assertRaises(Exception):
-            intake.file_into(plain, self.stage("n.md"), self.staging, person="jacob", aliases_provider=provider)
+            intake.file_into(plain, self.stage("n.md"), person="jacob", aliases_provider=provider)
         self.assertFalse((plain / "inputs").exists())
 
     def test_a_failure_midway_leaves_no_material_and_no_provenance(self):
