@@ -323,9 +323,19 @@ def check_transport(rep, cfg, repos):
             rep.fail("transport identity in %s: origin belongs to another GitHub owner than %s" % (label, tools.OWNER),
                      "git remote set-url origin https://github.com/%s/%s.git" % (tools.OWNER, parsed[1]))
             continue
-        push = _git(cfg, "remote", "get-url", "--push", "origin", cwd=d).stdout.strip()
-        fetch = _git(cfg, "remote", "get-url", "origin", cwd=d).stdout.strip()
-        if (push != raw or fetch != raw) and not cfg.get("push_url_rewrite_ok"):
+        # git pushes to EVERY push URL (a `pushurl` may be set more than once); `get-url --push` alone shows only the first
+        # (cold review, minor 2). So: every push URL must be a plain GitHub URL of the owner, and any push or fetch URL that is
+        # not exactly the one origin URL is a rewrite unless this machine says it is intended.
+        pushes = _git(cfg, "remote", "get-url", "--push", "--all", "origin", cwd=d).stdout.split()
+        fetches = _git(cfg, "remote", "get-url", "--all", "origin", cwd=d).stdout.split()
+        stray = [u for u in pushes if (parse_github_url(u) or (None,))[0] != tools.OWNER]
+        if stray:
+            rep.fail("transport identity in %s: a push URL belongs to another GitHub account than %s, or is not a plain "
+                     "GitHub URL (git pushes to every push URL)" % (label, tools.OWNER),
+                     "git config --show-origin --get-all remote.origin.pushurl; remove every push URL that is not %s's"
+                     % tools.OWNER)
+            continue
+        if (pushes != [raw] or fetches != [raw]) and not cfg.get("push_url_rewrite_ok"):
             rep.fail("transport identity in %s: the push URL is rewritten (insteadOf or pushurl), so the owner check cannot "
                      "be trusted" % label,
                      "remove the rewrite (git config --show-origin --get-regexp '^(url|remote)[.]'), or set "
@@ -415,19 +425,30 @@ def _registered_live(state_dir, starts):
     return out
 
 
-def check_agent_sessions(rep, state_dir, tbl=None, table_fn=procs.table, starts=None):
+def check_agent_sessions(rep, state_dir, tbl=None, table_fn=procs.table, starts=None, idents_fn=None):
     """List agent processes the launcher did not start (DESIGN 2.3: the guarantees are stated for launcher-opened sessions
-    only). By process NAME: an accident catcher, not a census. A launcher session is the process it registered (exec keeps
-    the pid) and everything under it."""
+    only). By process NAME and, for a process whose name does not say, by its executable identity (path, argv[0], resolved
+    path, interpreter script: `p_comm` is the RESOLVED file's name, so a symlinked, version-numbered or node-shimmed agent
+    reads as something else; cold review minor 12). An accident catcher, not a census: a copy of an agent binary under another
+    name is still invisible. A launcher session is the process it registered (exec keeps the pid) and everything under it.
+    `idents_fn` is the injection seam: with an injected table nothing real is read unless a function is given."""
+    real = tbl is None
     try:
         tbl = tbl if tbl is not None else table_fn()
         starts = starts if starts is not None else sessions.ps_table()
     except OSError:
         rep.info("the process table could not be read here, so agent sessions not opened by the launcher were not listed")
         return
+    if idents_fn is None:
+        idents_fn = procs.identities if real else (lambda pids: {})
+    try:
+        idents = idents_fn([pid for pid, (_pp, name) in tbl.items() if not procs.agent_name(name)])
+        names_only = False
+    except OSError:
+        idents, names_only = {}, True
     roots = _registered_live(state_dir, starts)
     opened = {pid for pid in tbl if pid in roots or any(a in roots for a, _n in procs.ancestors(tbl, pid))}
-    agents = [pid for pid, (_pp, name) in tbl.items() if procs.agent_name(name)]
+    agents = procs.agent_pids(tbl, idents)
     stray = sorted(pid for pid in agents if pid not in opened)
     if not agents:
         rep.ok("no agent process is running")
@@ -436,8 +457,12 @@ def check_agent_sessions(rep, state_dir, tbl=None, table_fn=procs.table, starts=
     else:
         shown = " ".join(str(p) for p in stray[:12]) + (" ..." if len(stray) > 12 else "")
         rep.warn("%d agent process(es) were not opened by the launcher (pids %s); the guarantees hold for "
-                 "launcher-opened sessions only" % (len(stray), shown),
+                 "launcher-opened sessions only%s" % (len(stray), shown,
+                                                      " (the executable names could not be read: process names only)"
+                                                      if names_only else ""),
                  "close them and start work with eng open (an editor extension's session counts as one of these)")
+    if names_only and not stray:
+        rep.info("the executable names of other processes could not be read, so only process names were checked")
 
 
 def check_unclosed(rep, state_dir):

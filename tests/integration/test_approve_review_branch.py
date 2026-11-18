@@ -174,6 +174,116 @@ class ApproveReviewBranchTests(ReviewBase):
         self.assertEqual(G(self.origin, "rev-parse", "main", env=self.w.env).stdout, remote_before)
 
 
+class ReviewListingTests(ReviewBase):
+    """Minor 9 of the cold review: only the first 40 changed paths were listed, alphabetically, so a control-plane path could
+    sit behind 40 benign names and the approver confirmed a digest without seeing it. EVERY control-plane path is listed (and
+    marked); only the benign ones are capped, and the number not shown is said."""
+
+    def push_files(self, files, name="review/jake/x1", symlinks=()):
+        repo = self.jake
+        G(repo, "checkout", "-q", "-b", name, "main", env=self.w.env)
+        for rel, text in files.items():
+            p = repo / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(text)
+        G(repo, "add", "-A", env=self.w.env)
+        G(repo, "commit", "-q", "-m", "work for review", env=self.w.env)
+        G(repo, "push", "-q", "origin", name, env=self.w.env)
+        G(repo, "checkout", "-q", "main", env=self.w.env)
+        G(self.jacob, "fetch", "-q", "origin", env=self.w.env)
+
+    def shown(self):
+        return "\n".join(self.w.tty.shown)
+
+    def many_benign(self, n):
+        return {"a_%03d.txt" % i: "x\n" for i in range(n)}
+
+    def test_a_control_plane_path_behind_many_benign_names_is_still_listed_and_marked(self):
+        files = self.many_benign(60)
+        files["registry/zz-late.json"] = "{}\n"                      # sorts after every benign name
+        files["machinery/lib/zz.py"] = "x = 1\n"
+        files["rm_0001/deep/CLAUDE.md"] = "an instruction file, nested\n"
+        self.push_files(files)
+        self.assertEqual(self.approve(), 0, self.w.err.getvalue())
+        text = self.shown()
+        for path in ("registry/zz-late.json", "machinery/lib/zz.py", "rm_0001/deep/CLAUDE.md"):
+            self.assertIn(path, text)
+        self.assertEqual(len([l for l in text.splitlines() if "CONTROL PLANE" in l and l.strip().startswith("CONTROL PLANE")]), 3)
+        self.assertIn("3 in the control plane", text)
+
+    def test_only_the_benign_paths_are_capped_and_the_hidden_count_is_exact(self):
+        files = self.many_benign(60)
+        files["registry/zz-late.json"] = "{}\n"
+        self.push_files(files)
+        self.approve()
+        text = self.shown()
+        benign_lines = [l for l in text.splitlines() if l.strip()[:1] in ("A", "M", "D") and "a_0" in l]
+        self.assertEqual(len(benign_lines), 40)
+        self.assertIn("and 20 more benign path(s) not shown", text)
+        self.assertIn("61 changed path(s)", text)
+
+    def test_a_branch_with_no_control_plane_path_says_so_and_marks_nothing(self):
+        self.push_files(self.many_benign(3))
+        self.approve()
+        text = self.shown()
+        self.assertIn("no control-plane path", text)
+        self.assertNotIn("CONTROL PLANE", text.replace("no control-plane path", ""))
+
+    def test_fifty_control_plane_paths_are_all_listed_none_is_summarised(self):
+        files = {"registry/f_%02d.json" % i: "{}\n" for i in range(50)}
+        files.update(self.many_benign(45))
+        self.push_files(files)
+        self.assertEqual(self.approve(), 0, self.w.err.getvalue())
+        text = self.shown()
+        for i in range(50):
+            self.assertIn("registry/f_%02d.json" % i, text)
+        self.assertNotIn("more control-plane", text)
+
+    def test_more_control_plane_paths_than_can_be_shown_refuses_instead_of_hiding_some(self):
+        files = {"registry/f_%04d.json" % i: "{}\n" for i in range(approve.MAX_CONTROL_LISTED + 1)}
+        self.push_files(files)
+        before = self.head()
+        rc = self.approve()
+        self.assertEqual(rc, 1)
+        self.assertIn("control-plane", self.w.err.getvalue())
+        self.assertIn("Next:", self.w.err.getvalue())
+        self.assertEqual(self.head(), before)
+        self.assertEqual(self.w.opened, 0)                            # never asked a question about what it could not show
+
+    def test_terminal_escapes_and_newlines_in_a_path_cannot_forge_or_hide_a_line(self):
+        evil = {"x\x1b[2K\x1b[1Aregistry-looking.txt": "x\n", "y\nCONTROL PLANE  M  registry/not-real.json": "x\n",
+                "registry/real.json": "{}\n"}
+        self.push_files(evil)
+        self.approve()
+        text = self.shown()
+        self.assertNotIn("\x1b", text)
+        self.assertEqual(len([l for l in text.splitlines() if l.strip().startswith("CONTROL PLANE")]), 1)   # only the real one
+        self.assertIn("registry/real.json", text)
+
+    def test_a_very_long_path_shows_both_its_beginning_and_its_end(self):
+        long_name = "registry/" + "/".join(["d" * 100] * 4) + "/CLAUDE.md"          # ~420 characters, components under 255
+        self.push_files({long_name: "x\n"})
+        self.approve()
+        line = next(l for l in self.shown().splitlines() if l.strip().startswith("CONTROL PLANE"))
+        self.assertIn("registry/", line)
+        self.assertIn("CLAUDE.md", line)
+        self.assertLess(len(line), 400)
+
+    def test_the_typed_code_still_binds_the_commit_and_names_only_are_shown_never_contents(self):
+        self.push_files({"registry/a.json": "PRIVATE-CONTENT-LINE\n"})
+        self.approve()
+        self.assertNotIn("PRIVATE-CONTENT-LINE", self.shown() + self.w.out.getvalue() + self.w.err.getvalue())
+
+    def test_the_predicate_is_the_one_the_push_hook_uses(self):
+        from bwlib import approvals, prepush
+        for path in ("registry/people.yaml", "machinery/lib/x.py", "AGENTS.md", "rm_0001/CLAUDE.md", "a/.claude/settings.json",
+                     "b/.codex/x", "pieces/outreach/AGENTS.md", ".githooks/pre-push", "brain/policy/room.yaml"):
+            self.assertTrue(approvals.is_control_plane_path(path), path)
+        for path in ("rm_0001/notes.md", "records/tasks/tk_00000001.json", "docs/x.md", "claudette.md", "my-claude.md",
+                     "rm_0001/.bw-container.json", "deliverables/CLAUDE.md.txt"):
+            self.assertFalse(approvals.is_control_plane_path(path), path)
+
+
 class ApproveReviewInARoomTests(ReviewBase):
     """In a room the merge commit also carries the `sign` approval record, bound to the reviewed commit."""
 

@@ -14,9 +14,70 @@ import hashlib
 import os
 import re
 import stat
+import unicodedata
 from pathlib import Path
 
-from . import clock, gates, records
+from . import clock, gates, policy, records
+
+# a path is "control plane" for an APPROVER when it is under a pinned/denied control-plane root, or when any of its folders or
+# its file name is one of the generated control names at ANY depth (a nested CLAUDE.md or .claude is an instruction file).
+# One predicate, so what `eng approve` shows the approver is exactly what the pre-push hook demands an approval for.
+# (A container marker `.bw-container.json` is deliberately NOT here: `eng new` and `eng init` create markers as ordinary
+# commits by the person, and a room must not need a second person's review to exist.)
+CONTROL_NAMES = tuple(policy.GENERATED_CONTROL)
+
+
+def is_control_plane_path(path):
+    parts = [p for p in str(path).split("/") if p]
+    joined = "/".join(parts)
+    if any(joined == p or joined.startswith(p + "/") for p in policy.CONTROL_PLANE):
+        return True
+    return any(part in CONTROL_NAMES for part in parts)
+
+
+BENIGN_LISTED = 40            # `eng approve <branch>` shows at most this many benign paths
+MAX_CONTROL_LISTED = 300      # ... and EVERY control-plane path; above this it refuses rather than hide some
+PATH_SHOWN = 200              # a longer path is shown as its first and last halves
+STATUS_LETTERS = {"A": "A", "M": "M", "D": "D", "T": "T", "C": "C", "U": "U"}
+
+
+def display_text(text):
+    """Safe to print on a terminal: control characters, escape sequences, line breaks and format characters become `?`, so a
+    file name cannot erase, rewrite or forge a line of what the approver reads."""
+    return "".join("?" if (unicodedata.category(c)[0] == "C" or c in "  ") else c for c in text)
+
+
+def shorten(text, limit=PATH_SHOWN):
+    if len(text) <= limit:
+        return text
+    half = (limit - 5) // 2
+    return "%s ... %s" % (text[:half], text[-half:])
+
+
+def review_listing(name_status_z, cap=BENIGN_LISTED, max_control=MAX_CONTROL_LISTED):
+    """The lines an approver reads before typing the code for `eng approve <review-branch>`: every changed path with its
+    status letter, the CONTROL-PLANE ones first and all of them (marked), the benign ones capped with the number not shown
+    said. `name_status_z` is the bytes of `git diff --name-status -z`. Raises ApprovalError when there are more control-plane
+    paths than can be shown: an approval of paths the person was never shown is no approval. Names only, never contents."""
+    toks = name_status_z.split(b"\0")
+    entries = []
+    for i in range(0, len(toks) - 1, 2):
+        st = toks[i].decode("ascii", "replace")[:1]
+        entries.append((STATUS_LETTERS.get(st, "?"), toks[i + 1].decode("utf-8", "replace")))
+    control = sorted((e for e in entries if is_control_plane_path(e[1])), key=lambda e: e[1])
+    benign = sorted((e for e in entries if not is_control_plane_path(e[1])), key=lambda e: e[1])
+    if len(control) > max_control:
+        raise ApprovalError("this branch changes %d control-plane paths, more than the %d that can be shown in one approval"
+                            % (len(control), max_control))
+    lines = ["%d changed path(s) (names only): %s" % (
+        len(entries), "%d in the control plane (all listed first, marked CONTROL PLANE)" % len(control) if control
+        else "no control-plane path")]
+    lines += ["  CONTROL PLANE  %s  %s" % (st, shorten(display_text(p))) for st, p in control]
+    lines += ["  %s  %s" % (st, shorten(display_text(p))) for st, p in benign[:cap]]
+    if len(benign) > cap:
+        lines.append("  ... and %d more benign path(s) not shown" % (len(benign) - cap))
+    return lines
+
 
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 EXCEPTION_DAYS = 7

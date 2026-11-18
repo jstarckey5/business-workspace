@@ -48,6 +48,34 @@ class GuardTests(support.TempCase):
         self.assertEqual(self.w.opened, 0)
         self.assertIn("Next:", self.w.err.getvalue())
 
+    def test_an_agent_known_only_by_its_executable_identity_is_refused_too(self):
+        """Cold review minor 12: p_comm is the RESOLVED file's name, so an agent reached through a symlink, a version-numbered
+        real file or a node shim has an innocent-looking name. The identities (path, argv[0], resolved path, script) count."""
+        benign = {4242: (4000, "Python"), 4000: (3000, "zsh"), 3000: (2000, "sleep"), 2000: (1, "launchd")}
+        rc = self.w.run(self.argv, table=benign, idents={3000: ["claude", "sleep"]})
+        self.assertNothingHappened(rc, approve.EXIT_AGENT)
+        self.assertEqual(self.w.opened, 0)
+        self.assertNotRegex(self.w.err.getvalue(), r"\b(2000|3000|4000|4242)\b")
+
+    def test_identities_are_read_only_for_the_ancestors_and_only_after_the_sentinel_and_the_table(self):
+        self.w.run(self.argv, answers=[fx.digest_prefix()])
+        self.assertEqual(self.w.calls[:3], ["sentinel", "table", "idents"])
+        self.assertEqual(self.w.idents_asked, [[4000, 3000]])             # the ancestors of 4242, never the whole table
+        self.w.calls.clear()
+        self.w.run(self.argv, sentinel_result=(False, sentinel.EXIT_SANDBOXED, "REFUSED. Next: x"))
+        self.assertEqual(self.w.calls, ["sentinel"])                      # a sandboxed run reads nothing else
+
+    def test_an_identity_that_matches_nothing_does_not_refuse(self):
+        rc = self.w.run(self.argv, answers=[fx.digest_prefix()], idents={4000: ["zsh"], 3000: ["Terminal"]})
+        self.assertEqual(rc, 0)
+
+    def test_an_identity_reader_that_fails_is_accident_protection_failing_open_with_a_note(self):
+        deps = self.w.deps(answers=[fx.digest_prefix()])
+        deps.idents = lambda pids: (_ for _ in ()).throw(OSError("denied"))
+        rc = approve.run(self.argv, deps)
+        self.assertEqual(rc, 0)
+        self.assertIn("ancestry", self.w.err.getvalue().lower())
+
     def test_the_agent_message_names_no_process_id_or_path(self):
         self.w.run(self.argv, table=AGENT_CHAIN)
         self.assertNotRegex(self.w.err.getvalue(), r"\b(2000|3000|4000|4242)\b")

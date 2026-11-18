@@ -175,24 +175,103 @@ class TransportIdentityTests(DoctorBase):
     def test_a_rewritten_push_url_fails_unless_the_machine_says_it_is_intended(self):
         self.provision()
         self.set_origin(self.root, "https://github.com/jstarckey5/business-workspace.git")
-        support.git(self.root, "config", "--local", "url.https://github.com/other/.insteadOf",
+        # a rewrite WITHIN the owner's account (https to ssh): a rewrite, but not another account's
+        support.git(self.root, "config", "--local", "url.git@github.com:jstarckey5/.insteadOf",
                     "https://github.com/jstarckey5/", env=self.env)
         r, out = self.doctor_out()
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("push URL is rewritten", out)
-        t = json.loads((self.cfg / "tools.json").read_text())
-        t["push_url_rewrite_ok"] = True
-        (self.cfg / "tools.json").write_text(json.dumps(t))
+        self.allow_rewrites()
         r, out = self.doctor_out()
         self.assertEqual(r.returncode, 0, out)
+
+    def test_a_rewrite_to_another_account_fails_and_declaring_it_intended_does_not_help(self):
+        self.provision()
+        self.set_origin(self.root, "https://github.com/jstarckey5/business-workspace.git")
+        support.git(self.root, "config", "--local", "url.https://github.com/other/.insteadOf",
+                    "https://github.com/jstarckey5/", env=self.env)
+        r, out = self.doctor_out()
+        self.assertNotEqual(r.returncode, 0)
+        self.allow_rewrites()
+        r, out = self.doctor_out()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("another GitHub account", out)
 
     def test_a_separate_push_url_is_a_rewrite_too(self):
         self.provision()
         self.set_origin(self.root, "https://github.com/jstarckey5/business-workspace.git")
-        support.git(self.root, "config", "--local", "remote.origin.pushurl", "https://github.com/other/x.git", env=self.env)
+        support.git(self.root, "config", "--local", "remote.origin.pushurl", "https://github.com/jstarckey5/x.git", env=self.env)
         r, out = self.doctor_out()
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("push URL is rewritten", out)
+        support.git(self.root, "config", "--local", "remote.origin.pushurl", "https://github.com/other/x.git", env=self.env)
+        r, out = self.doctor_out()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("another GitHub account", out)
+
+    def add_pushurl(self, repo, url):
+        support.git(repo, "config", "--local", "--add", "remote.origin.pushurl", url, env=self.env)
+
+    def allow_rewrites(self):
+        t = json.loads((self.cfg / "tools.json").read_text())
+        t["push_url_rewrite_ok"] = True
+        (self.cfg / "tools.json").write_text(json.dumps(t))
+
+    def test_a_second_push_url_of_another_account_fails_even_when_the_first_is_the_owners(self):
+        """Minor 2 of the cold review: `git remote get-url --push` shows only the FIRST push URL, but git pushes to ALL of them.
+        Two push URLs, the first the owner's and the second another account's, used to read OK."""
+        self.provision()
+        good = "https://github.com/jstarckey5/business-workspace.git"
+        self.set_origin(self.root, good)
+        self.add_pushurl(self.root, good)
+        self.add_pushurl(self.root, "https://github.com/jstarcke5/business-workspace.git")
+        r, out = self.doctor_out()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("FAIL transport identity in the main repo", out)
+        self.assertNotIn("OK   transport identity in the main repo", out)
+
+    def test_another_accounts_push_url_still_fails_when_rewrites_are_declared_intended(self):
+        self.provision()
+        good = "https://github.com/jstarckey5/business-workspace.git"
+        self.set_origin(self.root, good)
+        self.add_pushurl(self.root, good)
+        self.add_pushurl(self.root, "https://github.com/jstarcke5/business-workspace.git")
+        self.allow_rewrites()
+        r, out = self.doctor_out()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("another GitHub account", out)
+
+    def test_a_push_url_that_is_not_github_fails_when_rewrites_are_declared_intended(self):
+        self.provision()
+        good = "https://github.com/jstarckey5/business-workspace.git"
+        self.set_origin(self.root, good)
+        self.add_pushurl(self.root, good)
+        self.add_pushurl(self.root, str(self.tmp / "mirror.git"))
+        self.allow_rewrites()
+        r, out = self.doctor_out()
+        self.assertNotEqual(r.returncode, 0)
+
+    def test_two_push_urls_of_the_owner_need_the_machines_explicit_say_so(self):
+        self.provision()
+        good = "https://github.com/jstarckey5/business-workspace.git"
+        self.set_origin(self.root, good)
+        self.add_pushurl(self.root, good)
+        self.add_pushurl(self.root, "https://github.com/jstarckey5/business-workspace-mirror.git")
+        r, out = self.doctor_out()
+        self.assertNotEqual(r.returncode, 0)                       # more than one push URL is a rewrite unless declared
+        self.assertIn("push URL is rewritten", out)
+        self.allow_rewrites()
+        r, out = self.doctor_out()
+        self.assertEqual(r.returncode, 0, out)
+
+    def test_a_second_fetch_url_is_not_trusted_either(self):
+        self.provision()
+        good = "https://github.com/jstarckey5/business-workspace.git"
+        self.set_origin(self.root, good)
+        support.git(self.root, "config", "--local", "--add", "remote.origin.url",
+                    "https://github.com/jstarcke5/business-workspace.git", env=self.env)
+        r, out = self.doctor_out()
+        self.assertNotEqual(r.returncode, 0)
 
     def test_no_origin_is_info_only(self):
         self.provision()
@@ -306,6 +385,64 @@ class SessionsAndMaintenanceTests(DoctorBase):
         self.assertIn("30", text)
         self.assertIn("guarantees", text)
         self.assertFalse(rep.failed)
+
+    def test_an_agent_with_an_innocent_process_name_is_listed_through_its_executable_identity(self):
+        """Minor 12: p_comm is the resolved file's name (`sleep`, `2.1.287`, `node`): the identity says `claude`."""
+        tbl = {10: (1, "launchd"), 20: (10, "zsh"), 30: (20, "2.1.287"), 40: (20, "node"), 50: (20, "vim"),
+               60: (20, "claude")}
+        asked = []
+
+        def idents(pids):
+            asked.extend(pids)
+            return {30: ["2.1.287", "claude"], 40: ["node", "claude"]}
+        rep = doctor.Report()
+        doctor.check_agent_sessions(rep, self.state, tbl=tbl, starts={}, idents_fn=idents)
+        text = rep.text()
+        self.assertIn("WARN 3 agent process(es) were not opened by the launcher (pids 30 40 60)", text)
+        self.assertNotIn(" 50", text)                                # `vim` is not an agent
+        self.assertNotIn(60, asked)                                  # already named like an agent: nothing more to read
+        self.assertEqual(sorted(asked), [10, 20, 30, 40, 50])
+
+    def test_a_launcher_session_found_by_identity_and_its_descendants_are_still_not_stray(self):
+        from bwlib import sessions
+        sessions.register(self.state, "room", web=False, pid=30, start="1.000000", cwd="/w")
+        tbl = {10: (1, "launchd"), 30: (10, "2.1.287"), 50: (30, "node")}
+        rep = doctor.Report()
+        doctor.check_agent_sessions(rep, self.state, tbl=tbl, starts={30: "1.000000"},
+                                    idents_fn=lambda pids: {30: ["claude"], 50: ["claude"]})
+        self.assertIn("OK   every agent process found was opened by the launcher", rep.text())
+
+    def test_an_identity_reader_that_fails_falls_back_to_names_with_a_note_not_a_failure(self):
+        tbl = {10: (1, "launchd"), 20: (10, "claude"), 30: (10, "2.1.287")}
+
+        def boom(pids):
+            raise OSError("denied")
+        rep = doctor.Report()
+        doctor.check_agent_sessions(rep, self.state, tbl=tbl, starts={}, idents_fn=boom)
+        text = rep.text()
+        self.assertIn("WARN 1 agent process(es)", text)
+        self.assertIn("names only", text)
+        self.assertFalse(rep.failed)
+
+    def test_a_real_process_started_through_a_symlink_named_claude_is_listed(self):
+        import signal
+        import subprocess
+        import tempfile
+        import time
+        try:
+            procs.table()
+        except OSError as e:
+            self.skipTest("the process table cannot be read here (%s)" % e)
+        d = Path(tempfile.mkdtemp(prefix="bw agent "))
+        self.addCleanup(__import__("shutil").rmtree, d, True)
+        link = d / "claude"
+        link.symlink_to("/bin/sleep")
+        p = subprocess.Popen([str(link), "30"])
+        self.addCleanup(lambda: (p.send_signal(signal.SIGKILL), p.wait()))
+        time.sleep(0.4)
+        rep = doctor.Report()
+        doctor.check_agent_sessions(rep, self.state)               # the REAL table and the real identities
+        self.assertRegex(rep.text(), r"\b%d\b" % p.pid)
 
     def test_a_launcher_session_and_everything_under_it_is_not_listed(self):
         from bwlib import sessions

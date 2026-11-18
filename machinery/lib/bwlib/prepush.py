@@ -1,10 +1,16 @@
 """The git pre-push hook (spec 04b; blueprint 7; DESIGN 4.2): `.githooks/pre-push` runs `eng pre-push <remote> <url>` with the
 pushed refs on stdin (`<local ref> <local sha> <remote ref> <remote sha>` per line).
 
- - LEAK checks (a secret, an instruction file in imported material, a file over the budget, an identifier) run over EVERY
-   commit that would be sent, and block every ref, `wip/` and `review/` included.
- - INTEGRITY checks (the records in the pushed tree validate; every change to the control plane carries a non-author
-   `Approved-by:` once the repo is expected to have two collaborators) block only `refs/heads/main`.
+ - LEAK checks run over EVERY commit that would be sent, and block every ref, `wip/` and `review/` included. They are the
+   same scan as pre-commit (`bwlib/scan.py`): secret patterns, instruction-named files under the guarded folder names, files
+   over the size budget. The identifier check is a stub (`scan.identifier_scan_stub`, spec 07a): it compares no client name,
+   alias, domain or canary with anything, and fails closed only when the sealed repo is expected but not readable. A client
+   name in an open piece's file is therefore caught by no hook today (docs/hooks.md says so too).
+ - INTEGRITY checks block only `refs/heads/main`: the records in the pushed tree validate (and the tree is the pushed
+   commit, with nothing uncommitted or untracked); and, once the repo is expected to have two collaborators, every NEW change
+   to the control plane arrived through a reviewed merge whose `Approved-by` person made the merge and wrote none of the
+   reviewed commits (see `approval_problems`). Nested registered pieces are skipped (their own hooks judge them); a `.git`
+   entry alone is not a reason to skip a folder.
  - The collaborator count is REPORT-ONLY (specs/NEXT.md N-1: the setting is per repo, and the main repo already has a second
    collaborator): a mismatch is a note, never a block. It is looked up only for GitHub remotes; a file remote (a local bare
    repository, which is what the two-clone tests use) skips every GitHub-only call.
@@ -20,7 +26,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional, TextIO
 
-from . import checks, container, people, policy, scan, status, tools
+from . import approvals, checks, container, people, pieces, policy, scan, status, tools
 
 ZERO = "0" * 40
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
@@ -126,16 +132,27 @@ def leak_findings(deps, entries):
     return findings + id_findings, notices
 
 
-def _containers(top):
-    """[(dir, kind)] of the containers in the working tree (a marker at depth <= MAX_MARKER_DEPTH)."""
+def _piece_paths(deps):
+    """The registered pieces' paths, relative to the repository (`pieces/clients` ...): the ONLY nested folders that are other
+    repositories. A registry that cannot be read skips nothing (the safe direction: more is validated, not less)."""
+    try:
+        return {p["path"].strip("/") for p in pieces.load(deps.root)}
+    except (ValueError, OSError):
+        return set()
+
+
+def _containers(top, skip=frozenset()):
+    """[(dir, kind)] of the containers in the working tree (a marker at depth <= MAX_MARKER_DEPTH). `skip` holds relative paths
+    of registered pieces: a piece is its own repository, validated by its own hooks, and this push must neither read nor be
+    blocked by it. A `.git` entry is NOT a reason to skip a folder: a room session can create an empty `<room>/.git`
+    (cold review, minor 1)."""
     out = []
     top = Path(top)
     for dirpath, dirnames, filenames in os.walk(top):
-        depth = len(Path(dirpath).relative_to(top).parts)
-        # a folder with its own .git is another repository (a piece inside the main tree): its records are validated by
-        # its own hooks, and this push must neither read nor be blocked by them
+        parts = Path(dirpath).relative_to(top).parts
+        depth = len(parts)
         dirnames[:] = [d for d in sorted(dirnames) if d not in (".git", ".derived", "node_modules") and depth < MAX_MARKER_DEPTH
-                       and not os.path.lexists(os.path.join(dirpath, d, ".git"))]
+                       and "/".join(parts + (d,)) not in skip]
         if container.MARKER in filenames:
             try:
                 out.append((Path(dirpath), container.read(dirpath).kind))
@@ -164,7 +181,7 @@ def integrity(deps, tip):
     except people.PeopleError as e:
         return [str(e)]
     out = []
-    for d, kind in _containers(deps.repo):
+    for d, kind in _containers(deps.repo, _piece_paths(deps)):
         if kind is None:
             out.append("%s: the container marker is not valid" % os.path.relpath(d, deps.repo))
             continue
@@ -181,30 +198,104 @@ def expected_collaborators(cfg, repo_name):
     return v if isinstance(v, int) and not isinstance(v, bool) and v >= 1 else 1
 
 
-def approval_problems(deps, commits, expected):
-    """Once two collaborators are expected, a commit on main that changes the control plane needs `Approved-by: <person>`
-    with a registered person who is not its author. Returns problems (strings)."""
-    if expected < 2:
+def _commit_meta(deps, commits):
+    """{sha: (parent shas, author email)} for the commits, in one git call."""
+    r = _git(deps, "log", "--no-walk=unsorted", "--stdin", "--format=%H%x1f%P%x1f%ae", input=("\n".join(commits) + "\n").encode())
+    if r.returncode != 0:
+        raise Block("pre-push: could not read the commits to send. Next: eng doctor")
+    meta = {}
+    for line in r.stdout.decode("utf-8", "replace").splitlines():
+        sha, _, rest = line.partition("\x1f")
+        parents, _, email = rest.partition("\x1f")
+        meta[sha] = (parents.split(), email)
+    return meta
+
+
+def _control_paths(deps, commit):
+    """Control-plane paths `commit` changes relative to its FIRST parent (for a merge: everything the merged branch brought)."""
+    r = _git(deps, "diff-tree", "-r", "--name-only", "-z", "--no-commit-id", "--root", "-m", "--first-parent", commit)
+    if r.returncode != 0:
+        raise Block("pre-push: could not read commit %s. Next: eng doctor" % commit[:7])
+    return [n for n in r.stdout.decode("utf-8", "replace").split("\0") if n and approvals.is_control_plane_path(n)]
+
+
+def approval_problems(deps, commits, expected, tip=None):
+    """Once two collaborators are expected, every NEW change to the control plane that reaches `main` must come in through a
+    reviewed merge (`eng approve <review-branch>`, DESIGN 2.5). The rule judges the FIRST-PARENT line of the new commits:
+      - a first-parent commit that is not a merge and changes the control plane is refused (a trailer on it proves nothing);
+      - a first-parent MERGE that changes the control plane needs an `Approved-by: <person>` where that person is registered,
+        is the person who MADE the merge (its author: `eng approve` commits as the approver), and wrote none of the new
+        commits on the merged branch. The branch commits themselves are not judged one by one: the merge is the approval;
+      - a merge whose branch commits are all already on the remote (a sync merge, `eng open`'s merge-pull) is not a new
+        change: the changes it lists were pushed, and approved, before.
+    A trailer is still typed text; the control is who can write to the remote and the two-person review, and this check
+    catches the honest mistakes and the cheap forgeries (a self-typed trailer by the branch author, a trailer naming someone
+    who did not make the merge, an unregistered name or author, a trailer on a plain commit). Returns problems (strings)."""
+    if expected < 2 or not commits:
         return []
     registry = people.load(deps.root)
     ids = {p["id"] for p in registry}
+    new = set(commits)
+    meta = _commit_meta(deps, commits)
+    tip = tip if tip in new else commits[-1]
+    chain, cur = [], tip
+    while cur in new and cur not in chain:
+        chain.append(cur)
+        parents = meta[cur][0]
+        cur = parents[0] if parents else None
     bad = []
-    for c in commits:
-        r = _git(deps, "diff-tree", "-r", "--name-only", "-z", "--no-commit-id", "--root", "-m", "--first-parent", c)
-        names = r.stdout.decode("utf-8", "replace").split("\0") if r.returncode == 0 else []
-        if not any(_is_control_plane(n) for n in names if n):
+    for c in chain:
+        touched = _control_paths(deps, c)
+        if not touched:
             continue
-        meta = _text(deps, "log", "-1", "--format=%ae%x1f%(trailers:key=Approved-by,valueonly,separator=%x2c)", c) or ""
-        author, _, trailer = meta.strip().partition("\x1f")
+        parents, email = meta[c]
+        short = c[:7]
+        if len(parents) < 2:
+            bad.append("%s changes the control plane (%d path(s), first: %s) directly, not through a reviewed merge. Control-plane "
+                       "changes go in with `eng approve <review-branch>`; an Approved-by trailer on a plain commit proves nothing"
+                       % (short, len(touched), touched[0]))
+            continue
+        out = _git(deps, "rev-list", c, "--not", parents[0])
+        branch = [x for x in out.stdout.decode().split() if x != c and x in new] if out.returncode == 0 else None
+        if branch is None:
+            raise Block("pre-push: could not list the commits of merge %s. Next: eng doctor" % short)
+        if not branch:
+            continue                                    # a sync merge: nothing new came in through it
+        # an EVIL MERGE: control-plane paths the merge commit itself changes, that the reviewed branch never touched, would be
+        # approved by someone who is not a second pair of eyes (the approver wrote them). A conflict resolution in a path the
+        # branch touched is fine: it is part of what was reviewed.
+        reviewed = set()
+        for other in parents[1:]:
+            mb = _text(deps, "merge-base", parents[0], other)
+            d = _git(deps, "diff", "--name-only", "-z", "--no-renames", (mb or "").strip(), other)
+            if not (mb or "").strip() or d.returncode != 0:
+                raise Block("pre-push: could not compare merge %s with its branch. Next: eng doctor" % short)
+            reviewed |= {n for n in d.stdout.decode("utf-8", "replace").split("\0") if n}
+        extra = [t for t in touched if t not in reviewed]
+        if extra:
+            bad.append("merge %s changes %d control-plane path(s) the reviewed branch does not touch (first: %s), so nobody but "
+                       "its author wrote or saw them. Put them in a review branch of their own"
+                       % (short, len(extra), extra[0]))
+            continue
+        merger = people.person_for_email(registry, email)
+        authors = set()
+        unknown = False
+        for b in branch:
+            if b not in meta:
+                meta.update(_commit_meta(deps, [b]))
+            who = people.person_for_email(registry, meta[b][1])
+            unknown = unknown or who is None
+            authors.add(who)
+        trailer = _text(deps, "log", "-1", "--format=%(trailers:key=Approved-by,valueonly,separator=%x2c)", c) or ""
         approvers = [t.strip() for t in trailer.split(",") if t.strip()]
-        me = people.person_for_email(registry, author)
-        if not any(a in ids and a != me for a in approvers):
-            bad.append("%s changes the control plane without an Approved-by from another registered person" % c[:7])
+        if unknown:
+            bad.append("merge %s brings in control-plane changes from a commit whose author address is not in "
+                       "registry/people.yaml, so its approver cannot be judged. Approved-by needs registered people" % short)
+        elif not any(a in ids and a == merger and a not in authors for a in approvers):
+            bad.append("merge %s changes the control plane without an Approved-by from a registered person who made this merge "
+                       "and wrote none of the %d reviewed commit(s). Use `eng approve <review-branch>` (as the non-author)"
+                       % (short, len(branch)))
     return bad
-
-
-def _is_control_plane(path):
-    return any(path == p or path.startswith(p + "/") for p in policy.CONTROL_PLANE)
 
 
 def collaborator_note(deps, url):
@@ -258,7 +349,7 @@ def check(remote, url, stdin_text, deps):
         if remote_ref == "refs/heads/main":
             problems = integrity(deps, local_sha)
             repo_name = (GITHUB_URL.match(url or "") or [None, None, None])[2] or deps.repo.name
-            problems += approval_problems(deps, commits, expected_collaborators(deps.cfg, repo_name))
+            problems += approval_problems(deps, commits, expected_collaborators(deps.cfg, repo_name), tip=local_sha)
             if problems:
                 msgs += ["integrity: %s" % p for p in problems[:20]]
                 blocked.append("%d integrity problem(s): they block main only. Next: eng close puts the work on "
