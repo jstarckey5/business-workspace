@@ -315,16 +315,19 @@ class FiguresInTextTests(PackCase):
 
     def test_a_money_or_time_or_percentage_figure_in_free_text_stops_the_pack(self):
         for text in ("About $500 all in", "Roughly 500 a year", "Costs 20 per month", "Saves 3 hours a week", "20% cheaper",
-                     "Takes 6 weeks", "EUR 300 setup", "300 USD", "12k to build", "1,200 to start", "5 days of work", "Around 2000"):
+                     "Takes 6 weeks", "EUR 300 setup", "300 USD", "12k to build", "1,200 to start", "5 days of work", "Around 2000",
+                     "USD 50", "EUR300", "fifty dollars", "Twenty-five euros a month", "45 per seat", "5 per user", "50 bucks",
+                     "a hundred and fifty pounds", "two hours a week", "10 an hour", "9/mo", "three thousand dollars"):
             self.edit("option", 4, summary=text)
             self.pack.restamp_costs()
             res = self.render()
-            self.assertTrue(any("figure is typed" in p for p in res.problems), (text, res.problems))
+            self.assertTrue(any("figure looks typed" in p for p in res.problems), (text, res.problems))
             self.assertEqual(self.exists(), [], text)
             self.assertNotIn(text, " ".join(res.problems))
 
     def test_plain_words_and_small_counts_are_fine(self):
-        for text in ("A two-step process", "Option 3 of 4", "One tool for the whole team", "Uses 3 spreadsheets"):
+        for text in ("A two-step process", "Option 3 of 4", "One tool for the whole team", "Uses 3 spreadsheets",
+                     "Priced per seat is common", "Someone who knows the tools", "Ten out of ten", "Works with the existing setup"):
             self.edit("option", 4, summary=text)
             self.pack.restamp_costs()
             self.assertEqual(self.render().problems, [], text)
@@ -336,11 +339,48 @@ class FiguresInTextTests(PackCase):
         self.edit("option", 4, label="Fine")
         self.edit("option", 3, exclusion={"basis": "fact", "reason": "It costs 900 a year", "claim": self.pack.claim})
         self.pack.restamp_costs()
-        self.assertTrue(any("figure is typed" in p for p in self.render().problems))
+        self.assertTrue(any("figure looks typed" in p for p in self.render().problems))
 
     def test_a_sourced_figure_in_a_claim_statement_is_allowed_because_it_carries_its_class_and_source(self):
         self.render()
         self.assertIn("The vendor charges 20 a month per team (checked against the page itself", self.out())
+
+
+class SourceAddressTests(PackCase):
+    """Cold review, minor 13: a source address is authored by a session, so it is as untrusted as any other text in the pack."""
+
+    def claim(self, url, source_type="recall"):
+        rec = {"id": recfix.rid("source-claim", 6), "created": "2026-11-01", "statement": "Somebody said 20",
+               "source_type": source_type, "source_url": url}
+        recfix.put(self.room, "source-claim", 6, rec=rec)
+        self.edit("option", 3, claims=[self.pack.claim, recfix.rid("source-claim", 6)])
+        self.pack.restamp_costs()
+
+    def test_a_bidi_or_zero_width_character_in_an_address_stops_the_pack(self):
+        for bad in ("https://vendor.invalid/a\u202eb", "https://vendor.invalid/a\u200bb", "https://vendor.invalid/\u00e9"):
+            self.claim(bad)
+            res = self.render()
+            self.assertTrue(any("not plain printable ASCII" in p for p in res.problems), (bad, res.problems))
+            self.assertEqual(self.exists(), [])
+            self.assertNotIn("202e", " ".join(res.problems))
+
+    def test_an_internal_id_or_a_hash_in_an_address_stops_the_pack(self):
+        for bad in ("https://vendor.invalid/rq_00000001", "https://vendor.invalid/rm_0a1b2c3d/x",
+                    "https://vendor.invalid/" + "a" * 40, "https://vendor.invalid/sha256"):
+            self.claim(bad)
+            res = self.render()
+            self.assertTrue(any("internal id or a hash" in p for p in res.problems), (bad, res.problems))
+
+    def test_a_plain_address_is_shown_for_every_class(self):
+        self.claim("https://vendor.invalid/plans/2026", "second-hand")
+        self.assertEqual(self.render().problems, [])
+        self.assertIn("source: https://vendor.invalid/plans/2026", self.out())
+
+    def test_the_address_behind_an_exclusion_is_checked_too(self):
+        self.claim("https://vendor.invalid/a\u202eb")
+        self.edit("option", 4, exclusion={"basis": "fact", "reason": "Cannot export.", "claim": recfix.rid("source-claim", 6)})
+        self.pack.restamp_costs()
+        self.assertTrue(any("printable ASCII" in p for p in self.render().problems))
 
 
 class JargonAndSafetyTests(PackCase):

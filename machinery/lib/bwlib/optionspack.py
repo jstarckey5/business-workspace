@@ -39,11 +39,23 @@ KIND_PLAIN = {"status-quo": "Keep things as they are", "delete-the-step": "Stop 
               "hybrid": "A mix of both", "custom-build": "Build something for you"}
 LINE_PLAIN = {"build-hours": "Our work to set it up", "client-time": "Your time", "licences": "Licences and subscriptions",
               "upkeep": "Keeping it running", "exit": "Getting out of it later", "reserve": "A reserve for surprises"}
-# IV-A4: a figure reaches the client only from a cost line, or from a claim that carries its class and its source. A figure typed into
-# a label, a summary, a setting or a reason is refused: it is the model's own number. (A claim statement may hold a sourced figure.)
-FIGURE = re.compile(r"[$\u20ac\u00a3\u00a5]\s*\d|\d[\d,.]*\s*(?:k\b|m\b|usd|eur|gbp|dollars?|euros?|pounds?|%|hours?\b|hrs?\b|days?\b|"
-                    r"weeks?\b|months?\b|years?\b|/\s*(?:mo|month|yr|year|hr|hour|day)\b|(?:a|per|each)\s+(?:month|year|hour|day|week)\b)"
-                    r"|(?<![\w.])\d{3,}(?![\w])", re.I)
+# IV-A4: a figure reaches the client only from a cost line, or from a claim that carries its class and its source. `scan` STOPS the render
+# when this pattern recognises a figure typed into a label, a summary, a setting or a reason (a claim statement may hold a sourced figure).
+# It is a HEURISTIC, not a proof: digits, currency symbols and codes, amounts with a unit ("45 per seat", "50 bucks") and spelled-out
+# amounts ("fifty dollars", "twenty-five euros") are recognised; a figure in another shape can slip through. The control that does not
+# depend on this pattern is a person reading the pack before it is sent (checklist 07b item 7).
+_UNITS = (r"dollars?|euros?|pounds?|quid|bucks|cents?|percent|pct|k|grand|hours?|hrs?|days?|weeks?|months?|years?|usd|eur|gbp|cad|aud|chf"
+          r"|(?:per|a|an|each|/)\s*(?:month|year|hour|day|week|seat|user|team|licen[cs]e|head|person|unit|item|employee|client|"
+          r"project|site|device|mo|yr|hr)")
+_WORDS = (r"zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|"
+          r"nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|dozen")
+FIGURE = re.compile(
+    r"[$\u20ac\u00a3\u00a5]\s*\d"                                                    # a currency symbol then a digit
+    r"|(?<![a-z])(?:usd|eur|gbp|cad|aud|chf|jpy|nzd)\s*\d"                            # a currency code then a digit
+    r"|\d[\d,.]*\s*(?:%|" + _UNITS + r")(?![a-z])"                                    # a number then a unit
+    r"|(?<![\w.])\d{3,}(?![\w])"                                                       # any number of three digits or more
+    r"|\b(?:" + _WORDS + r")(?:[\s-]+(?:" + _WORDS + r"|and))*[\s-]+(?:" + _UNITS + r")(?![a-z])",   # a spelled-out amount with a unit
+    re.I)
 PAYEE_PLAIN = {"us": "Us", "vendor": "The vendor", "client": "You", "third-party": "Someone else"}
 BASIS_PLAIN = {"fact": "Because of something we found out", "preference": "Because of a preference we agreed"}
 
@@ -175,9 +187,26 @@ def build(root, today=None):
     return doc
 
 
+def url_problem(url):
+    """Why a source address may not be printed for a client (cold review, minor 13): not plain printable ASCII (a bidi override or a
+    zero-width character could reorder or hide what a reader sees), or it carries an internal id or a hash (a URL is authored by a
+    session that holds room secrets). Empty when it may be shown."""
+    if not url:
+        return ""
+    if not url.startswith("https://") or not all(0x21 <= ord(c) <= 0x7e for c in url) or render.plain(url) != url:
+        return "a source address is not plain printable ASCII"
+    if any(rx.search(url.lower()) for rx in render.SHAPES[:4]):
+        return "a source address carries an internal id or a hash"
+    return ""
+
+
 def scan(doc):
     """Every problem in the document's own text (the fixed text is jargon-free by construction and tested)."""
     out = []
+    urls = [r[2] for o in doc.options for r in o["reliance"]] + [e[3][2] for e in doc.excluded if e[3]]
+    for i, u in enumerate(urls, 1):
+        if url_problem(u):
+            out.append("source address %d: %s" % (i, url_problem(u)))
     groups = [("an option", [x for o in doc.options for x in
                              [o["label"], o["summary"]] + [a for kv in o["settings"] for a in kv] + o["linchpins"]
                              + [r[0] for r in o["reliance"]]]),
@@ -190,7 +219,7 @@ def scan(doc):
     typed += [e[0] for e in doc.excluded] + [e[2] for e in doc.excluded]
     for i, text in enumerate(typed, 1):
         if FIGURE.search(text):
-            out.append("a figure is typed into the text of an option or a reason (item %d): every figure comes from a cost line "
+            out.append("a figure looks typed into the text of an option or a reason (item %d): every figure comes from a cost line "
                        "(IV-A4), so say it in words or put it in a cost line" % i)
     return out
 

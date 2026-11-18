@@ -163,14 +163,30 @@ class PricingHistoryTests(support.TempCase):
     def put(self, n, **kw):
         recfix.put(self.crm, "pricing", n, **kw)
 
-    def test_the_reference_is_the_median_of_the_class_and_flags_a_thin_history(self):
-        for n, (lo, li, bd, actual) in enumerate(((4, 8, 12, 9), (6, 10, 20, 11), (8, 14, 26, 17)), 1):
+    def test_the_reference_is_the_median_of_the_class_once_there_are_enough_entries(self):
+        for n, (lo, li, bd, actual) in enumerate(((4, 8, 12, 9), (6, 10, 20, 11), (8, 14, 26, 17), (5, 9, 15, 10), (7, 12, 22, 13)), 1):
             self.put(n, hours={"low": lo, "likely": li, "bad_day": bd}, actual_hours=actual)
         self.put(9, task_class="website", hours={"low": 1, "likely": 2, "bad_day": 3})
         ref = pricing.reference(pricing.load(self.crm), "integration")
         self.assertEqual((ref["n"], ref["thin"], ref["low"], ref["likely"], ref["bad_day"], ref["actual"]),
-                         (3, True, 6, 10, 20, 11))
-        self.assertEqual(ref["actuals_n"], 3)
+                         (5, False, 6, 10, 20, 11))
+        self.assertEqual(ref["actuals_n"], 5)
+
+    def test_a_thin_history_quotes_no_figure_of_any_engagement(self):
+        """Cold review, minor 14: with one to four entries a median IS one engagement's numbers, shown to another client's room."""
+        for n, (lo, li, bd, actual) in enumerate(((4, 8, 12, 9), (6, 10, 20, 11), (8, 14, 26, 17)), 1):
+            self.put(n, hours={"low": lo, "likely": li, "bad_day": bd}, actual_hours=actual)
+        ref = pricing.reference(pricing.load(self.crm), "integration")
+        self.assertEqual((ref["n"], ref["thin"]), (3, True))
+        for key in ("low", "likely", "bad_day", "actual"):
+            self.assertIsNone(ref[key], key)
+        self.assertEqual(ref["bucket"], "8 to 24 hours")
+        self.put(4, hours={"low": 1, "likely": 2, "bad_day": 3}, task_class="training")
+        self.assertEqual(pricing.reference(pricing.load(self.crm), "training")["bucket"], "under 8 hours")
+        self.put(5, hours={"low": 50, "likely": 60, "bad_day": 90}, task_class="support")
+        self.assertEqual(pricing.reference(pricing.load(self.crm), "support")["bucket"], "24 to 80 hours")
+        self.put(6, hours={"low": 90, "likely": 120, "bad_day": 200}, task_class="reporting")
+        self.assertEqual(pricing.reference(pricing.load(self.crm), "reporting")["bucket"], "over 80 hours")
 
     def test_no_entries_for_a_class_is_none_and_an_unknown_class_is_refused(self):
         self.put(1)
@@ -183,9 +199,18 @@ class PricingHistoryTests(support.TempCase):
         self.put(2, hours={"low": 90, "likely": 1, "bad_day": 2})        # unordered: an error, so it never counts
         self.assertEqual(sorted(pricing.load(self.crm)), [recfix.rid("pricing", 1)])
 
-    def test_the_history_is_found_beside_the_sealed_repo(self):
-        room = recfix.container(self.tmp / "ws" / "pieces" / "clients" / "rm_00000001", "room", scope="rm_00000001")
-        self.assertEqual(pricing.business_dir_for_room(room), self.crm)
+    def test_the_history_is_found_through_the_registry_and_the_tools_file_not_a_guessed_layout(self):
+        """Cold review, minor 14: the folder comes from the pieces registry (and `sealed_repo_path` moves only the clients piece)."""
+        import json
+        root = self.tmp / "tool root"
+        (root / "registry").mkdir(parents=True)
+        (root / "registry" / "pieces.yaml").write_text(json.dumps([
+            {"id": "pc_clients", "kind": "sealed-repo", "path": "pieces/clients", "repo": "bw-clients", "owner": "x", "seal": True, "pending": False},
+            {"id": "pc_business", "kind": "open", "path": "pieces/elsewhere", "repo": "bw-business", "owner": "x", "seal": False,
+             "b_prime": ["**"], "pending": False}]))
+        self.assertEqual(pricing.business_dir(root, {"sealed_repo_path": str(self.tmp / "sealed here")}), root / "pieces" / "elsewhere")
+        with self.assertRaises(pricing.PricingError):
+            pricing.business_dir(self.tmp / "no root", {})
 
     def test_a_folder_that_is_not_a_crm_is_refused(self):
         with self.assertRaises(pricing.PricingError):

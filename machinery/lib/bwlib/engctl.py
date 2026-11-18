@@ -214,15 +214,20 @@ def cmd_reference(argv, root):
     if _kind(base, None) != "room":
         raise ValueError("estimates belong to a room: run it inside a client room")
     try:
-        ref = pricing.reference(pricing.load(pricing.business_dir_for_room(base)), argv[0])
+        ref = pricing.reference(pricing.load(pricing.business_dir()), argv[0])
     except pricing.PricingError as e:
         raise ValueError("%s. Say reference_class none on the estimate and note that there is no history" % e) from None
     if ref is None:
         print("no pricing history for %s yet: say reference_class none on the estimate" % argv[0])
         return 0
-    print("reference class %s: %d entr%s%s; hours low %s, likely %s, bad-day %s%s" % (
-        argv[0], ref["n"], "y" if ref["n"] == 1 else "ies", " (thin: fewer than %d, treat it as a hint)" % pricing.THIN if ref["thin"] else "",
-        ref["low"], ref["likely"], ref["bad_day"],
+    word = "y" if ref["n"] == 1 else "ies"
+    if ref["thin"]:
+        print("reference class %s: %d entr%s (thin: fewer than %d, so no figure of any engagement is quoted); the likely effort sits "
+              "in the range of %s. Name the class on the estimate and note that the history is thin"
+              % (argv[0], ref["n"], word, pricing.THIN, ref["bucket"]))
+        return 0
+    print("reference class %s: %d entr%s; hours low %s, likely %s, bad-day %s%s" % (
+        argv[0], ref["n"], word, ref["low"], ref["likely"], ref["bad_day"],
         "; actual median %s over %d" % (ref["actual"], ref["actuals_n"]) if ref["actual"] is not None else ""))
     return 0
 

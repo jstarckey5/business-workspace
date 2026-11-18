@@ -90,15 +90,28 @@ class ReferenceTests(Case):
     def setUp(self):
         super().setUp()
         self.crm = recfix.container(self.w.sealed.parent / "business", "crm", scope="pc_business")
+        from bwlib import pricing
+        self._bd = pricing.business_dir
+        pricing.business_dir = lambda *a, **k: self.crm
+        self.addCleanup(setattr, pricing, "business_dir", self._bd)
 
-    def test_the_reference_class_is_printed_as_medians_with_a_thin_warning(self):
+    def test_the_reference_class_is_printed_as_medians_once_there_are_five_entries(self):
+        for n, hrs in enumerate(((4, 8, 12), (6, 10, 20), (8, 14, 26), (5, 9, 15), (7, 12, 22)), 1):
+            recfix.put(self.crm, "pricing", n, hours=dict(zip(("low", "likely", "bad_day"), hrs)), actual_hours=11 + n)
+        rc, out, _ = call("reference", ["integration"], self.room)
+        self.assertEqual(rc, 0)
+        self.assertIn("5 entries; hours low 6, likely 10, bad-day 20", out)
+        self.assertIn("actual median 14 over 5", out)
+
+    def test_a_thin_history_prints_a_size_band_and_no_figure_of_any_engagement(self):
         for n, hrs in enumerate(((4, 8, 12), (6, 10, 20), (8, 14, 26)), 1):
             recfix.put(self.crm, "pricing", n, hours=dict(zip(("low", "likely", "bad_day"), hrs)), actual_hours=11 + n)
         rc, out, _ = call("reference", ["integration"], self.room)
         self.assertEqual(rc, 0)
         self.assertIn("3 entries (thin", out)
-        self.assertIn("low 6, likely 10, bad-day 20", out)
-        self.assertIn("actual median 13 over 3", out)
+        self.assertIn("8 to 24 hours", out)
+        for figure in ("likely 10", "low 6", "bad-day 20", "actual median", " 14", " 26"):
+            self.assertNotIn(figure, out)
 
     def test_no_history_for_a_class_says_to_label_the_estimate_none(self):
         self.assertIn("reference_class none", call("reference", ["training"], self.room)[1])
