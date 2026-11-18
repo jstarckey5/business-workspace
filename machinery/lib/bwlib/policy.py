@@ -28,6 +28,10 @@ EDIT_DENY_GLOBS = ("**/CLAUDE.md", "**/AGENTS.md", "**/.claude/**", "**/.codex/*
 CREDENTIAL_STORES = (".aws", ".netrc", ".npmrc", ".git-credentials", ".docker", ".kube", ".gnupg", ".azure",
                      ".config/gcloud", ".bash_history", ".zsh_history", ".python_history")
 GENERATED_CONTROL = ("AGENTS.md", "CLAUDE.md", ".claude", ".codex", ".agents", ".githooks", ".gitattributes")
+# the CRM board page a person opens in a browser, and its data twin, are built by an unsandboxed verb (spec 08a): a session
+# handles untrusted imports and must not be able to plant markup in a file the person will open. Under the same category as
+# the other generated files (`.derived/index.json` is left writable: it is rebuilt before every launch).
+DERIVED_PAGES = (".derived/board.html", ".derived/board.json")
 GIT_INTERNALS = (".git/refs", ".git/objects", ".git/packed-refs")
 HUMAN_ACT = ("approvals", "client-events", "runs", "consent", "send-log")
 # `records/client-events` has no record type yet (07a); DESIGN 2.6 names the directory, so it is denied from the start
@@ -196,7 +200,7 @@ def generate(profile, env):
             add(deny_read, Path(base) / ".git", "b-prime")
         for d in human_act_dirs("open"):
             add(deny_write, Path(base) / d, "human-act")
-        for n in GENERATED_CONTROL:
+        for n in GENERATED_CONTROL + DERIVED_PAGES:
             add(deny_write, Path(base) / n, "generated-control")
         for n in GIT_INTERNALS:
             add(deny_write, Path(base) / n, "git-internals")

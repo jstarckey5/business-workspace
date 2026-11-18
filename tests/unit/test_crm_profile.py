@@ -92,6 +92,30 @@ class WriteDenyTests(ProfileCase):
         self.assertIn("Edit(/%s/**)" % (biz / "consent"), rules)
 
 
+class DerivedBoardTests(ProfileCase):
+    """`.derived/board.html` is a page a person opens in a browser, built by an unsandboxed verb. A session handles untrusted
+    imports, so it must not be able to write that file (or its data twin): it would be planting markup for the browser."""
+
+    def test_no_session_may_write_the_board_page_or_its_data_in_any_piece(self):
+        for name in PROFILES:
+            w, e = self.wall(name)
+            for piece in ("business", "outreach"):
+                for f in ("board.html", "board.json"):
+                    path = str(e.root / "pieces" / piece / ".derived" / f)
+                    self.assertIn(path, w.deny_write, (name, piece, f))
+                    self.assertIn("Edit(/%s)" % path, policy.permission_denies(w), (name, piece, f))
+
+    def test_the_other_derived_views_stay_writable_by_their_builders_and_unpinned(self):
+        w, e = self.wall("crm")
+        self.assertNotIn(str(e.root / "pieces" / "business" / ".derived"), w.deny_write)
+        self.assertNotIn(str(e.root / "pieces" / "business" / ".derived" / "index.json"), w.deny_write)
+
+    def test_the_denied_paths_are_documented_with_an_existing_category(self):
+        w, e = self.wall("crm")
+        cat = w.categories[str(e.root / "pieces" / "business" / ".derived" / "board.html")]
+        self.assertIn(cat, policy.CATEGORY_DOCS)
+
+
 class CommandTests(ProfileCase):
     def test_a_crm_session_may_run_ctx_and_engctl_only(self):
         d = self.data("crm")
