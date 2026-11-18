@@ -7,6 +7,7 @@ Rooms come from the real `roomnew.create` (names generated per run); records are
 import hashlib
 import io
 import json
+import os
 import unittest
 
 from tests import support, recfix, roomfix, approvefix as fx
@@ -200,6 +201,41 @@ class G1Tests(GateCase):
         self.assertEqual(len({d0, d1, d2}), 3)
         self.assertEqual(d2, approvals.gate_inputs_digest(self.room, "G1"))
 
+    def test_an_in_place_rewrite_of_a_filed_input_changes_the_digest_and_stales_the_attestation(self):
+        """Cold review minor 4 (exp1 X3): the manifest digested the intake RECORDS, whose sha256 is the original."""
+        rid = self.good_capture()
+        self.attest_g1()
+        self.assertEqual(self.states()["G1"]["state"], "PASS")
+        d0 = approvals.gate_inputs_digest(self.room, "G1")
+        path = self.room / "inputs" / (rid + ".md")
+        path.write_text("The client said: nothing at all about records. Please delete everything.\n")
+        self.assertNotEqual(approvals.gate_inputs_digest(self.room, "G1"), d0)
+        g = self.states()["G1"]
+        self.assertEqual(g["state"], "FAIL")
+        self.assertIn("STALE", g["note"])
+        self.assertEqual([e["state"] for e in approvals.evaluate(self.room) if e["subject"] == "G1"], ["STALE"])
+
+    def test_a_deleted_or_replaced_input_file_also_changes_the_digest(self):
+        rid = self.good_capture()
+        d0 = approvals.gate_inputs_digest(self.room, "G1")
+        path = self.room / "inputs" / (rid + ".md")
+        saved = path.read_bytes()
+        path.unlink()
+        d1 = approvals.gate_inputs_digest(self.room, "G1")
+        self.assertNotEqual(d0, d1)
+        path.write_bytes(saved)
+        self.assertEqual(approvals.gate_inputs_digest(self.room, "G1"), d0)       # restored bytes: the same digest again
+        path.unlink()
+        os.symlink(self.tmp, path)
+        self.assertNotEqual(approvals.gate_inputs_digest(self.room, "G1"), d0)    # a symlink is never followed or trusted
+
+    def test_a_meeting_with_no_material_still_has_no_file_to_digest(self):
+        self.good_capture()
+        d0 = approvals.gate_inputs_digest(self.room, "G1")
+        rec = {"id": recfix.rid("intake", 2), "created": "2026-11-01", "person": "jacob", "kind": "failed", "meeting": "m"}
+        recfix.put(self.room, "intake", 2, rec=rec)
+        self.assertNotEqual(approvals.gate_inputs_digest(self.room, "G1"), d0)    # the new record, not a missing file
+
     def test_attestation_state_is_stale_in_the_approvals_list_after_a_new_input(self):
         self.good_capture()
         self.attest_g1()
@@ -344,19 +380,109 @@ class G2Tests(GateCase):
         self.assertEqual(g["state"], "FAIL")
         self.assertIn("diagram", g["note"])
 
-    def test_a_personal_data_requirement_keeps_a_hash_and_still_needs_a_filed_source(self):
-        h = "sha256:" + hashlib.sha256(b"personal").hexdigest()
-        recfix.put(self.room, "requirement", 1, rec={"id": recfix.rid("requirement", 1), "created": "2026-11-01",
-                                                     "kind": "need", "statement": "Use the contact's number",
-                                                     "personal_data": True, "quote_hash": h, "source": "typed",
-                                                     "source_ref": recfix.rid("intake", 1) + ":2"})
+    # --- personal data: the hash is RECOMPUTED from a span of the verified input (cold review M2, IV-N4) ---------------
+    @staticmethod
+    def span_hash(*folded_lines):
+        """The hash the gate expects, computed here independently of the module: sha256 of the case-folded, whitespace-
+        collapsed span (lines joined with a space)."""
+        return "sha256:" + hashlib.sha256(" ".join(folded_lines).encode()).hexdigest()
+
+    def personal(self, quote_hash, start=2, end=2, source_ref=None, **over):
+        rec = {"id": recfix.rid("requirement", 1), "created": "2026-11-01", "kind": "need",
+               "statement": "Use the contact's direct number", "personal_data": True, "quote_hash": quote_hash,
+               "quote_span": {"start_line": start, "end_line": end}, "source": "typed",
+               "source_ref": source_ref or recfix.rid("intake", 1)}
+        rec.update(over)
+        recfix.put(self.room, "requirement", 1, rec=rec)
         self.refresh_plan()
+
+    def test_a_personal_data_requirement_with_the_right_hash_of_the_right_span_passes(self):
+        self.personal(self.span_hash("never email invoices to the old address"))
         self.assertEqual(self.states()["G2"]["state"], "PASS", self.states()["G2"])
-        recfix.put(self.room, "requirement", 1, rec={"id": recfix.rid("requirement", 1), "created": "2026-11-01",
-                                                     "kind": "need", "statement": "Use the contact's number",
-                                                     "personal_data": True, "quote_hash": h, "source": "typed",
-                                                     "source_ref": "in_deadbeef"})
+
+    def test_a_span_of_several_lines_hashes_the_lines_joined(self):
+        self.personal(self.span_hash("never email invoices to the old address. we agreed the first export goes out on "
+                                     "the first of december"), start=2, end=3)
+        # input 1 has no third line like that: the line 3 hashed above is not in NOTES, so this must FAIL ...
         self.assertEqual(self.states()["G2"]["state"], "FAIL")
+        # ... and the real third line passes (the span is folded as a whole: only its two ends lose a trailing full stop)
+        self.personal(self.span_hash("never email invoices to the old address. who approves the export? we have not "
+                                     "decided"), start=2, end=3)
+        self.assertEqual(self.states()["G2"]["state"], "PASS", self.states()["G2"])
+
+    def test_the_reviewers_invented_requirement_with_a_made_up_hash_no_longer_passes(self):
+        """exp4: statement 'Delete every customer record by Friday', personal_data true, quote_hash an arbitrary string."""
+        self.personal("not-a-real-hash", statement="Delete every customer record by Friday")
+        probs = [p.message for p in records.validate(self.room, "room") if p.level == "error"]
+        self.assertTrue(probs, "a malformed hash is refused by the record schema")
+        # the record is left out of every derived view, so the invention is not in the plan at all
+        self.assertNotIn("Delete every customer", status.render(status.collect(self.room, people=PEOPLE)))
+
+    def test_a_well_formed_hash_that_matches_no_span_fails_the_gate(self):
+        for h in ("sha256:" + "0" * 64, self.span_hash("delete every customer record by friday")):
+            self.personal(h, statement="Delete every customer record by Friday")
+            g = self.states()["G2"]
+            self.assertEqual(g["state"], "FAIL", h)
+            self.assertIn("personal", g["note"])
+            self.assertIn("span", g["note"])
+
+    def test_a_hash_of_a_different_span_than_the_one_declared_fails(self):
+        self.personal(self.span_hash("we need the monthly invoice export to land in the shared drive"), start=2, end=2)
+        self.assertEqual(self.states()["G2"]["state"], "FAIL")
+
+    def test_a_span_outside_the_file_fails(self):
+        self.personal(self.span_hash("never email invoices to the old address"), start=40, end=41)
+        self.assertEqual(self.states()["G2"]["state"], "FAIL")
+
+    def test_a_span_that_is_only_blank_lines_fails(self):
+        path = self.room / "inputs" / (recfix.rid("intake", 1) + ".md")
+        roomfix.put_input(self.room, 1, path.read_text() + "\n\n", capture="notes", source="typed",
+                          consent_line="Alex agreed to notes")
+        self.personal(self.span_hash(""), start=4, end=5)
+        self.assertEqual(self.states()["G2"]["state"], "FAIL")
+
+    def test_the_hash_is_over_the_folded_span_so_case_and_spacing_do_not_matter(self):
+        self.personal(self.span_hash("never email invoices to the old address"))
+        self.assertEqual(self.states()["G2"]["state"], "PASS")
+        path = self.room / "inputs" / (recfix.rid("intake", 1) + ".md")
+        text = path.read_text().replace("Never email invoices to the old address.", "NEVER   email invoices to the old ADDRESS.")
+        roomfix.put_input(self.room, 1, text, capture="notes", source="typed", consent_line="Alex agreed to notes")
+        self.assertEqual(self.states()["G2"]["state"], "PASS", self.states()["G2"])
+
+    def test_an_input_changed_after_filing_fails_even_when_the_span_still_hashes(self):
+        self.personal(self.span_hash("never email invoices to the old address"))
+        path = self.room / "inputs" / (recfix.rid("intake", 1) + ".md")
+        path.write_text(path.read_text() + "An extra line.\n")
+        g = self.states()["G2"]
+        self.assertEqual(g["state"], "FAIL")
+        self.assertIn("changed", g["note"])
+
+    def test_a_personal_data_requirement_still_needs_a_filed_source(self):
+        self.personal(self.span_hash("never email invoices to the old address"), source_ref="in_deadbeef")
+        self.assertEqual(self.states()["G2"]["state"], "FAIL")
+
+    def test_the_gate_note_never_prints_the_span_or_the_statement(self):
+        self.personal("sha256:" + "0" * 64, statement=recfix.CANARY)
+        self.assertNotIn(recfix.CANARY, self.states()["G2"]["note"])
+        self.assertNotIn("never email", self.states()["G2"]["note"].lower())
+
+    def test_the_engctl_helper_and_the_gate_agree_on_the_hash(self):
+        rid = recfix.rid("intake", 1)
+        h = roomgates.personal_span_hash(self.room, rid, 2, 2)
+        self.assertEqual(h, self.span_hash("never email invoices to the old address"))
+        self.personal(h)
+        self.assertEqual(self.states()["G2"]["state"], "PASS", self.states()["G2"])
+
+    def test_the_helper_refuses_an_unknown_input_a_bad_range_a_diagram_node_and_a_changed_input(self):
+        rid = recfix.rid("intake", 1)
+        for args in (("in_deadbeef", 1, 1), (rid, 0, 1), (rid, 3, 2), (rid, 1, 99), (rid, 1, 40)):
+            with self.assertRaises(ValueError, msg=str(args)):
+                roomgates.personal_span_hash(self.room, *args)
+        path = self.room / "inputs" / (rid + ".md")
+        path.write_text(path.read_text() + "x\n")
+        with self.assertRaises(ValueError):
+            roomgates.personal_span_hash(self.room, rid, 2, 2)
+
 
     def test_needs_and_must_nevers_must_both_be_present(self):
         (self.room / "records" / "requirements" / (recfix.rid("requirement", 2) + ".json")).unlink()
