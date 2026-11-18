@@ -379,6 +379,14 @@ def open_findings(valid, digest, registered=None):
     return out
 
 
+def triagers(registry, people=None):
+    """Who may triage a finding: the room's owner and partner (the two developers) from its registry entry; failing that the
+    registered people; and nobody when neither is known (the pessimistic reading: no triage then closes anything)."""
+    if isinstance(registry, dict) and isinstance(registry.get("owner"), str) and isinstance(registry.get("partner"), str):
+        return {registry["owner"], registry["partner"]}
+    return set(people) if people else set()
+
+
 def g6_problems(root, valid, digest=None, registered=None):
     ad = attack_digest(root, valid)
     runs = _gate_runs(valid)
@@ -398,7 +406,7 @@ def g6_problems(root, valid, digest=None, registered=None):
 
 
 def g6(ctx):
-    problems = g6_problems(ctx["root"], ctx["records"], None, ctx.get("people"))
+    problems = g6_problems(ctx["root"], ctx["records"], None, triagers(ctx.get("registry"), ctx.get("people")))
     if problems:
         return False, "; ".join(problems)[:400]
     return True, "the panel ran on the current inputs and no blocker or major finding is open"

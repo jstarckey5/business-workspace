@@ -390,6 +390,21 @@ class G6Tests(AttackCase):
         self.triage(self.only_finding(), "rejected", person="mallory")
         self.assertEqual(self.g6()["state"], "FAIL")
 
+    def test_only_the_rooms_two_developers_may_triage_and_the_send_time_check_agrees(self):
+        self.full({"advocate": [finding("blocker")]})
+        self.triage(self.only_finding(), "rejected", person="mallory")
+        self.assertEqual(self.g6()["state"], "FAIL")
+        self.assertEqual(self.w.sign("jacob"), 1)                              # the signature re-checks it the same way
+        self.assertIn("blocker or major", self.w.err.getvalue())
+        self.triage(self.only_finding(), "rejected", person="jake", n=2)
+        self.assertEqual(self.g6()["state"], "PASS")
+        self.assertEqual(self.w.sign("jacob"), 0, self.w.err.getvalue())
+
+    def test_when_nobody_can_be_named_no_triage_closes_anything(self):
+        self.assertEqual(attack.triagers(None, None), set())
+        self.assertEqual(attack.triagers({"owner": "jacob", "partner": "jake"}), {"jacob", "jake"})
+        self.assertEqual(attack.triagers(None, {"a", "b"}), {"a", "b"})
+
     def test_deferred_stays_open(self):
         self.full({"advocate": [finding("major")]})
         self.triage(self.only_finding(), "deferred")

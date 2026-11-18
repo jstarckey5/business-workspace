@@ -697,7 +697,7 @@ def send_time_problems(root, slug):
             registry = None
         out = g7_problems(root, valid, digest, registry)
         from . import attack
-        out += attack.g6_problems(root, valid, digest)
+        out += attack.g6_problems(root, valid, digest, attack.triagers(registry))
         return out
     except Exception as e:   # noqa: BLE001 (a check that cannot run must not wave a signature through)
         return ["the send-time checks could not run (%s)" % type(e).__name__]
