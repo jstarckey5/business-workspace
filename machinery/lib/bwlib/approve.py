@@ -290,7 +290,7 @@ def _date_opt(form):
 def do_attest(form, deps):
     gate, text = form.args
     if not gates.GATE_ID.fullmatch(gate):
-        raise UsageError("the gate id looks like G1 (a capital letter first, then letters, digits or hyphens)")
+        raise UsageError("the gate id looks like G3 (a capital letter first, then letters, digits or hyphens)")
     text = _clean_text(text, MAX_TEXT, "statement")
     target = _target(form)
     info = _container(target, "room")

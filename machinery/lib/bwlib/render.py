@@ -6,6 +6,9 @@ words, with a plain note of where they came from), what we think you need (needs
 decided), and what we are not sure about (open questions with our working assumption).
 
 Rules this module keeps (every one has a test):
+- A document the client will see is held back, never softened, when a claim in it cannot be checked or the frame no longer
+  matches the room (the blocking gate G2P, CR-10): a quote missing from its input, a forged personal-data hash, a changed
+  input, no frame yet, a new input or a changed requirement since the frame (CR-7). Every other gate only warns.
 - NO record ids, room ids, hashes, gate names or internal jargon in the document: a closed list of internal terms, matched
   as whole words after NFKC and with invisible characters removed, plus the id and hash patterns. A per-document exception
   line (`jargon_exceptions` in the frame record: a term and a non-blank reason) lets an everyday word through; it never
@@ -30,7 +33,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import clock, container, records
+from . import clock, container, records, roomgates
 
 OUT_DIR = Path("deliverables") / "what-we-heard"
 NAMES = ("what-we-heard.md", "what-we-heard.html")
@@ -70,6 +73,7 @@ class Doc:
     date: str = ""
     exceptions: list = field(default_factory=list)
     asr_statements: list = field(default_factory=list)
+    held_back: list = field(default_factory=list)  # reasons the blocking playback gate (G2P) fails; empty: the document may be shown
 
 
 @dataclass
@@ -78,6 +82,7 @@ class Result:
     problems: list = field(default_factory=list)
     notes: list = field(default_factory=list)
     skipped: str = ""
+    held_back: list = field(default_factory=list)   # why the blocking playback gate stopped the render (nothing was written)
 
 
 # --------------------------------------------------------------------------------------------------- the scan
@@ -145,12 +150,13 @@ def build(root, today=None):
                  if os.path.join(records.TYPES[t]["dir"], rid + ".json") not in bad} for t, recs in loaded[0].items()}
     reqs = sorted(valid["requirement"].values(), key=_order)
     frames = valid["frame"]
-    frame = frames[max(frames, key=lambda i: (frames[i]["created"], i))] if frames else None
+    frame = roomgates.latest_frame(frames)
     title = plain(frame.get("heading", "")) if frame else ""
     doc = Doc(title=title or FALLBACK_TITLE, date=today or clock.today_iso(),
               exceptions=list(frame.get("jargon_exceptions", [])) if frame else [])
     assumed = {a["question"]: plain(a["default"]) for a in (frame["assumptions"] if frame else []) if a["default"].strip()}
     seen = {"needs": set(), "nevers": set(), "decided": set()}
+    doc.held_back = roomgates.playback_blockers(root, valid, records.digest_requirements(loaded[0]["requirement"]))
 
     def add(bucket, name, text):
         text = plain(text)
@@ -175,6 +181,9 @@ def build(root, today=None):
         add({"need": doc.needs, "constraint": doc.nevers, "decision-made": doc.decided, "commitment": doc.decided}[kind],
             {"need": "needs", "constraint": "nevers", "decision-made": "decided", "commitment": "decided"}[kind], statement)
     if frame:
+        for g in frame["gaps"]:                      # CR-8: an unresolved gap is a labelled assumption with its default
+            if g["state"] == "open" and plain(g["what"]):
+                doc.unsure.append((plain(g["what"]), plain(g["default"]) or None))
         for s in frame["stakeholders"]:
             for n in s["needs"]:
                 add(doc.needs, "needs", n)
@@ -348,6 +357,10 @@ def render_room(root, today=None):
     if not doc.told and not doc.unsure:
         res.skipped = "no requirements yet, so there is nothing to render"
         return res
+    if doc.held_back:       # CR-10: what a client will see blocks; an earlier copy is removed so a stale one never looks current
+        res.held_back = list(doc.held_back)
+        _remove_outputs(root)
+        return res
     res.problems = scan(doc)
     if res.problems:
         _remove_outputs(root)
@@ -381,7 +394,11 @@ def close_step(root, today=None):
     except Exception as e:   # noqa: BLE001 (a processor that crashes must not block a close; the work is already saved)
         return ["the what-we-heard document was not rendered (%s). Next: eng doctor" % type(e).__name__]
     notes = list(res.notes)
-    if res.problems:
+    if res.held_back:
+        notes.append("the what-we-heard document was NOT rendered and any earlier copy was removed (the client playback gate "
+                     "blocks it): %s. Next: eng open <alias> frame, fix what it names, then eng close again"
+                     % "; ".join(res.held_back[:6]))
+    elif res.problems:
         notes.append("the what-we-heard document was NOT rendered and any earlier copy was removed: %s. Next: fix the "
                      "wording in the requirements or the frame (or list an everyday word in jargon_exceptions with a "
                      "reason), then eng close again" % "; ".join(res.problems[:6]))

@@ -1,21 +1,22 @@
-"""`eng intake <file>` and `--paste` basics (spec 04a; DESIGN 2.2, 4.1; blueprint section 2).
+"""`eng intake <file>` and `--paste`: LIGHT intake (spec 04a, reworked by CR-4).
 
-Filing material into a container's `inputs/` with a provenance record. This module is for a human at a terminal; it
-is not on any session's allowlist. It never touches the network and spawns no process.
+Filing material into a container's `inputs/` with a provenance record. This module is for a person at a terminal; it never
+touches the network and spawns no process. There is no consent requirement, no quarantine, no staging copy and no capture
+form: a file may sit anywhere the person can read it, including directly in the room, and is filed as it is. Recording consent
+is noted only at `eng approve` (IV-A11) and never blocks filing.
 
-Guards, in order, each a refusal that ends with a `Next:` line and never echoes a file name, a file's content or an
-alias (those are the values a leak would be made of):
-- the file must be a real path inside the configured STAGING directory (lexically and by real path): no `..`, no
-  symlink at any component, a regular file, a single link (no hardlink), opened with O_NOFOLLOW and compared with the
-  lstat (no swap between check and read), at most `max_bytes`, not empty;
-- instruction-bearing names (CLAUDE.md, AGENTS.md, .claude, .codex, .agents and dotted variants) in any path
-  component are refused (reusing the pre-commit scanner's list);
-- the content must be UTF-8 text (a PDF or image cannot be checked by the misfile guard; converting to confirmed
-  text is spec 07a);
-- the MISFILE GUARD: content or file name that mentions another room's alias, domain or canary is refused. Aliases
-  come from a provider function (the sealed registry as the human; tests pass a fake). Matching is case-,
-  width- and space-insensitive and ignores invisible format characters, on word boundaries. A provider that fails
-  or returns something malformed refuses everything (fail closed).
+What stays is what catches an accident silently, each a refusal that ends with a `Next:` line and never echoes a file name, a
+file's content or an alias (the values a leak would be made of):
+- the path must name one real, non-empty, regular file (not a symlink: the final component is opened with O_NOFOLLOW and
+  compared with the lstat), at most `max_bytes` (what the pre-commit scan lets through);
+- instruction-bearing names (CLAUDE.md, AGENTS.md, .claude, .codex, .agents and dotted variants) in the file name, or in a
+  folder of the path below the container, are refused (the pre-commit scanner's list);
+- the content must be UTF-8 text (a PDF or image cannot be checked by the misfile guard; converting to confirmed text is a
+  later step of spec 07a);
+- the MISFILE GUARD: content or file name that mentions another room's alias, domain or canary is refused. Aliases come
+  from a provider function (the sealed registry as the human; tests pass a fake). Matching is case-, width- and
+  space-insensitive and ignores invisible format characters, on word boundaries. A provider that fails or returns
+  something malformed refuses everything (fail closed).
 Nothing is written before every guard has passed; a failure while writing removes what was written.
 """
 import hashlib
@@ -128,81 +129,48 @@ def _misfiled_room(info, haystack, provider):
 
 # --------------------------------------------------------------------------------------------- the file path
 
-def _locate(src, staging):
-    """(real staging dir, [path components below it]) if `src` is lexically inside the staging directory."""
-    try:
-        staging_real = os.path.realpath(os.fspath(staging))
-        ok = os.path.isdir(staging_real)
-    except (OSError, TypeError):
-        ok = False
-    if not ok:
-        raise _refuse("the staging directory does not exist", "create it with mkdir -m 700, copy the file into it, "
-                      "then run intake again")
+def _below_container(src, container_root):
+    """The path components of `src` below the container when it sits inside it (a file placed directly in the room), else
+    just the file name: only these are checked for instruction-bearing names."""
     s = os.path.abspath(os.fspath(src))
-    for base in sorted({os.path.abspath(os.fspath(staging)), staging_real}, key=len, reverse=True):
+    for base in {os.path.abspath(os.fspath(container_root)), os.path.realpath(os.fspath(container_root))}:
         if s.startswith(base + os.sep):
-            parts = s[len(base) + 1:].split(os.sep)
-            if all(parts):
-                return staging_real, parts
-    raise _refuse("the file is not inside the staging directory", "copy it into the staging directory first, then "
-                  "run intake again (intake never reads from anywhere else)")
+            return [p for p in s[len(base) + 1:].split(os.sep) if p]
+    return [os.path.basename(s)]
 
 
-def _read_staged(staging_real, parts, max_bytes):
-    """The bytes of one staged file. The path is walked one component at a time from the staging directory's own
-    file descriptor with O_NOFOLLOW, so a component swapped for a symlink after the check cannot redirect the read.
-    Returns (bytes, original name)."""
-    for part in parts:
+def _read_file(src, container_root, max_bytes):
+    """The bytes of one file and its name. Refuses an instruction-bearing name, a missing or special file, a symlink, an
+    empty-or-oversize file. The file is opened with O_NOFOLLOW and compared with the lstat (no swap between check and read)."""
+    for part in _below_container(src, container_root):
         if is_instruction_name(part):
             raise _refuse("instruction-bearing file name (CLAUDE.md, AGENTS.md, .claude, .codex, .agents)",
                           "rename or remove it; material that tells an agent what to do is never filed as input")
-    dirfd = os.open(staging_real, os.O_RDONLY | os.O_DIRECTORY)
+    path = os.path.abspath(os.fspath(src))
     try:
-        for part in parts[:-1]:
-            try:
-                nxt = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=dirfd)
-            except OSError:
-                try:
-                    lst = os.lstat(part, dir_fd=dirfd)
-                except OSError:
-                    raise _refuse("the file does not exist in the staging directory",
-                                  "check the path and try again") from None
-                if stat.S_ISLNK(lst.st_mode):
-                    raise _refuse("a symlink is in the path", "copy the real file into the staging directory") from None
-                raise _refuse("the path goes through something that is not a directory", "check the path") from None
-            os.close(dirfd)
-            dirfd = nxt
-        name = parts[-1]
-        try:
-            lst = os.lstat(name, dir_fd=dirfd)
-        except OSError:
-            raise _refuse("the file does not exist in the staging directory", "check the path and try again") from None
-        if stat.S_ISLNK(lst.st_mode):
-            raise _refuse("a symlink is in the path", "copy the real file into the staging directory")
-        if not stat.S_ISREG(lst.st_mode):
-            raise _refuse("not a regular file", "give the path of one plain file in the staging directory")
-        if lst.st_nlink > 1:
-            raise _refuse("the file has more than one hardlink", "copy it to a new file in the staging directory")
-        try:
-            fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dirfd)
-        except OSError:
-            raise _refuse("the file cannot be opened", "check its permissions and try again") from None
-    finally:
-        os.close(dirfd)
+        lst = os.lstat(path)
+    except OSError:
+        raise _refuse("the file does not exist", "check the path and try again") from None
+    if stat.S_ISLNK(lst.st_mode):
+        raise _refuse("the path is a symlink", "give the path of the real file")
+    if not stat.S_ISREG(lst.st_mode):
+        raise _refuse("not a regular file", "give the path of one plain file")
+    if lst.st_size > max_bytes:
+        raise _refuse("the file is too large (limit %d bytes)" % max_bytes, "split it, or file a shorter extract")
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        raise _refuse("the file cannot be opened", "check its permissions and try again") from None
     try:
         fst = os.fstat(fd)
-        if (not stat.S_ISREG(fst.st_mode) or (fst.st_dev, fst.st_ino) != (lst.st_dev, lst.st_ino)
-                or fst.st_nlink > 1):
+        if not stat.S_ISREG(fst.st_mode) or (fst.st_dev, fst.st_ino) != (lst.st_dev, lst.st_ino):
             raise _refuse("the file changed while it was being read", "try again")
-        if fst.st_size > max_bytes:
-            raise _refuse("the file is too large (limit %d bytes)" % max_bytes,
-                          "split it, or file a shorter extract")
         data = read_bounded(_FdReader(fd), max_bytes)
     finally:
         os.close(fd)
     if len(data) > max_bytes:
         raise _refuse("the file is too large (limit %d bytes)" % max_bytes, "split it, or file a shorter extract")
-    return data, name
+    return data, os.path.basename(path)
 
 
 class _FdReader:
@@ -224,7 +192,7 @@ def _text_of(data):
         text = None
     if text is None or "\x00" in text:
         raise _refuse("the content is not UTF-8 text, so the misfile guard cannot check it",
-                      "convert it to plain text first (PDFs and images arrive with the clients intake, spec 07a)")
+                      "convert it to plain text first (a PDF or an image is confirmed as text first, spec 07a)")
     return text
 
 
@@ -294,11 +262,11 @@ def _prepare(container_root, person):
     return info
 
 
-def file_into(container_root, src, staging, *, person, aliases_provider, max_bytes=DEFAULT_MAX_BYTES):
-    """File one staged file into `<container>/inputs/` with provenance. Returns {id, stored_as, sha256, size}."""
+def file_into(container_root, src, *, person, aliases_provider, max_bytes=DEFAULT_MAX_BYTES):
+    """File one file (anywhere the person can read it, a file placed directly in the room included) into
+    `<container>/inputs/` with provenance. Returns {id, stored_as, sha256, size}."""
     info = _prepare(container_root, person)
-    staging_real, parts = _locate(src, staging)
-    data, name = _read_staged(staging_real, parts, max_bytes)
+    data, name = _read_file(src, container_root, max_bytes)
     text = _text_of(data)
     room = _misfiled_room(info, name + "\n" + text, aliases_provider)
     if room:

@@ -42,7 +42,7 @@ class W16Base(support.TempCase):
         self.sbx = ptyrun.sbx_profile(self.wall)
         self.env = dict(self.c.env, PATH="/usr/bin:/bin")
         self.eng = [sys.executable, "-I", str(self.root / "machinery" / "lib" / "eng.py")]
-        self.verb = self.eng + ["approve", "--to", str(self.room), "--attest", "G1", "nothing else is missing"]
+        self.verb = self.eng + ["approve", "--to", str(self.room), "--attest", "G3", "nothing else is missing"]
 
     def records(self):
         return sorted(p.name for p in self.approvals.glob("*.json"))

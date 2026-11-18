@@ -26,7 +26,7 @@ class IntakeIntoOutreachTests(support.TempCase):
 
     def file(self, name="about.html", text=PAGE, registry=None):
         f = self.stage(name, text)
-        return intake.file_into(self.p.out, f, self.staging, person="jacob",
+        return intake.file_into(self.p.out, f, person="jacob",
                                 aliases_provider=lambda: registry if registry is not None else {"rm_0001": ["Client Alias", "client-alias.invalid"]})
 
     def test_a_filed_page_has_provenance_and_a_claim_that_cites_it_is_verified_end_to_end(self):
@@ -72,7 +72,7 @@ class IntakeIntoOutreachTests(support.TempCase):
         def broken():
             raise OSError("unreadable")
         with self.assertRaises(intake.IntakeError):
-            intake.file_into(self.p.out, f, self.staging, person="jacob", aliases_provider=broken)
+            intake.file_into(self.p.out, f, person="jacob", aliases_provider=broken)
         self.assertFalse((self.p.out / "inputs").exists())
 
     def test_the_filed_page_text_is_stored_as_an_input_not_as_a_reply_body_and_no_record_carries_it(self):

@@ -84,7 +84,7 @@ class WorldTests(support.TempCase):
             d = w.deps(answers=[fx.digest_prefix()])
             d.root = ROOT
             return approve.run(argv, d)
-        self.assertEqual(go(["--to", str(world / "sealed" / "rm_0001"), "--attest", "G1", "ok"]), 0, w.err.getvalue())
+        self.assertEqual(go(["--to", str(world / "sealed" / "rm_0001"), "--attest", "G3", "ok"]), 0, w.err.getvalue())
         self.assertEqual(go(["--to", str(world / "sealed" / "rm_0001"), "--pack", "playback-1"]), 0, w.err.getvalue())
         self.assertEqual(go(["--to", str(world / "business"), "--consent", contact, "basis", "--basis", "legitimate-interest"]), 0,
                          w.err.getvalue())
