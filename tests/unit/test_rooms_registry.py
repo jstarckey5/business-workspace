@@ -67,6 +67,44 @@ class EntryValidationTests(unittest.TestCase):
         self.assertTrue(rooms.validate_entry(entry(contract_ref=5)))
 
 
+class DomainTests(unittest.TestCase):
+    """Cold review minor 5 (exp7): a domain the client check can never match silently turns the check off for that room."""
+
+    def test_benign_spellings_normalise_to_the_bare_domain(self):
+        for raw in ("acme.example", "ACME.Example", " acme.example ", "@acme.example", "*.acme.example", "https://acme.example",
+                    "http://acme.example/path?q=1", "acme.example/", "acme.example.", "sam@acme.example",
+                    "https://acme.example:8443/x", "HTTPS://User@ACME.example/"):
+            self.assertEqual(rooms.normalise_domain(raw), "acme.example", raw)
+
+    def test_domains_that_can_never_match_are_refused(self):
+        for raw in ("", "   ", "acme", "acme .example", "a..example", "-bad.example", "bad-.example",
+                    "http://", "@", "*.", "acme_example.invalid", "a" * 70 + ".example", ".example", "acme.e xample",
+                    "acme.example\n", "ac\u200bme.example"):
+            with self.assertRaises(rooms.RoomError, msg=repr(raw)):
+                rooms.normalise_domain(raw)
+
+    def test_a_non_ascii_domain_is_kept_when_it_has_a_valid_idna_form(self):
+        self.assertEqual(rooms.normalise_domain("ACM\u00c9.example"), "acm\u00e9.example")
+
+    def test_the_error_names_the_rule_never_the_value(self):
+        with self.assertRaises(rooms.RoomError) as c:
+            rooms.normalise_domain("secret-client")
+        self.assertNotIn("secret-client", str(c.exception))
+
+    def test_an_entry_must_store_the_canonical_form(self):
+        for dead in ("@acme.example", "*.acme.example", "https://acme.example", "acme.example/", "ACME.example", "acme"):
+            probs = rooms.validate_entry(entry(domains=[dead]))
+            self.assertTrue(any(p.startswith("domains") for p in probs), dead)
+            self.assertNotIn(dead, " ".join(probs))
+        self.assertEqual(rooms.validate_entry(entry(domains=["acme.example", "mail.acme.example"])), [])
+
+    def test_normalised_domains_are_unique_within_an_entry(self):
+        self.assertTrue(rooms.validate_entry(entry(domains=["acme.example", "acme.example"])))
+
+    def test_g0_fails_for_a_dead_domain(self):
+        self.assertTrue(rooms.g0(entry(domains=["@acme.example"]), PEOPLE)[0])
+
+
 class G0Tests(unittest.TestCase):
     def test_complete_entry_passes_with_warnings_for_missing_refs(self):
         fail, warn = rooms.g0(entry(), PEOPLE)
@@ -158,6 +196,13 @@ class RegistryFileTests(support.TempCase):
         rooms.write_entry(self.sealed, entry(n))
         self.assertEqual(rooms.collisions(self.sealed, [], domains=[n["domain"].upper()]), ["rm_0a1b2c3d"])
         self.assertEqual(rooms.collisions(self.sealed, [], canaries=[n["canary"]]), ["rm_0a1b2c3d"])
+
+    def test_a_dead_spelling_of_a_domain_still_collides_with_the_live_one(self):
+        n = roomfix.fresh_names()
+        rooms.write_entry(self.sealed, entry(n))
+        for spelling in ("@" + n["domain"].upper(), "https://%s/" % n["domain"], "*." + n["domain"]):
+            self.assertEqual(rooms.collisions(self.sealed, [], domains=[spelling]), ["rm_0a1b2c3d"], spelling)
+        self.assertEqual(rooms.collisions(self.sealed, [], domains=["not a domain at all"]), [])
 
     def test_new_room_id_is_opaque_and_retries_on_collision(self):
         (self.sealed / "rm_00000001").mkdir()

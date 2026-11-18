@@ -3,7 +3,7 @@
 Each check returns Issues (brainfiles.Issue: level fail | warn | info). A fail blocks (exit 1); a warn is shown and does
 not. Nothing here writes anything.
 """
-from . import contextmd, facts, lenses, maps, memory, router, rules, skills
+from . import contextmd, facts, lenses, maps, memory, playbooks, router, rules, skills
 
 
 def dedupe(issues):
@@ -21,6 +21,7 @@ def content_issues(root, *, identifiers, today=None, clones=None, cfg=None):
     issues += router.check(root)
     issues += rules.check(root)
     issues += skills.check(root)
+    issues += playbooks.check(root)
     issues += lenses.check(root)
     issues += facts.check(root, today=today)
     issues += memory.check(root)

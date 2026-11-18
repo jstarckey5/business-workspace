@@ -43,6 +43,35 @@ def norm(text):
     return re.sub(r"\s+", " ", t.casefold()).strip()
 
 
+_LABEL = re.compile(r"[a-z0-9\u00a1-\uffff](?:[a-z0-9\u00a1-\uffff-]*[a-z0-9\u00a1-\uffff])?")
+
+
+def normalise_domain(raw):
+    """The bare, lower-case domain the client check can match (it looks for the domain anywhere in a header, subdomains
+    included). Benign spellings are normalised: a leading `@` or `*.`, a scheme, a path, a query, a port, a user or mail
+    local part, a trailing dot, case, width. Anything that could never match (no dot, an empty or over-long label, a
+    space, a control or invisible character, an underscore) raises RoomError. Messages never echo the value."""
+    t = str(raw).strip(" ")
+    if any(unicodedata.category(c) in ("Cc", "Cf") for c in t):
+        raise RoomError("a client domain holds a control or invisible character")
+    t = unicodedata.normalize("NFKC", t).lower()
+    t = re.sub(r"^[a-z][a-z0-9+.-]*://", "", t)
+    t = re.split(r"[/?#]", t, maxsplit=1)[0]
+    t = t.rsplit("@", 1)[-1]
+    t = re.sub(r":[0-9]{1,5}$", "", t)
+    t = t.lstrip("*").lstrip(".").rstrip(".")
+    labels = t.split(".")
+    if len(labels) < 2 or any(not _LABEL.fullmatch(lab) or len(lab) > 63 for lab in labels):
+        raise RoomError("a client domain must be a bare domain name with at least one dot, such as example.org")
+    try:
+        ascii_form = t.encode("idna").decode("ascii")
+    except UnicodeError:
+        raise RoomError("a client domain is not a valid internationalised domain name") from None
+    if len(ascii_form) > 253:
+        raise RoomError("a client domain is too long")
+    return t
+
+
 def _safe(msg):
     return re.sub(r"unexpected property '.*'", "unexpected property", msg)
 
@@ -71,6 +100,19 @@ def validate_entry(data):
         vals = data.get(f, [])
         if any(not isinstance(v, str) or not v.strip() for v in vals):
             out.append("%s: values must be non-blank text" % f)
+    seen = set()
+    for i, d in enumerate(data.get("domains", [])):
+        try:
+            canon = normalise_domain(d)
+        except RoomError:
+            canon = None
+        if canon is None or canon != d:
+            # a stored domain the client check cannot match silently turns that check off for the room
+            out.append("domains[%d]: must be a bare lower-case domain such as example.org (a name the client check can match)" % i)
+        elif canon in seen:
+            out.append("domains[%d]: duplicate domain" % i)
+        else:
+            seen.add(canon)
     return out
 
 
@@ -198,17 +240,26 @@ def all_entries(sealed):
     return out
 
 
+def _domain_key(text):
+    """A domain compared in its canonical form when it has one (so a dead spelling still collides with the live one)."""
+    try:
+        return normalise_domain(text)
+    except RoomError:
+        return norm(text)
+
+
 def collisions(sealed, aliases, domains=(), canaries=(), exclude=None):
     """Rooms (sorted ids) that already use one of these aliases, domains or canaries, compared folded. An alias that two
     rooms share would make `eng open` ambiguous and the misfile guard wrong."""
-    want = {"aliases": {norm(a) for a in aliases if norm(a)}, "domains": {norm(a) for a in domains if norm(a)},
+    want = {"aliases": {norm(a) for a in aliases if norm(a)}, "domains": {_domain_key(a) for a in domains if _domain_key(a)},
             "canaries": {norm(a) for a in canaries if norm(a)}}
     hits = set()
     for room, e in all_entries(sealed).items():
         if room == exclude:
             continue
         for key, wanted in want.items():
-            if wanted & {norm(v) for v in e.get(key, []) if isinstance(v, str)}:
+            keyf = _domain_key if key == "domains" else norm
+            if wanted & {keyf(v) for v in e.get(key, []) if isinstance(v, str)}:
                 hits.add(room)
     return sorted(hits)
 

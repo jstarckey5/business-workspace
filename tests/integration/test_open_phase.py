@@ -105,6 +105,40 @@ class DefaultPhaseTests(RoutingBase):
         self.assertIn("frame", self.plan().argv[1])
 
 
+class FramePromptTests(RoutingBase):
+    """The frame playbook is explicit-only, so the launcher types its slash command: the opaque room id is all it carries."""
+
+    def test_the_frame_phase_starts_with_the_slash_command_and_the_room_id_only(self):
+        self.assertEqual(self.open(["Canary Co 1"]), 0, self.w.err.getvalue())
+        self.assertEqual(self.plan().argv[1], "/frame rm_0001")
+
+    def test_neither_the_alias_nor_a_path_reaches_the_prompt(self):
+        self.open(["Canary Co 1"])
+        prompt = self.plan().argv[1]
+        self.assertNotIn("Canary", prompt)
+        self.assertEqual(prompt.count("/"), 1)
+
+    def test_a_phase_with_no_playbook_keeps_the_plain_sentence(self):
+        self.pass_g1_and_g2()
+        self.assertEqual(self.open(["Canary Co 1", "options"]), 0, self.w.err.getvalue())
+        prompt = self.plan().argv[1]
+        self.assertFalse(prompt.startswith("/"))
+        self.assertIn("options", prompt)
+
+    def test_the_context_file_gives_the_engctl_path_to_run_in_double_quotes_and_names_no_client(self):
+        self.open(["Canary Co 1"])
+        ctx = [f for f in self.plan().files if f.path.name == "context.md"][0].text
+        engctl = self.w.c.root / "machinery" / "bin" / "engctl"
+        self.assertIn('"%s"' % engctl, ctx)
+        self.assertNotIn("Canary", ctx)
+        self.assertNotIn(str(self.w.c.root / "machinery" / "bin" / "ctx"), ctx)    # no tool is offered that does not exist yet
+
+    def test_other_profiles_get_no_tool_line(self):
+        self.assertEqual(self.w.open(["--free"], fetch=lambda r: None), 0, self.w.err.getvalue())
+        ctx = [f for f in self.plan().files if f.path.name == "context.md"][0].text
+        self.assertNotIn("engctl", ctx)
+
+
 class AliasAmbiguityTests(RoutingBase):
     def test_two_matching_aliases_ask_and_never_guess(self):
         rc = self.open([], answers=["canary co 1 canary co 2", "1"])
