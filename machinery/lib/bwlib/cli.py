@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import (VERSION, approve, audit, brain, budgets, checks, clock, close, coldreview, container, contextmd, controlfiles,
+from . import (VERSION, approve, audit, brain, budgets, checks, clock, close, container, contextmd, controlfiles,
                crm, doctor, engctl, identifiers, index, intake, jsonio, launcher, maintenance, memory, outreachboard, paths,
                people, pieces, pin, prepush, records, scan, sentinel, skillsgen, status, tools, vendorsums)
 
@@ -470,41 +470,9 @@ def cmd_audit(argv):
     return 1 if s["fail"] else 0
 
 
-def cmd_cold_review(argv):
-    """`eng cold-review <base> <head> --cost-note <file> [--reviewer R] [--author A] [--out <dir>]`: build the bundle for a
-    cold reviewer (the diff and the cost note, never the author's notes). Starts no agent."""
-    usage = ("usage: eng cold-review <base> <head> --cost-note <file> [--reviewer claude|codex] [--author claude|codex] "
-             "[--out <dir>]")
-    pos, opts, i = [], {}, 0
-    while i < len(argv):
-        a = argv[i]
-        if a in ("--cost-note", "--reviewer", "--author", "--out") and i + 1 < len(argv):
-            opts[a[2:].replace("-", "_")] = argv[i + 1]
-            i += 2
-        elif a.startswith("-"):
-            print(usage, file=sys.stderr)
-            return 2
-        else:
-            pos.append(a)
-            i += 1
-    if len(pos) != 2 or "cost_note" not in opts:
-        print(usage, file=sys.stderr)
-        return 2
-    author = opts.get("author")
-    reviewer = opts.get("reviewer") or ("claude" if author == "codex" else "codex")
-    out = Path(opts["out"]) if opts.get("out") else paths.state_dir() / "cold-review" / ("%s" % pos[1][:12].replace("/", "-"))
-    try:
-        bundle = coldreview.build_bundle(paths.tool_root(), pos[0], pos[1], opts["cost_note"], out, reviewer=reviewer,
-                                         author=author)
-    except coldreview.ColdReviewError as e:
-        return _refusal("eng cold-review", e, "eng cold-review <base> <head> --cost-note <file> (Cost:, Prevents: and Prune: lines)")
-    print(coldreview.how_to_start(bundle, reviewer))
-    return 0
-
-
 def main(argv):
     if not argv or argv[0] in ("-h", "--help"):
-        print("usage: eng <--version | doctor [--skip-tests] [--online] | test [--unit|--integration|--agent|--all] | vendor [--check|--write] | check-staged | status [piece] | intake <file>|--paste [--to <folder>] | index build [<folder>] | brain context|lookup|check|skills | audit [--budgets|--no-record] | cold-review <base> <head> --cost-note <file> | open [<alias>] [<phase>] [--free] | new [--synthetic] | approve [forms] | admin repin|room-baseline | close [--checkpoint|--for-review] [--trap L] [--away D [--delegate W]] | repin>")
+        print("usage: eng <--version | doctor [--skip-tests] [--online] | test [--unit|--integration|--agent|--all] | vendor [--check|--write] | check-staged | status [piece] | intake <file>|--paste [--to <folder>] | index build [<folder>] | brain context|lookup|check|skills | audit [--budgets|--no-record] | open [<alias>] [<phase>] [--free] | new [--synthetic] | approve [forms] | admin repin|room-baseline | close [--checkpoint|--for-review] [--trap L] [--away D [--delegate W]] | repin>")
         return 0 if argv else 2
     if argv[0] == "--version":
         print("business-workspace eng %s" % VERSION)
@@ -513,7 +481,7 @@ def main(argv):
     verbs = {"check-staged": cmd_check_staged, "test": cmd_test, "vendor": cmd_vendor, "doctor": cmd_doctor,
              "setup-record": cmd_setup_record, "repin": cmd_repin, "engctl": engctl.main, "config-get": cmd_config_get,
              "pieces": cmd_pieces, "status": cmd_status, "intake": cmd_intake, "index": cmd_index,
-             "brain": cmd_brain, "audit": cmd_audit, "cold-review": cmd_cold_review, "approve": cmd_approve,
+             "brain": cmd_brain, "audit": cmd_audit, "approve": cmd_approve,
              "admin": cmd_admin, "close": cmd_close, "open": cmd_open, "new": cmd_new, "pre-push": cmd_pre_push}
     if argv[0] not in verbs:
         print("eng: unknown verb %r. Next: eng --help" % argv[0], file=sys.stderr)

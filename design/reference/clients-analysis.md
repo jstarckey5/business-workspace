@@ -1,3 +1,5 @@
+> **Background, not binding.** This analysis predates the workspace. `design/DESIGN.md` (draft 8) is the one current design; where this text and DESIGN or a spec differ, DESIGN and the spec hold. Kept for the behaviours, the invariants and the review log. See `design/reference/README.md`.
+
 # Engagement OS: intention, decomposition, behaviours and red-team log (draft 3)
 
 **Status: DRAFT 3, after eleven independent reviews (eight on draft 1.1, three on draft 2); every finding is dispositioned in section 10. A plan file to be implemented elsewhere. Nothing here is built, installed or committed. Draft 3's own fixes have not yet been reviewed (10.6).**

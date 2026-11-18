@@ -1,3 +1,5 @@
+> **Background, not binding.** This blueprint predates the workspace. `design/DESIGN.md` (draft 8) is the one current design; where this text and DESIGN or a spec differ, DESIGN and the spec hold. Kept for the wording of the tests T1 to T29, the record formats and the review log. See `design/reference/README.md`.
+
 # Engagement OS: repository blueprint (plan, draft 3)
 
 **Status: DRAFT 3, after eleven independent reviews (eight on draft 1.1, three on draft 2). A plan file to be implemented elsewhere. Nothing here is built, installed or committed.**

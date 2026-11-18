@@ -5,5 +5,5 @@
   "tags": ["tests", "process", "git", "accounts", "paths", "shell", "hooks", "sandbox", "scripts", "review", "docs", "status", "handoff", "estimates", "privacy", "consent", "claims", "drafts", "send", "records", "gates", "pricing", "fence", "routing", "approval", "scanner"],
   "verdicts": ["followed", "not-followed", "already-handled"],
   "public_nouns": ["Claude", "Codex", "Git", "GitHub", "macOS", "Python", "JSON", "YAML", "Markdown", "HTML", "CSV", "API", "URL", "CLI", "OS", "AI", "PR", "TDD", "CRM", "README", "STATUS"],
-  "our_verbs": ["status", "open", "close", "new", "intake", "approve", "doctor", "admin", "audit", "brain", "test", "index", "vendor", "cold-review", "check-staged"]
+  "our_verbs": ["status", "open", "close", "new", "intake", "approve", "doctor", "admin", "audit", "brain", "test", "index", "vendor", "check-staged"]
 }

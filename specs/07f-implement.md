@@ -5,7 +5,7 @@
 Build what the signed package describes, tests first, **inside the client room** first; move the code to its own repository later. No build work starts before both developers have approved the package (IV-N5).
 
 ## Design references
-DESIGN 2.1, 4.2, 8.1; `design/reference/clients-blueprint.md` (`delivery.yaml`, line 66); spec 06 (`split-piece`); spec 07c (G8).
+DESIGN 2.1, 4.2, 8.1; `design/reference/clients-blueprint.md` (`delivery.yaml`, line 68 of the room tree in section 1); spec 06 (`split-piece`); spec 07c (G8).
 
 ## In scope
 - **Start precondition.** `eng open <room> implement` and any build task refuse unless gate **G8 (build-ready)** holds: both developers' `sign` approvals on the package are CURRENT (this blocks, IV-N5); the client's approval email filed as a plain file (kind `client-approval`) only **warns** (CR-10, CR-13). A package signature that went STALE after a late input (CR-7) blocks until the package is re-signed.
