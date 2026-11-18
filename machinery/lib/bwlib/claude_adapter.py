@@ -27,10 +27,8 @@ class AdapterError(ValueError):
 # per-launch settings file ONLY: never a hook entry in a committed `.claude/settings.json` (the wall is not installed in
 # the builder's own folder), and the pre-launch check refuses any other hook source. Form (ADR 0003 R5, N4, N5): every
 # path quoted, absolute interpreter, `-I`, and `|| exit 0` because python exits 2 when it cannot open its script and
-# exit 2 on these events has effects other than on PreToolUse. `SessionStart` (spec 05a) bumps the context shop's epoch
-# after a compaction; it fires for every source and the script ignores all but `compact` and `clear`.
-HOOK_EVENTS = {"UserPromptSubmit": ("prompt_warn.py", 5), "Stop": ("stop_guard.py", 10),
-               "SessionStart": ("session_start.py", 5)}
+# exit 2 on these events has effects other than on PreToolUse.
+HOOK_EVENTS = {"UserPromptSubmit": ("prompt_warn.py", 5), "Stop": ("stop_guard.py", 10)}
 HOOK_COMMAND = re.compile(r'^"(/[^"\n\0]+)" -I "(/[^"\n\0]+)" \|\| exit 0$')
 
 
