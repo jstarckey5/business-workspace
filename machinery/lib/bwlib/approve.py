@@ -37,6 +37,7 @@ CONSENT_KINDS = ("basis", "unsubscribe", "do-not-contact")
 BASES = ("consent", "legitimate-interest", "existing-relationship")
 MAX_TEXT, MAX_REASON = 1000, 500
 CODE_LEN = 8
+MAX_CONTROL_LISTED = approvals.MAX_CONTROL_LISTED
 
 USAGE = """usage: eng approve [--to <folder>] [<review/person/id>]
        eng approve [--to <room>] --attest <gate> "<statement>"
@@ -72,6 +73,7 @@ class Deps:
     root: Path
     sentinel: Callable = _default_sentinel
     table: Callable = procs.table
+    idents: Callable = procs.identities    # (pids) -> {pid: [names]}: executable path, argv[0], resolved path, script
     pid: int = field(default_factory=os.getpid)
     open_tty: Callable = terminal.open_tty
     fetch: Optional[Callable] = status.bounded_fetch
@@ -113,6 +115,22 @@ def _guard(deps):
               "protection only; the sandbox sentinel and the OS write-deny are the controls).", file=deps.err)
         return None
     name = procs.agent_ancestor(tbl, deps.pid)
+    if name is None:
+        # p_comm is the RESOLVED file's name (a symlink `claude -> x` reads as `x`), so when no name matched the ancestors'
+        # executable identities are read too (cold review, minor 12)
+        # (a verb with its own Deps and no `idents` field reads them only with the REAL table: an injected table's pids
+        # may be real pids on this machine)
+        idents_fn = getattr(deps, "idents", None)
+        if idents_fn is None:
+            idents_fn = procs.identities if getattr(deps, "table", None) is procs.table else (lambda pids: {})
+        try:
+            idents = idents_fn([p for p, _n in procs.ancestors(tbl, deps.pid)])
+        except OSError:
+            print("note: the executable names of the ancestor processes could not be read, so the agent-ancestry check "
+                  "used process names only (accident protection only; the sandbox sentinel and the OS write-deny are the "
+                  "controls).", file=deps.err)
+            idents = None
+        name = procs.agent_ancestor(tbl, deps.pid, idents)
     if name is not None:
         print("REFUSED: this verb was started under an agent session, and only a person at a terminal creates "
               "these records. Next: open your own terminal window and run it there.", file=deps.err)
@@ -406,6 +424,12 @@ def _git(deps, repo, *args):
     return subprocess.run([deps.git_path(), *args], cwd=str(repo), env=env, capture_output=True, text=True)
 
 
+def _git_bytes(deps, repo, *args):
+    """stdout bytes of a git command (NUL-separated output must not go through text decoding), or None on failure."""
+    r = subprocess.run([deps.git_path(), *args], cwd=str(repo), env=status._git_env(deps.env), capture_output=True)
+    return r.stdout if r.returncode == 0 else None
+
+
 def _resolve_branch(deps, repo, branch):
     for ref in ("refs/heads/%s" % branch, "refs/remotes/origin/%s" % branch):
         r = _git(deps, repo, "rev-parse", "--verify", "--quiet", ref + "^{commit}")
@@ -454,11 +478,16 @@ def do_review(form, deps):
                       "other operator to run eng approve")
     base = _git(deps, repo, "merge-base", "HEAD", sha).stdout.strip()
     digest = approvals.text_digest("review-branch", sha, base)
-    names = _git(deps, repo, "diff", "--name-status", "--no-renames", "--no-ext-diff", "%s...%s" % ("HEAD", sha)).stdout.splitlines()
-    shown = ["%s" % n for n in names[:40]] + (["... and %d more" % (len(names) - 40)] if len(names) > 40 else [])
+    diff = _git_bytes(deps, repo, "diff", "--name-status", "-z", "--no-renames", "--no-ext-diff", "%s...%s" % ("HEAD", sha))
+    if diff is None:
+        raise Refusal("the changed paths of the branch could not be read. Next: eng doctor")
+    try:
+        listing = approvals.review_listing(diff)           # EVERY control-plane path; only the benign ones are capped
+    except approvals.ApprovalError as e:
+        raise Refusal("%s. Next: ask %s to split the branch (control-plane changes in their own review branches)"
+                      % (e, m.group(1))) from None
     _confirm(deps, ["Approve and merge %s (commit %s) into main as %s" % (branch, sha[:12], me),
-                    "%d commit(s), %d changed path(s) (names only):" % (len(emails), len(names))] + ["  " + s for s in shown],
-             digest, "approve this merge")
+                    "%d commit(s)" % len(emails)] + listing, digest, "approve this merge")
     # the merge is of the commit that was shown, never of the branch name (it may have moved since)
     r = _git(deps, repo, "merge", "--no-ff", "--no-commit", sha)
     if r.returncode != 0:
