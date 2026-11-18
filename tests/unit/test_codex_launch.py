@@ -275,6 +275,25 @@ class SharedRulesTests(Case):
         self.assertEqual(cm.exception.code, 3)
 
 
+class SessionIdentityAndContextTests(Case):
+    """Fields the launcher spec (04b) added to build_plan: the session's own git identity applies to Codex too, and a context
+    note (a Claude append-prompt file) has no Codex channel, so it is refused instead of silently dropped."""
+
+    def test_a_codex_session_gets_the_same_session_git_identity_as_a_claude_one(self):
+        from bwlib import checks
+        env = self.plan("crm", session_person="jacob").env
+        self.assertEqual(env["GIT_AUTHOR_EMAIL"], checks.session_email("jacob"))
+        self.assertEqual(env["GIT_COMMITTER_EMAIL"], checks.session_email("jacob"))
+        self.assertEqual(env["GIT_AUTHOR_NAME"], "jacob (agent session)")
+        self.assertNotIn("GIT_AUTHOR_EMAIL", self.plan("crm").env)
+
+    def test_a_context_note_is_refused_for_codex_not_silently_dropped(self):
+        with self.assertRaises(launch.LaunchError) as cm:
+            self.plan("crm", context_note="Pointers: ct_0a0a0a0a")
+        self.assertIn("Next:", str(cm.exception))
+        self.assertEqual(self.plan("crm", context_note="").agent, "codex")
+
+
 class PlaybookFirstPromptTests(Case):
     """The Codex first-prompt form for a playbook is `$<skill>` (checklist 01b step 9.3: UNVERIFIED in a real session). It is
     only ever an explicit-only skill that this location carries."""
