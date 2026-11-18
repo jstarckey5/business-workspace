@@ -1,6 +1,6 @@
 # Business Workspace
 
-The main frame for Jacob and Jake's work: client delivery, marketing, outreach, an in-house CRM, research and any venture added later, usable with Claude Code and OpenAI Codex interchangeably. One main repo (the shared brain and machinery) plus private sub repos for each kind of work. Everything is open working context except client information, which is sealed.
+This repo is the whole business of Jacob and Jake, usable with Claude Code and OpenAI Codex interchangeably: free work at the root, marketing, outreach, an in-house CRM, research, client delivery and any venture added later. One main repo (the shared brain and machinery) plus private sub repos for each kind of work. Everything is open working context with no wall, except client rooms: a client room (`pieces/clients/<room>`) is the one special, sealed case, and the security and checks apply there. Context shopping is for every tab and every kind of work; the always-loaded rules are generic, and client rules live in the client folders. This is the intended design: some rules and walls built earlier for work outside client rooms are still being removed, so `specs/00-index.md` and `docs/progress.md` hold the current state.
 
 **Status: BUILDING (started 2026-11-17).** The plan went through three independent review rounds. "Go" was the git tag `ready-to-build` plus the owner's word; a later owner override (see `docs/decisions.md`) lets the builder build specs 00 to 12 in one session. Live state: `docs/progress.md` and `specs/00-index.md`.
 
