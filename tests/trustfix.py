@@ -61,6 +61,7 @@ class TrustWorld(roomfix.ClientWorld):
                       rank_why={"text": "Keeping things as they are does not meet the need you described.",
                                 "requirements": [recfix.rid("requirement", 1)]})
         fields.update(over)
+        fields = {k: v for k, v in fields.items() if v is not None}
         recfix.put(self.room, "package", n, **fields)
         if render:
             res = packagedoc.render_room(self.room)

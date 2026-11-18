@@ -103,8 +103,9 @@ def ranking(costs, active):
         t = M.option_totals(costs, oid)
         rows.append({"id": oid, "once": t["once"], "month": t["month"], "hours": t["hours"], "year": _first_year(t)})
     rows.sort(key=lambda r: (r["year"][1], r["year"][2], r["id"]))
-    for n, r in enumerate(rows, 1):
-        r["rank"] = n
+    for r in rows:      # joint ranks: an option that costs the same as a cheaper one shares its rank (1 + the number strictly cheaper)
+        r["rank"] = 1 + sum(1 for o in rows if o["year"][1] < r["year"][1])
+        r["bad_rank"] = 1 + sum(1 for o in rows if o["year"][2] < r["year"][2])
     return rows
 
 
@@ -119,7 +120,6 @@ def derive_conflict(costs, options, active, rec_id, cur, rank_why=None, reqs=Non
     elsewhere. Returns (paragraphs, earn rows, compare rows)."""
     rows = ranking(costs, active)
     by = {r["id"]: r for r in rows}
-    bad_rank = {r["id"]: n for n, r in enumerate(sorted(rows, key=lambda r: (r["year"][2], r["year"][1], r["id"])), 1)}
     label = lambda oid: render.plain(options[oid]["label"])  # noqa: E731
     earn, compare = [], []
     for r in rows:
@@ -129,18 +129,19 @@ def derive_conflict(costs, options, active, rec_id, cur, rank_why=None, reqs=Non
                         ("each month %s" % OP._num3(us["month"], cur)) if any(us["month"]) else "",
                         ("%s of our hours" % OP._hrs(us["hours"]).replace(" hours", "")) if any(us["hours"]) else "") if x)
         earn.append((label(r["id"]), paid))
-        compare.append((label(r["id"]), OP._num3(r["year"], cur), "%d of %d" % (r["rank"], len(rows)), "%d of %d" % (bad_rank[r["id"]], len(rows))))
+        compare.append((label(r["id"]), OP._num3(r["year"], cur), "%d of %d" % (r["rank"], len(rows)), "%d of %d" % (r["bad_rank"], len(rows))))
     out = []
     mine = by.get(rec_id)
     if mine is None:
         return out, earn, compare
     cheapest = rows[0]
     if mine["rank"] == 1:
-        out.append("What we recommend, %s, is the cheapest of the %d options on the likely figures for the first year." % (label(rec_id), len(rows)))
+        out.append("What we recommend, %s, is the cheapest of the %d options on the likely figures for the first year, or shares "
+                   "that place." % (label(rec_id), len(rows)))
     else:
-        out.append("What we recommend, %s, is NOT the cheapest option on the likely figures for the first year: %s costs less (%s against %s). "
-                   "Our reason for recommending it anyway is below." % (label(rec_id), label(cheapest["id"]), _fmt(cheapest["year"][1], cur),
-                                                                     _fmt(mine["year"][1], cur)))
+        out.append("What we recommend, %s, is NOT the cheapest option on the likely figures for the first year: %s costs %s against %s "
+                   "for ours. Our reason for recommending it anyway is below." % (label(rec_id), label(cheapest["id"]),
+                                                                              _fmt(cheapest["year"][1], cur), _fmt(mine["year"][1], cur)))
         if rank_why:
             out.append("Why: %s" % render.plain(rank_why["text"]))
             wants = [render.plain(reqs[q]["statement"]) for q in rank_why["requirements"] if q in reqs]
@@ -150,17 +151,17 @@ def derive_conflict(costs, options, active, rec_id, cur, rank_why=None, reqs=Non
     if others:
         alt = others[0]
         if mine["year"][2] > alt["year"][1]:
-            out.append("We would advise against our recommendation if it goes as badly as its bad-day figure (%s in the first year): "
-                       "%s at its likely figure (%s) would then cost you less, and we would tell you so."
+            out.append("We would advise against our recommendation if it goes as badly as its bad-day figure, %s in the first year: "
+                       "%s at its likely figure, %s, would then cost you less, and we would tell you so."
                        % (_fmt(mine["year"][2], cur), label(alt["id"]), _fmt(alt["year"][1], cur)))
         else:
-            out.append("Even on a bad day our recommendation (%s in the first year) stays below the likely figure of the cheapest "
-                       "alternative, %s (%s)." % (_fmt(mine["year"][2], cur), label(alt["id"]), _fmt(alt["year"][1], cur)))
+            out.append("Even on a bad day our recommendation, at %s in the first year, stays below the likely figure of the cheapest "
+                       "alternative, %s, at %s." % (_fmt(mine["year"][2], cur), label(alt["id"]), _fmt(alt["year"][1], cur)))
     income = [x for x in costs.values() if x.get("income_kind") and x["option"] in active]
     for x in sorted(income, key=lambda c: c["id"]):
         m = M.money(x)
         if m:
-            out.append("If you choose %s, a vendor or reseller pays us (%s): %s%s." % (
+            out.append("If you choose %s, a vendor or reseller pays us, as %s income, %s%s." % (
                 label(x["option"]), render.plain(x["income_kind"]), OP._num3(m[1], cur), " a month" if m[0] == "month" else ""))
     out.append("You are free to take this proposal to anyone else to carry out, and we will not stand in the way.")
     return out, earn, compare
@@ -323,8 +324,9 @@ def source_problems(root, valid, digest, registry=None, approvals_list=None):
         why = pkg.get("rank_why")
         if not why or not why["text"].strip() or not any(q in reqs for q in why["requirements"]):
             out.append("the recommendation is not the cheapest option and there is no 'why' citing a requirement")
-        elif text_problems(why["text"], exc, "", brands):
-            out.append("the 'why' breaks a text rule")
+    why = pkg.get("rank_why")
+    if why and text_problems(why["text"], exc, "", brands):
+        out.append("the 'why' breaks a text rule")
     ret = pkg.get("retainer")
     if ret:
         x = costs.get(ret["cost_line"])
@@ -387,18 +389,18 @@ def _sure(root, valid, pkg, rec, cur, active):
     lines = []
     if cited:
         dates = sorted(claims[c]["retrieved"] for c in cited if claims[c].get("retrieved"))
-        lines.append("%d of the facts above are confirmed on the vendor's own page%s." % (
-            len(cited), " (checked between %s and %s)" % (dates[0], dates[-1]) if dates else ""))
+        lines.append("%d of the facts above %s confirmed on the vendor's own page%s." % (
+            len(cited), "is" if len(cited) == 1 else "are", ", checked between %s and %s" % (dates[0], dates[-1]) if dates else ""))
     mine = [x for x in costs.values() if x["option"] == rec["option"]]
     est = [x for x in mine if x.get("kind") == "estimate"]
     if mine:
         ref = sum(1 for x in est if x.get("reference_class") not in (None, "none"))
-        lines.append("%d of %d cost figures for what we recommend are our own estimates (%d have earlier jobs of the same kind to "
-                     "compare with, %d have none); the others are backed by a source." % (len(est), len(mine), ref, len(est) - ref))
+        lines.append("%d of %d cost figures for what we recommend are our own estimates: %d have earlier jobs of the same kind to "
+                     "compare with and %d have none. The others are backed by a source." % (len(est), len(mine), ref, len(est) - ref))
     row = next((r for r in ranking(costs, active) if r["id"] == rec["option"]), None)
     if row:
-        lines.append("For what we recommend, the likely cost in the first year is %s and a bad day would cost %s (low: %s). The bad-day "
-                     "figure is not a worst case." % (_fmt(row["year"][1], cur), _fmt(row["year"][2], cur), _fmt(row["year"][0], cur)))
+        lines.append("For what we recommend, the likely cost in the first year is %s and a bad day would cost %s; if all goes well it is %s. "
+                     "The bad-day figure is not a worst case." % (_fmt(row["year"][1], cur), _fmt(row["year"][2], cur), _fmt(row["year"][0], cur)))
     human = sum(1 for c in cited if facts.by_id[c]["human_captured"])
     lines.append("%d of the pages we relied on had to be saved by a person because they could not be loaded automatically." % human
                  if human else "Everything we relied on could be loaded and checked.")
@@ -406,7 +408,7 @@ def _sure(root, valid, pkg, rec, cur, active):
     gaps = [g for g in (fr["gaps"] if fr else []) if g["state"] == "open"]
     if gaps:
         lines.append("Things we are assuming until you tell us otherwise: " + "; ".join(
-            "%s (we assume: %s)" % (render.plain(g["what"]), render.plain(g["default"])) for g in gaps))
+            "%s, where we assume: %s" % (render.plain(g["what"]), render.plain(g["default"])) for g in gaps))
     else:
         lines.append("There is nothing we are assuming that you have not confirmed.")
     dated = sorted(x["as_of"] for x in costs.values() if x.get("as_of") and x["option"] in active)
