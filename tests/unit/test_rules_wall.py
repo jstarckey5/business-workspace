@@ -440,10 +440,12 @@ class CodexKeepsOsTests(World):
         self.assertEqual(codex_adapter.build_config(self.wall("admin"), self.c.root, cfg={}, tmp_dir=self.tmp / "t")["web_search"],
                          "disabled")
 
-    def test_the_sealed_room_stays_refused_for_codex(self):
+    def test_the_sealed_room_is_offered_for_codex_behind_the_probes_and_research_is_not(self):
+        """WP6: the adapter no longer refuses the room by constant (the launch gate asks the probe record: tests/unit/test_codex_launch.py)."""
         from bwlib import claude_adapter as ca, codex_adapter
+        codex_adapter.check_profile("room")
         with self.assertRaises(ca.AdapterError):
-            codex_adapter.check_profile("room")
+            codex_adapter.check_profile("research")
 
 
 class DoctorEnforcementTests(World):

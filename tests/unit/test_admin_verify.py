@@ -70,6 +70,12 @@ class VerifyClaimsTests(support.TempCase):
         self.assertEqual(rc, approve.EXIT_AGENT)
         self.assertEqual(self.runs(), [])
 
+    def test_relay_pricing_is_deferred_and_says_so(self):
+        """specs/later.md: the pricing history is filled by hand until the relay is built with 09b."""
+        rc = approve.run_admin(["relay-pricing"], self.w.deps())
+        self.assertEqual(rc, approve.EXIT_USAGE)
+        self.assertIn("not built yet (spec 09b", self.w.err.getvalue())
+
     def test_without_an_injected_model_and_without_a_recorded_claude_it_refuses(self):
         deps = self.w.deps()
         deps.config_dir = self.tmp / "no config here"

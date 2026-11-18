@@ -66,10 +66,14 @@ def cmd_vendor(argv):
 
 
 def cmd_doctor(argv):
-    known = {"--skip-tests", "--online"}
-    if any(a not in known for a in argv):
-        print("usage: eng doctor [--skip-tests] [--online]", file=sys.stderr)
+    known = {"--skip-tests", "--online", "--install-wall", "--replace"}
+    if any(a not in known for a in argv) or ("--replace" in argv and "--install-wall" not in argv) or (
+            "--install-wall" in argv and any(a not in ("--install-wall", "--replace") for a in argv)):
+        print("usage: eng doctor [--skip-tests] [--online] | eng doctor --install-wall [--replace]", file=sys.stderr)
         return 2
+    if "--install-wall" in argv:
+        # person only: the guarded admin task (sentinel, ancestry, terminal, typed confirmation); never part of a plain doctor run
+        return approve.run_admin(["install-wall"] + (["--replace"] if "--replace" in argv else []), approve.default_deps())
     return doctor.run(skip_tests="--skip-tests" in argv, online="--online" in argv)
 
 
@@ -185,6 +189,13 @@ def cmd_admin(argv):
 def cmd_open(argv):
     """`eng open` (spec 04b): resolve the room as the human, sync, print STATUS, launch the locked session."""
     return launcher.run(argv, launcher.default_deps())
+
+
+def cmd_agents(argv):
+    """`eng agents check [codex] [--force]` runs (or reuses) the model-free probes that decide whether Codex may start in a client
+    room; `eng agents status [codex]` prints the stored result (WP6, bwlib/agentprobes.py)."""
+    from . import agentprobes
+    return agentprobes.main(argv, paths.tool_root(), _tools_config(), paths.config_dir(), sys.stdout, sys.stderr)
 
 
 def cmd_pre_push(argv):
@@ -518,7 +529,7 @@ def cmd_audit(argv):
 
 def main(argv):
     if not argv or argv[0] in ("-h", "--help"):
-        print("usage: eng <--version | doctor [--skip-tests] [--online] | test [--unit|--integration|--agent|--all] | vendor [--check|--write] | check-staged | status [piece] | intake <file>|--paste [--to <folder>] | index build [<folder>] | brain context|lookup|check|skills | subprocessors --check|--write|--schedule | backup create|verify|restore | audit [--budgets|--no-record] | open [<alias>] [<phase>] [--free] | new [--synthetic] | approve [forms] | admin repin|room-baseline | close [--checkpoint|--for-review] [--trap L] [--away D [--delegate W]] | repin>")
+        print("usage: eng <--version | doctor [--skip-tests] [--online|--install-wall [--replace]] | test [--unit|--integration|--agent|--all] | vendor [--check|--write] | check-staged | status [piece] | intake <file>|--paste [--to <folder>] | index build [<folder>] | brain context|lookup|check|skills | subprocessors --check|--write|--schedule | backup create|verify|restore | audit [--budgets|--no-record] | open [<alias>] [<phase>] [--free] [--agent claude|codex] | agents check|status [codex] | new [--synthetic] | approve [forms] | admin repin|room-baseline | close [--checkpoint|--for-review] [--trap L] [--away D [--delegate W]] | repin>")
         return 0 if argv else 2
     if argv[0] == "--version":
         print("business-workspace eng %s" % VERSION)
@@ -528,7 +539,8 @@ def main(argv):
              "setup-record": cmd_setup_record, "repin": cmd_repin, "engctl": engctl.main, "config-get": cmd_config_get,
              "pieces": cmd_pieces, "subprocessors": cmd_subprocessors, "backup": cmd_backup, "status": cmd_status, "intake": cmd_intake, "index": cmd_index,
              "brain": cmd_brain, "audit": cmd_audit, "approve": cmd_approve,
-             "admin": cmd_admin, "close": cmd_close, "open": cmd_open, "new": cmd_new, "pre-push": cmd_pre_push}
+             "admin": cmd_admin, "close": cmd_close, "open": cmd_open, "new": cmd_new, "pre-push": cmd_pre_push,
+             "agents": cmd_agents}
     if argv[0] not in verbs:
         print("eng: unknown verb %r. Next: eng --help" % argv[0], file=sys.stderr)
         return 2

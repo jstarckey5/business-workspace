@@ -54,7 +54,7 @@ USAGE = """usage: eng approve [--to <folder>] [<review/person/id>]
 
 UNBUILT_ADMIN = {"convert-prospect": "08b", "new-piece": "06", "split-piece": "06", "retire-piece": "06",
                  "archive": "11", "migrate": "11", "adopt": "11", "promote": "10",
-                 "relay-note": "08b", "relay-story": "09b", "install-wall": "02a (the owner runs it after 07d)",
+                 "relay-note": "08b", "relay-story": "09b", "relay-pricing": "09b (deferred: the pricing history is filled by hand)",
                  "eval": "10", "update": "10", "check": "10"}
 
 
@@ -667,6 +667,17 @@ def _repin(deps):
     print("pinned.", file=deps.out)
 
 
+def _install_wall(rest, deps):
+    """`eng admin install-wall [--replace]` (= `eng doctor --install-wall`): the owner's project wall, after the real-data gate."""
+    from . import wallinstall
+    try:
+        lines = wallinstall.install(rest, deps)
+    except wallinstall.WallError as e:
+        raise Refusal(str(e), e.code) from None
+    for line in lines:
+        print(line, file=deps.out)
+
+
 def _room_baseline(rest, deps):
     """`eng admin room-baseline [--to <room folder>]`: make the room's `.claude/` equal the committed baseline (settings
     template plus the clients playbooks). The pre-launch check refuses any other content; this is the refresh (spec 07a)."""
@@ -716,7 +727,7 @@ def _verify_claims(rest, deps):
 
 
 def run_admin(argv, deps):
-    """`eng admin <task>`: terminal-only platform tasks. `repin` (02a) and `room-baseline` (07a) are built; `erase-contact` was removed on purpose (WP5, D1); the rest name their spec."""
+    """`eng admin <task>`: terminal-only platform tasks. `repin` (02a), `room-baseline` (07a) and `install-wall` (07d) are built; `erase-contact` was removed on purpose (WP5, D1); the rest name their spec."""
     code = _guard(deps)
     if code is not None:
         return code
@@ -730,6 +741,8 @@ def run_admin(argv, deps):
         return _run(lambda: _room_baseline(rest, deps), deps)
     if task == "verify-claims":
         return _run(lambda: _verify_claims(rest, deps), deps)
+    if task == "install-wall":
+        return _run(lambda: _install_wall(rest, deps), deps)
     if task in REMOVED_ADMIN:
         why, runbook = REMOVED_ADMIN[task]
         print("eng admin %s: removed. %s Next: read %s" % (task, why, runbook), file=deps.err)
@@ -737,7 +750,7 @@ def run_admin(argv, deps):
     if task in UNBUILT_ADMIN:
         print("eng admin %s: not built yet (spec %s). Next: eng admin repin" % (task, UNBUILT_ADMIN[task]), file=deps.err)
         return EXIT_USAGE
-    print("usage: eng admin repin | eng admin room-baseline [--to <room folder>] | eng admin verify-claims [--to <room folder>]"
-          "   (other tasks arrive with their specs)",
+    print("usage: eng admin repin | eng admin room-baseline [--to <room folder>] | eng admin install-wall [--replace] | "
+          "eng admin verify-claims [--to <room folder>]   (other tasks arrive with their specs)",
           file=deps.err)
     return EXIT_USAGE

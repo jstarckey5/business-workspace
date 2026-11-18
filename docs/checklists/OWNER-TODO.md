@@ -56,7 +56,12 @@ Nothing here has been run by the builder.
 - **R3. Optional, per machine: raise one profile to the OS sandbox.** Put `"enforce": {"room": "os"}` in the per-machine `tools.json`, relaunch, and confirm the session shows sandboxed behaviour (a shell write outside the room fails with `Operation not permitted`). Remove the key to go back. The opt-in kernel tests: `BW_KERNEL_TESTS=1 ./machinery/bin/eng test --integration`.
 
 ## Spec 07d (the real-data gate; built, awaiting the owner; nothing marked done)
+See `docs/checklists/07d.md`: counsel and the open questions, the subprocessor register (confirm each vendor's terms), the first real backup and the restore test, the secrets scan in a throwaway clone, the week-one guide on the practice client, the engagement letter, the items that are NOT built (seal conformance 02c, O-11), and, last, the gate line and `eng doctor --install-wall` (item 8). Real data stays out until the gate line is written in `docs/decisions.md`.
+
 See `docs/checklists/07d.md`: counsel and the open questions, the subprocessor register (confirm each vendor's terms), the first real backup and the restore test, the secrets scan in a throwaway clone, the week-one guide on the practice client, the engagement letter, and the items that are NOT built (`install-wall`, seal conformance 02c, O-11). Real data stays out until the last line of that checklist is written in `docs/decisions.md`.
 
 ## Spec 07b (options and prices; built, awaiting the owner; nothing marked done)
 See `docs/checklists/07b.md`: write `rates.yaml` in the sealed repo (the rate band), confirm a domain list with `eng approve --domains`, the first real page fetch with `engctl snapshot`, a page you save yourself with `eng intake --snapshot` (terminal-only), the verifier `eng admin verify-claims` (the first scripted headless call, O-3 first), the two attestations, reading the options pack, the late-information check, and **item 9: one real client pack, the owner's stop rule before 07c starts.** After the merge run `eng admin room-baseline` for each room, `eng brain skills --write` in each piece and `eng admin repin`.
+
+## WP6 (Codex parity; built, owner-run items listed)
+See `docs/checklists/OWNER-TODO-WP6.md`: the first local probe run (`eng agents check codex`, no model), the first Codex room launch in the practice room, and the real-session confirmations mapped to `docs/checklists/01b.md` items 1, 2, 4, 7, 8 and 9. Codex room launches are gated by the local probes, not by those items; they stay listed as unconfirmed.
