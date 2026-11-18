@@ -50,7 +50,7 @@ Do this on a **fresh mirror clone**, never in a working clone.
 ## 7. Check
 1. Re-run the step 3 search over every clone (both operators), every derived file and, if you can, every backup: zero hits for each string. A hit is fixed or becomes residue.
 2. `./machinery/bin/eng doctor` and `./machinery/bin/eng status` pass in both clones; the other rooms open.
-3. A drill that proves the whole procedure on a throwaway pair of clones with a synthetic room (zero hits in all refs, both clones and the bundle) is part of the first quarterly drills (spec 11); run it once before the first real room is deleted.
+3. The drill that proves the whole procedure on a throwaway pair of clones with a synthetic room (zero hits in all refs, both fresh clones and the bundle; a clone from before the purge recognised by the epoch) is `eng test -k deletion_drill` (`tests/unit/test_deletion_drill.py`, spec 11 T22 and T14b; it uses `git filter-branch` where this runbook names `git filter-repo`, which is not installed here). Run it every quarter (`eng drills`) and once before the first real room is deleted; the same drill by hand on the real clones is owner-run (`docs/checklists/11.md`).
 
 ## 8. Record
 Write one line in `docs/decisions.md` of the main repo: the opaque room id, the date, who did it, which of steps 1 to 7 were done, the **epoch** (the purged SHAs of step 4.3, so a clone made before the purge can be recognised and discarded), the residue and its end date, and whether a force-push happened. No name, no address.
@@ -59,7 +59,7 @@ Write one line in `docs/decisions.md` of the main repo: the opaque room id, the 
 Delete the scratch file of search strings, the mirror clones and the expressions file. Lift the freeze and tell the other operator in writing.
 
 ## What this runbook cannot do
-- **Stop a stale clone from pushing old history back.** The planned pre-push check that refused any commit descending from a purged SHA was not built. The other operator re-cloning (step 5) is the protection; a clone made before the purge must be deleted, and the SHAs in step 8 are how you recognise it.
+- **Stop a stale clone from pushing old history back.** The planned pre-push check that refused any commit descending from a purged SHA was not built. The other operator re-cloning (step 5) is the protection; a clone made before the purge must be deleted, and the SHAs in step 8 are how you recognise it: in a clone, `git cat-file -e <purged sha>^{commit}` succeeds (exit 0) only if that clone still holds the old history, and fails in a fresh one (`tests/unit/test_deletion_drill.py` runs this on synthetic clones).
 - **Reach copies outside the workspace** that you do not control (a vendor's logs, a client's own copy, a forwarded mail, an agent vendor's retention).
 - **Prove deletion on GitHub's side.** Support can purge cached views and unreachable objects; the platform's retention is outside the workspace.
 

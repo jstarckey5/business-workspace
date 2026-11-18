@@ -100,16 +100,24 @@ def _real_homes():
     return homes
 
 
+def _fold(p):
+    """Absolute, symlinks resolved (so a link into a credential folder is seen) and case-folded (APFS ignores case by default, so
+    `.Codex` is `.codex`). Over-refusing on a case-sensitive volume is harmless."""
+    return os.path.realpath(os.path.abspath(str(p))).casefold()
+
+
 def refuse_real_dir(path):
-    """LocalRunError if `path` is, or is inside, a real home's credential or config folder (or is the home itself)."""
-    p = os.path.abspath(str(path))
+    """LocalRunError if `path` is, or is inside, a real home's credential or config folder (or is the home itself), whatever its
+    spelling: a symlink, a case variant. Resolving a path stats the path itself and its parents only; nothing is listed."""
+    p = _fold(path)
     for home in _real_homes():
-        if p == home:
-            raise LocalRunError("REFUSED: %s is the real home folder" % p)
+        h = _fold(home)
+        if p == h:
+            raise LocalRunError("REFUSED: %s is the real home folder" % path)
         for part in PROTECTED_PARTS:
-            guarded = os.path.join(home, part)
+            guarded = os.path.join(h, part.casefold())
             if p == guarded or p.startswith(guarded + os.sep):
-                raise LocalRunError("REFUSED: %s is inside a real configuration or credential folder" % p)
+                raise LocalRunError("REFUSED: %s is inside a real configuration or credential folder" % path)
 
 
 def lab_env(home, codex_home):

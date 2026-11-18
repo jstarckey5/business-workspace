@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 from . import (VERSION, approve, audit, brain, budgets, checks, clock, close, container, contextmd, controlfiles,
-               crm, doctor, engctl, identifiers, index, intake, jsonio, launcher, maintenance, memory, outreachboard, paths,
+               crm, doctor, engctl, identifiers, index, intake, jsonio, launcher, maintenance, memory, ops, outreachboard, paths,
                people, pieces, pin, prepush, records, scan, sentinel, skillsgen, status, tools, vendorsums)
 
 GIT_FALLBACK = "/usr/bin/git"
@@ -186,6 +186,12 @@ def cmd_admin(argv):
     return approve.run_admin(argv, approve.default_deps())
 
 
+def cmd_drills(argv):
+    """`eng drills [record <deletion|review>]` (spec 11): the quarterly drills, when each was last done and how; a person records
+    the two that no command proves (the restore drill is recorded by `eng backup restore`)."""
+    return ops.drills_main(argv, state_dir=paths.state_dir())
+
+
 def cmd_open(argv):
     """`eng open` (spec 04b): resolve the room as the human, sync, print STATUS, launch the locked session."""
     return launcher.run(argv, launcher.default_deps())
@@ -281,7 +287,7 @@ def cmd_status(argv):
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(targets)) as pool:
         fresh = dict(zip(targets, pool.map(status.freshness_line, targets.values())))
     out = ["STATUS BOARD %s (you are %s)" % (today.isoformat(), me), "workspace: " + fresh[""],
-           status.maintenance_line(paths.state_dir(), today)]
+           status.maintenance_line(paths.state_dir(), today)] + ops.lines(paths.state_dir(), today)
     detail = []
     for pid, _repo, dest in rows:
         if wanted is not None and pid != wanted:
@@ -551,7 +557,7 @@ def cmd_audit(argv):
 
 def main(argv):
     if not argv or argv[0] in ("-h", "--help"):
-        print("usage: eng <--version | doctor [--skip-tests] [--online|--install-wall [--replace]] | test [--unit|--integration|--agent|--all] | vendor [--check|--write] | check-staged | status [piece] | intake <file>|--paste [--to <folder>] | index build [<folder>] | brain context|lookup|check|skills | subprocessors --check|--write|--schedule | backup create|verify|restore | audit [--budgets|--no-record] | open [<alias>] [<phase>] [--free] [--agent claude|codex] | agents check|status [codex] | new [--synthetic] | approve [forms] | admin repin|room-baseline | close [--checkpoint|--for-review] [--trap L] [--away D [--delegate W]] | repin>")
+        print("usage: eng <--version | doctor [--skip-tests] [--online|--install-wall [--replace]] | test [--unit|--integration|--agent|--all] | vendor [--check|--write] | check-staged | status [piece] | intake <file>|--paste [--to <folder>] | index build [<folder>] | brain context|lookup|check|skills | subprocessors --check|--write|--schedule | backup create|verify|restore | drills [record deletion|review] | audit [--budgets|--no-record] | open [<alias>] [<phase>] [--free] [--agent claude|codex] | agents check|status [codex] | new [--synthetic] | approve [forms] | admin repin|room-baseline | close [--checkpoint|--for-review] [--trap L] [--away D [--delegate W]] | repin>")
         return 0 if argv else 2
     if argv[0] == "--version":
         print("business-workspace eng %s" % VERSION)
@@ -559,7 +565,7 @@ def main(argv):
     tools.apply_gh_config_dir()
     verbs = {"check-staged": cmd_check_staged, "test": cmd_test, "vendor": cmd_vendor, "doctor": cmd_doctor,
              "setup-record": cmd_setup_record, "repin": cmd_repin, "engctl": engctl.main, "config-get": cmd_config_get,
-             "pieces": cmd_pieces, "subprocessors": cmd_subprocessors, "backup": cmd_backup, "status": cmd_status, "intake": cmd_intake, "index": cmd_index,
+             "pieces": cmd_pieces, "subprocessors": cmd_subprocessors, "backup": cmd_backup, "drills": cmd_drills, "status": cmd_status, "intake": cmd_intake, "index": cmd_index,
              "brain": cmd_brain, "audit": cmd_audit, "approve": cmd_approve,
              "admin": cmd_admin, "close": cmd_close, "open": cmd_open, "new": cmd_new, "pre-push": cmd_pre_push,
              "agents": cmd_agents}
