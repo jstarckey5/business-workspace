@@ -78,16 +78,35 @@ def purge_if_dirty(state_dir, dirs):
     return True
 
 
-def before_launch(state_dir, profile, dirs, live_sessions):
+def before_launch(state_dir, profile, dirs, live_sessions, agents_running=None):
     """Purge a dirty tree when nobody else is running, then mark it dirty again for a room, CRM or outreach session.
-    `live_sessions` is a callable returning the live launcher sessions, or None when it cannot tell (the process table cannot be
-    read): then the purge is skipped, because a concurrent session cannot be ruled out. Returns "purged", "marked" or None."""
+    `live_sessions` is a callable returning the live LAUNCHER sessions, or None when it cannot tell (the process table cannot be
+    read): then the purge is skipped, because a concurrent session cannot be ruled out. `agents_running` (round 3, m1) is a
+    callable returning the pids of agent processes of this user that the launcher did NOT start (a plain `claude` the person
+    runs shares `/tmp/claude-<uid>` too), or None when it cannot tell: any of those, or None, also skips the purge. Returns
+    "purged", "marked" or None."""
     purged = False
     if is_dirty(state_dir):
         others = live_sessions()
-        if others is not None and not others:
+        agents = agents_running() if agents_running is not None else []
+        if others is not None and not others and agents is not None and not agents:
             purged = purge_if_dirty(state_dir, dirs)
     if profile in SEALED_OR_BPRIME:
         mark_dirty(state_dir)
         return "marked"
     return "purged" if purged else None
+
+
+def running_agents():
+    """Pids of agent processes (`claude`, `codex`) running for this user right now, by name and by executable identity
+    (`procs`), or None when the process table cannot be read. This process is not one (the launcher has not exec'd yet)."""
+    from . import procs
+    try:
+        tbl = procs.table()
+        try:
+            idents = procs.identities([pid for pid, (_pp, name) in tbl.items() if not procs.agent_name(name)])
+        except OSError:
+            idents = {}
+        return sorted(pid for pid in procs.agent_pids(tbl, idents) if pid != os.getpid())
+    except OSError:
+        return None

@@ -330,8 +330,7 @@ class BashRuleFormTests(World):
     def test_the_own_room_a_sibling_and_a_non_path_use_are_not_stopped(self):
         rules = self.rules("room")
         own = self.c.sealed / "rm_0001"
-        for cmd in ('cat "%s/notes.md"' % own, 'ls "%s"' % own, "echo rm_0002", 'echo "%s"' % self.c.sealed.name,
-                    'cd "%s" && ls' % own):
+        for cmd in ('cat "%s/notes.md"' % own, 'ls "%s"' % own, 'echo "%s"' % self.c.sealed.name, 'cd "%s" && ls' % own):
             self.assertFalse(stopped(rules, cmd), cmd)
         self.assertFalse(stopped(self.rules("free"), 'cat "%s/README.md"' % self.c.root))
 
@@ -339,17 +338,20 @@ class BashRuleFormTests(World):
         """The owner's accepted limit (DESIGN 2.4): a rule does not see a path that is built at run time, a relative spelling after
         a `cd`, a glob over the room ids, or an interpreter that decodes the path. These are NOT stopped, and this test says so."""
         rules = self.rules("room")
-        for cmd in ('cd "%s" && cat rm_0002/notes.md' % self.c.sealed, 'cat "%s"/rm_000[2]/notes.md' % self.c.sealed,
-                    'cat "%s"/rm_*/notes.md' % self.c.sealed, 'P=rm_0002; cat "%s/$P/notes.md"' % self.c.sealed,
+        # (round 3: `cd <parent> && cat rm_0002/notes.md` is now stopped, by the bare opaque id: `echo rm_0002` is a known false stop)
+        self.assertTrue(stopped(rules, 'cd "%s" && cat rm_0002/notes.md' % self.c.sealed))
+        for cmd in ('cat "%s"/rm_000[2]/notes.md' % self.c.sealed,
+                    'cat "%s"/rm_*/notes.md' % self.c.sealed, 'P=rm_000; cat "%s/${P}2/notes.md"' % self.c.sealed,
                     "python3 -c \"import base64;open(base64.b64decode('L3gv').decode())\"",
-                    "git -C '%s' show HEAD:rm_0002/notes.md" % self.c.sealed):      # the room's history holds every room: `git` is name-denied there
+                    "git -C '%s' show HEAD:rm_000$((1+1))/notes.md" % self.c.sealed):    # a built id; `git` is name-denied in a room anyway
             self.assertFalse(stopped(rules, cmd), cmd)
 
     def test_the_form_is_the_one_substring_form_and_never_the_two_that_the_live_probe_found_weak(self):
         r, _ = bashrules.read_rules(["/a b/rm_0002"])
         self.assertEqual(r, ["Bash(*/a b/rm_0002*)"])
         for rule in self.rules("free") + self.rules("room"):
-            self.assertNotIn('*"', rule)                 # the double-quote-inside form stopped only the double-quoted spelling
+            if '"$HOME"' not in rule and '"${HOME}"' not in rule:       # (those two target exactly the spelling `"$HOME"/.ssh`)
+                self.assertNotIn('*"', rule)             # the double-quote-inside form stopped only the double-quoted spelling
             self.assertNotRegex(rule, r'^Bash\((cat|head|tail|grep) "')       # the command-specific form matched nothing
 
     def test_a_path_that_a_rule_cannot_hold_gets_no_bash_rule_and_is_listed(self):
@@ -373,7 +375,7 @@ class BashRuleFormTests(World):
     def test_the_home_spellings_are_added_only_for_paths_under_the_home(self):
         r, _ = bashrules.read_rules(["/Users/x/.ssh", "/etc/y"], home="/Users/x")
         self.assertEqual(sorted(r), sorted(["Bash(*/Users/x/.ssh*)", "Bash(*~/.ssh*)", "Bash(*$HOME/.ssh*)", "Bash(*${HOME}/.ssh*)",
-                                            "Bash(*/etc/y*)"]))
+                                            'Bash(*"$HOME"/.ssh*)', 'Bash(*"${HOME}"/.ssh*)', "Bash(*/etc/y*)"]))
 
     def test_every_rule_is_one_line_with_balanced_parentheses_and_the_list_stays_a_sane_size(self):
         for name in PROFILES:

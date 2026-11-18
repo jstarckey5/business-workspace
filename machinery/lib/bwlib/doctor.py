@@ -10,7 +10,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import (agentsmd, claude_adapter, clock, controlfiles, maintenance, paths, pieces, policy, prepush, procs, runner,
+from . import (agentsmd, claude_adapter, clock, controlfiles, gitconfigcheck, maintenance, paths, pieces, policy, prepush, procs, runner,
                sessions, tools, vendorsums)
 
 GIT_FALLBACK = "/usr/bin/git"
@@ -123,6 +123,17 @@ def check_identity(rep, root, cfg, repos):
         if not hp or os.path.realpath(os.path.join(str(d), hp)) != os.path.realpath(str(root / ".githooks")):
             rep.fail("git hooks path in %s is not the main repo's hooks (a commit there would skip the scan)" % label,
                      "./setup.sh")
+
+
+def check_git_config(rep, cfg, repos):
+    """Round 3 of the cold review (M5): the repo-local git config of every repo must hold nothing that runs code or sends
+    credentials but what this project set (`gitconfigcheck`); the isolated `gh` credential helper is accepted."""
+    for label, d in repos:
+        found = gitconfigcheck.problems(d, (cfg or {}).get("gh_config_dir"))
+        for f in found:
+            rep.fail("git config of %s: %s" % (label, f), "inspect .git/config in %s yourself and remove the setting" % label)
+        if not found:
+            rep.ok("git config of %s holds no setting that runs code or sends credentials" % label)
 
 
 def check_hooks(rep, root, cfg):
@@ -581,6 +592,7 @@ def run(root=None, skip_tests=False, online=False):
         check_hooks(rep, root, cfg)
         cloned = check_pieces(rep, root, cfg)
         check_identity(rep, root, cfg, [("the main repo", root)] + cloned)
+        check_git_config(rep, cfg, [("the main repo", root)] + cloned)
         if cfg.get("commit_email"):
             hook_proof(rep, root, cfg)
         repos = [("the main repo", root)] + cloned

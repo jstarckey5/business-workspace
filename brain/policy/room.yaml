@@ -52,7 +52,8 @@
     "mail",
     "sendmail",
     "mutt",
-    "mailx"
+    "mailx",
+    "gh"
   ],
   "web": "yes",
   "connectors": "none",

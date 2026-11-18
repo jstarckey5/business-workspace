@@ -34,7 +34,7 @@ Every test has **one owner spec** (where it is written and made to pass; a few r
 | T19 COI derivation, class relabel rejected | 07c | | |
 | T20 `raw_policy` hook (07a builds the enforcing hook) | 07a | | |
 | T21 reuse level L2 refused; withdrawal lists dependents | 10 | | |
-| T22a deletion drill basics; CRM erasure: the contact-erasure runbook check (handoff D1, WP5), or the drill with history purge if WP5 is not built | 07d | 11 | |
+| T22a room deletion: the delete-room runbook check (owner-approved, no verb); CRM erasure: the contact-erasure runbook check (handoff D1, WP5), or the drill with history purge if WP5 is not built | 07d | 11 | |
 | T22 deletion drill (full runbook, epoch recovery) | 11 | | |
 | T23 STATUS.md delivery; compaction (interactive part: 01c) | 07a | 11 | per agent |
 | T24 headless result success definition | 07c | | |
@@ -85,6 +85,11 @@ Every test has **one owner spec** (where it is written and made to pass; a few r
 | T36 Support loop: `fix`, `change` and `question` route correctly; over-retainer warns; monthly numbers equal the items (CR-15) | 07g | | n/a |
 | T37 handover guide: same scan as the playbook; an image without a confirmed description is refused; optional (CR-19) | 07e | 07f | n/a |
 | T38 retro reads client feedback as ordinary inputs; G9 warns without it; actuals reach the pricing history anonymously (CR-16, CR-11) | 10 | | n/a |
+| T39 secrets policy: a credential or key file and a mailbox export are found by name (case, Unicode, oversize), a content token still is; an exact path-and-hash allow entry lets a fixture through | 07d | | n/a |
+| T40 encrypted backup: no plaintext, no passphrase on argv or in the environment, MAC before decrypt (wrong passphrase, flipped, truncated, swapped, missing files, edited or weakened manifest refused), whole-or-nothing generation, restore only into a fresh folder, fsck and record validation of the restored repositories | 07d | 11 | n/a |
+| T41 subprocessor register and client disclosure schedule: schema and plain-text rules, only parties that touch client material, "How sure we are" per party, the committed register equals the generator's output | 07d | 11 | n/a |
+| T42 operator documents (week-one guide, PR review checklist, how to run the tests, engagement-letter checklist, the owner checklist): exist, say what the spec names, every `eng` command they name is a real verb; the live run on the practice client is owner-run | 07d | 12 | n/a |
+| T43 a real room without `contract_ref` and `letter_ref`: G0 FAILS (warn severity) and the client playback is held back (G2P, block, CR-10; also in the renderer); a synthetic room and `eng new` while creating only warn; an unreadable registry is G0's finding, not a second block | 07d | 07a | n/a |
 
 A test that cannot run in its owner's phase is a plan bug: report it in `specs/NEXT.md`. `specs/00-index.md` order decides "before" and "after".
 

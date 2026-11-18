@@ -113,6 +113,34 @@ class G0Tests(unittest.TestCase):
         self.assertIn("contract_ref", joined)
         self.assertIn("letter_ref", joined)
 
+    def test_a_real_room_without_a_contract_or_a_letter_ref_fails_g0(self):
+        """07d: G0 requires `letter_ref` (and `contract_ref`) for a room that is not synthetic: a block, not a warning."""
+        for missing in ("letter_ref", "contract_ref"):
+            refs = {"contract_ref": "c-1", "letter_ref": "l-1"}
+            refs.pop(missing)
+            fail, warn = rooms.g0(entry(synthetic=False, **refs), PEOPLE)
+            self.assertEqual(len(fail), 1, missing)
+            self.assertIn(missing, fail[0])
+            self.assertIn("Next:", fail[0])
+            self.assertEqual(warn, [], missing)
+        fail, _warn = rooms.g0(entry(synthetic=False), PEOPLE)
+        self.assertEqual(len(fail), 2)
+
+    def test_a_real_room_with_both_refs_passes_and_a_blank_ref_counts_as_missing(self):
+        self.assertEqual(rooms.g0(entry(synthetic=False, contract_ref="c-1", letter_ref="l-1"), PEOPLE), ([], []))
+        fail, _warn = rooms.g0(entry(synthetic=False, contract_ref="c-1", letter_ref="   "), PEOPLE)
+        self.assertEqual(len(fail), 1)
+
+    def test_creating_a_real_room_only_warns_because_the_letter_may_not_exist_yet(self):
+        fail, warn = rooms.g0(entry(synthetic=False), PEOPLE, creating=True)
+        self.assertEqual(fail, [])
+        self.assertEqual(len(warn), 2)
+
+    def test_a_synthetic_room_still_only_warns(self):
+        fail, warn = rooms.g0(entry(synthetic=True), PEOPLE)
+        self.assertEqual(fail, [])
+        self.assertEqual(len(warn), 2)
+
     def test_refs_present_means_no_warning(self):
         fail, warn = rooms.g0(entry(contract_ref="c-1", letter_ref="l-1"), PEOPLE)
         self.assertEqual((fail, warn), ([], []))

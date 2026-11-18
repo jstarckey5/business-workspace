@@ -55,5 +55,8 @@ Nothing here has been run by the builder.
 - **R2. First real launch of a room with the rules-only wall, with decoy data.** Open the practice room (`eng open`); ask the session to read another room's decoy file with the Read tool and with `cat "<path>"`; both must be refused; ask it to read a CRM file (must work) and to fetch a public web page (must work). Report any spelling that gets through: it is the owner's accepted limit and is recorded, not fixed.
 - **R3. Optional, per machine: raise one profile to the OS sandbox.** Put `"enforce": {"room": "os"}` in the per-machine `tools.json`, relaunch, and confirm the session shows sandboxed behaviour (a shell write outside the room fails with `Operation not permitted`). Remove the key to go back. The opt-in kernel tests: `BW_KERNEL_TESTS=1 ./machinery/bin/eng test --integration`.
 
+## Spec 07d (the real-data gate; built, awaiting the owner; nothing marked done)
+See `docs/checklists/07d.md`: counsel and the open questions, the subprocessor register (confirm each vendor's terms), the first real backup and the restore test, the secrets scan in a throwaway clone, the week-one guide on the practice client, the engagement letter, and the items that are NOT built (`install-wall`, seal conformance 02c, O-11). Real data stays out until the last line of that checklist is written in `docs/decisions.md`.
+
 ## WP6 (Codex parity; built, owner-run items listed)
 See `docs/checklists/OWNER-TODO-WP6.md`: the first local probe run (`eng agents check codex`, no model), the first Codex room launch in the practice room, and the real-session confirmations mapped to `docs/checklists/01b.md` items 1, 2, 4, 7, 8 and 9. Codex room launches are gated by the local probes, not by those items; they stay listed as unconfirmed.
