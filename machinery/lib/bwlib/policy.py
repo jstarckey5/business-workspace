@@ -52,7 +52,11 @@ DERIVED_VIEWS = (".derived/index.json", ".derived/STATUS.md")
 # the marker that says what a folder IS (`kind`, `scope`): validate, `eng close` and pre-push decide from it which record
 # folders to look at, so no model session writes it (cold review, minor 10)
 CONTAINER_MARKER = ".bw-container.json"
-GIT_INTERNALS = (".git/refs", ".git/objects", ".git/packed-refs")
+# `.git/config`, `.git/hooks`, `.git/HEAD` and `.git/info` are here since round 3 of the cold review: a session that can edit
+# them plants a `core.hooksPath`, an `fsmonitor` or `sshCommand`, an alias or a hook that runs the next time the PERSON uses git.
+GIT_INTERNALS = (".git/refs", ".git/objects", ".git/packed-refs", ".git/config", ".git/hooks", ".git/HEAD", ".git/info")
+# the same names, as the substring a relative spelling carries (`echo x >> .git/config`): every profile
+GIT_NAME_SUBSTRINGS = (".git/config", ".git/hooks", ".git/HEAD", ".git/info")
 HUMAN_ACT = ("approvals", "client-events", "runs", "consent", "send-log")
 # `records/client-events` has no record type yet (07a); DESIGN 2.6 names the directory, so it is denied from the start
 ROOM_HUMAN_ACT = ("approvals", "client-events", "runs", "records/approvals", "records/client-events", "records/runs")
@@ -127,6 +131,7 @@ class Wall:
     rule_read_denies: list = field(default_factory=list)    # the paths rendered as `Read` deny rules, for every profile
     bash_read_paths: list = field(default_factory=list)     # the subset that also gets a Bash substring rule (not control-plane code)
     home: str = ""                              # for the `~` and `$HOME` spellings of a Bash path rule
+    root: str = ""                              # for the root-relative spellings of a Bash path rule (a free session works from here)
 
 
 def human_act_dirs(kind):
@@ -280,6 +285,10 @@ def generate(profile, env):
             add(deny_write, root / n, "extra-write-deny")
     for n in GIT_INTERNALS:
         add(deny_write, root / n, "git-internals")
+    if profile["sealed"] == "room":
+        # the sealed repo's own `.git` and a `.git` made inside the room (a nested repo carries its own config and hooks)
+        add(deny_write, sealed / ".git", "git-internals")
+        add(deny_write, sealed / env.room / ".git", "git-internals")
 
     # the list that is rendered as `Read` deny rules (every profile, both layers): the same paths as the sandbox's `denyRead`, except
     # that a room cannot express "deny the sealed repo, allow my room" as rules (a deny beats an allow), so it gets the other
@@ -319,7 +328,7 @@ def generate(profile, env):
                 bash_auto_allow=bool(profile["bash_auto_allow"]),
                 edit_deny_globs=list(wd.relative_globs), deny_write_globs=sorted(globs), write_protections=wd,
                 enforce=enforce, rule_read_denies=sorted(set(rule_reads)), bash_read_paths=sorted(set(bash_reads)),
-                home=_norm(home))
+                home=_norm(home), root=_norm(root))
     return wall
 
 
@@ -423,15 +432,28 @@ WRITER_RULE_CATEGORIES = ("control-plane", "extra-write-deny")
 
 def bash_path_rules(wall):
     """([Bash rules naming a path], [paths that cannot be put in a rule]) for a wall: a substring rule for every read-protected
-    path and for every write-protected path that no command has a reason to mention, and writer-command rules for the control
-    plane (`bashrules` has the verified form and its limits)."""
+    path and for every write-protected path that no command has a reason to mention, writer-command rules for the control
+    plane, the same in their root-relative spellings (a free or admin session works from the root), the credential stores by
+    bare name, the git internals by name, and, where the profile denies `gh` or `git push`, the commands that push
+    (`bashrules` has the verified form and its limits)."""
     reads = list(wall.bash_read_paths or wall.rule_read_denies or wall.tool_read_denies or wall.deny_read)
     writer_paths = [p for p in wall.deny_write if wall.categories.get(p) in WRITER_RULE_CATEGORIES]
     mention = reads + [p for p in wall.deny_write if p not in writer_paths]
     m_rules, m_bad = bashrules.read_rules(mention, wall.home)
     names = bashrules.INSTRUCTION_NAMES if (wall.edit_deny_globs or wall.deny_write_globs) else ()
     w_rules, w_bad = bashrules.writer_rules(writer_paths, wall.home, covered_by=mention, instruction_names=names)
-    return m_rules + w_rules, sorted(set(m_bad + w_bad))
+    rules = m_rules + w_rules
+    if wall.root:
+        rules += bashrules.relative_read_rules(mention, wall.root, ROOM_ID)
+        rules += bashrules.relative_writer_rules(writer_paths, wall.root)
+    if wall.home:
+        h = wall.home.rstrip("/")
+        rels = [q[len(h) + 1:] for q in reads if q.startswith(h + "/")]
+        rules += bashrules.credential_name_rules(rels)
+    rules += ["Bash(*%s*)" % n for n in GIT_NAME_SUBSTRINGS]
+    if any(c in ("gh", "git push") for c in wall.deny_commands):
+        rules += bashrules.network_rules() + bashrules.git_config_rules()
+    return list(dict.fromkeys(rules)), sorted(set(m_bad + w_bad))
 
 
 def bash_allow_rules(wall):

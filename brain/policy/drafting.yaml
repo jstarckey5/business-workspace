@@ -43,7 +43,8 @@
     "head",
     "tail",
     "ls",
-    "git"
+    "git",
+    "gh"
   ],
   "web": "yes",
   "connectors": "none",

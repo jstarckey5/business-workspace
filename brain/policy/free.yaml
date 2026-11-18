@@ -36,7 +36,9 @@
     "mail",
     "sendmail",
     "mutt",
-    "mailx"
+    "mailx",
+    "gh",
+    "git push"
   ],
   "web": "yes",
   "connectors": "none",

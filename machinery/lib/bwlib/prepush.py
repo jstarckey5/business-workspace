@@ -47,6 +47,10 @@ class Deps:
     collaborators: Optional[Callable] = None     # (owner, repo) -> [logins] or None; None: the real `gh` (GitHub remotes only)
     out: TextIO = field(default_factory=lambda: sys.stdout)
     err: TextIO = field(default_factory=lambda: sys.stderr)
+    # True when the push comes through `bw-push` (it sets BW_PUSH_VIA=bw-push for its `git push`). `main` is changed only by the
+    # owner's merge on GitHub and `bw-push` never pushes it, so a push of main WITHOUT the marker is refused (round 3, M1: a
+    # session's plain `git push origin HEAD:main` authenticates as the owner through the repo-local credential helper).
+    via_bw_push: bool = True
 
 
 class Block(Exception):
@@ -341,6 +345,10 @@ def check(remote, url, stdin_text, deps):
     msgs, blocked = [], []
     refs = parse_refs(stdin_text)
     for local_ref, local_sha, remote_ref, remote_sha in refs:
+        if remote_ref in ("refs/heads/main", "refs/heads/master") and not deps.via_bw_push:
+            blocked.append("%s is changed only by the owner's merge on GitHub, never by a push from this machine "
+                           "(`bw-push` never pushes it). wip/ and review/ branches go through machinery/bin/bw-push" % remote_ref)
+            continue
         if local_sha == ZERO:
             if remote_ref == "refs/heads/main":
                 blocked.append("deleting main on the remote is never done from here")
@@ -393,4 +401,5 @@ def default_deps():
         cfg = {}
     git = (cfg.get("git") or {}).get("path") or GIT_FALLBACK
     top = subprocess.run([git, "rev-parse", "--show-toplevel"], capture_output=True, text=True)
-    return Deps(root=root, repo=Path(top.stdout.strip() or os.getcwd()), git=git, cfg=cfg)
+    return Deps(root=root, repo=Path(top.stdout.strip() or os.getcwd()), git=git, cfg=cfg,
+                via_bw_push=os.environ.get("BW_PUSH_VIA") == "bw-push")

@@ -38,7 +38,8 @@ class PushWorld(support.TempCase):
         self.cfg = Path(self.env["BW_CONFIG_DIR"])
         self.cfg.mkdir(parents=True, exist_ok=True)
         self.marker = self.tmp / "marker file"
-        self.base_env = dict(self.env, BW_HOOK_MARKER=str(self.marker))
+        # every push that is meant to happen comes through bw-push, which sets this marker (the main-push tests need it)
+        self.base_env = dict(self.env, BW_HOOK_MARKER=str(self.marker), BW_PUSH_VIA="bw-push")
         self.push_env = self.base_env
 
     def clone(self, name, who, email):
@@ -69,6 +70,41 @@ class PushWorld(support.TempCase):
 
     def tools_json(self, **kw):
         (self.cfg / "tools.json").write_text(json.dumps(kw))
+
+
+class MainNeedsTheBwPushMarkerTests(PushWorld):
+    """Round 3 of the cold review, M1: a plain `git push origin HEAD:main` from a session authenticates as the owner through the
+    repo-local credential helper. The hook refuses `main` unless `bw-push` (which never pushes it) set its marker."""
+
+    def unmarked(self):
+        self.push_env = {k: v for k, v in self.base_env.items() if k != "BW_PUSH_VIA"}
+
+    def test_a_main_push_without_the_marker_is_refused_and_nothing_reaches_the_remote(self):
+        self.unmarked()
+        r = self.push()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("never by a push from this machine", r.stderr)
+        self.assertIn("bw-push", r.stderr)
+        self.assertIsNone(self.remote("main"))
+
+    def test_wip_and_review_pushes_without_the_marker_still_work(self):
+        self.unmarked()
+        for branch in ("wip/jacob/rm_0001", "review/jacob/rm_0001-aaaaaa", "feature-x"):
+            r = self.push(to=branch)
+            self.assertEqual(r.returncode, 0, (branch, r.stderr))
+            self.assertIsNotNone(self.remote(branch))
+
+    def test_deleting_main_without_the_marker_is_refused_too(self):
+        self.push()                                        # with the marker: main exists
+        self.unmarked()
+        r = support.run([support.GIT, "push", "-q", "origin", ":refs/heads/main"], cwd=self.repo, env=self.push_env)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIsNotNone(self.remote("main"))
+
+    def test_the_marker_alone_is_not_a_pass_the_integrity_checks_still_run(self):
+        """With the marker set, main goes on to the same integrity checks as before (the other tests of this module)."""
+        r = self.push()
+        self.assertEqual(r.returncode, 0, r.stderr)
 
 
 class PushPolicyTests(PushWorld):
