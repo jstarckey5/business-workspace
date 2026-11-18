@@ -151,6 +151,12 @@ class OutboundRuleTests(unittest.TestCase):
             self.assertIn("html-blocked", rules_of(self.check(body)), body)
         self.assertEqual(self.check("Rates fell < 5 and I <3 tidy data."), [])
 
+    def test_full_width_forms_and_html_entities_cannot_hide_a_link(self):
+        for body in ("See \uff48\uff54\uff54\uff50\uff53://evil.invalid/x now", "See https://\uff45vil.invalid/x now",
+                     "See &#104;ttps://evil.invalid/x now", "See https&colon;//evil.invalid/x now", "See evil\uff0einvalid/x now"):
+            self.assertIn("link-blocked", rules_of(self.check(body)), body)
+        self.assertEqual(self.check("Fish &amp; chips at https://prospect.invalid/a."), [])
+
     def test_a_zero_width_space_inside_a_url_cannot_smuggle_a_host_past_the_check(self):
         found = self.check("See https://prospect.invalid​.evil.invalid/x now")
         self.assertIn("odd-characters", rules_of(found))

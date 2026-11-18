@@ -33,7 +33,8 @@ class SkeletonTests(unittest.TestCase):
             self.assertEqual([f for f in files if f.startswith(d + "/") and not f.endswith(".gitkeep")], [], d)
 
     def test_nothing_but_the_skeleton_is_tracked_and_no_filed_input_or_send_record_is_committed(self):
-        allowed_top = {".bw-container.json", ".gitattributes", ".gitignore", "README.md"} | {d.split("/")[0] for d in DIRS}
+        generated = {"AGENTS.md", "CLAUDE.md", ".claude", ".agents"}                # written by eng brain skills --write (02b)
+        allowed_top = {".bw-container.json", ".gitattributes", ".gitignore", "README.md"} | {d.split("/")[0] for d in DIRS} | generated
         files = tracked(OUT)
         self.assertEqual({f.split("/")[0] for f in files} - allowed_top, set())
         self.assertEqual([f for f in files if f.startswith(("inputs/", "send-log/sl_"))], [])

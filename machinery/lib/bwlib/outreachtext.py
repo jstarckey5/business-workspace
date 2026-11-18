@@ -15,6 +15,7 @@ gates in front of that person:
   forms. Everything else is for the person who reads.
 Messages name the rule and a count, never the text that broke it (the text may be a prospect's words or a planted instruction).
 """
+import html
 import re
 import secrets
 import unicodedata
@@ -156,6 +157,9 @@ def outbound_problems(body, allowed_hosts, max_path=80):
     """[(rule, message)] for the outbound rules (DESIGN 8.3): https only, no query string or fragment, no remote image, no HTML,
     hosts on the allowlist, nothing invisible. `allowed_hosts` are domains (a host equal to one or below it passes)."""
     body = str(body)
+    odd = odd_characters(body)
+    # judge the text a reader or a mail client would see: width forms folded (a full-width host is a host) and entities decoded
+    body = unicodedata.normalize("NFKC", html.unescape(body))
     allowed = {h.lower() for h in allowed_hosts}
     found = []
 
@@ -163,7 +167,7 @@ def outbound_problems(body, allowed_hosts, max_path=80):
         if (rule, msg) not in found:
             found.append((rule, msg))
 
-    if odd_characters(body):
+    if odd:
         add("odd-characters", "the text holds invisible or control characters (they can hide part of a link)")
     if "![" in body:
         add("image-blocked", "an image is not allowed in a draft (no remote image, whatever the host)")

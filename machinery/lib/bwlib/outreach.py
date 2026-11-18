@@ -453,9 +453,3 @@ def assess(root, recs, *, people=None, today=None, crm_root=None, rules=None):
                     seen.add((rule, msg))
                     out.problems.append(P("warn", where("draft", did), "send blocked (%s): %s" % (rule, msg), blocks=False))
     return out
-
-
-def blockers_for(root, draft_id, recs, **kw):
-    """[(rule, message)] that stop `draft_id` being recorded as sent, from a fresh assessment. A draft that is already sent is
-    reported as such by the caller."""
-    return assess(root, recs, **kw).drafts[draft_id].blockers

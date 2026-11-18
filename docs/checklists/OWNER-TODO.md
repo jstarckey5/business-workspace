@@ -31,3 +31,5 @@ See `docs/checklists/08a.md`: the first `eng approve --consent` at a real termin
 ## Spec 07a (PR1 merged; owner-run, nothing marked done)
 Run `eng new` at a real terminal once; G1 attestation (`eng approve --attest G1`) and the first consent record (`eng intake --prep`, PR2) are owner-run. The checklist `docs/checklists/07a.md` arrives with PR6.
 
+## Spec 09a (built, awaiting owner verification; nothing marked done)
+See `docs/checklists/09a.md`: the first `eng approve --sent` at a real terminal (item 3), after the refusals in items 1 and 2 and before the unsubscribe in item 4. World built by `spikes/owner/make_approve_world.py` (its practice outreach folder now holds a draft that passes every send check; record a consent basis first, item 2). Nothing is sent by any step: no mail, no network, no real prospect.
