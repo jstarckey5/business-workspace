@@ -6,8 +6,8 @@ import sys
 from pathlib import Path
 
 from . import (VERSION, approve, audit, brain, budgets, checks, clock, close, coldreview, container, contextmd, crm, crmimport, doctor,
-               engctl, identifiers, index, intake, jsonio, launcher, maintenance, memory, paths, people, pieces, pin,
-               prepush, records, scan, sentinel, status, tools, vendorsums)
+               engctl, identifiers, index, intake, jsonio, launcher, maintenance, memory, outreachboard, paths, people, pieces,
+               pin, prepush, records, scan, sentinel, status, tools, vendorsums)
 
 GIT_FALLBACK = "/usr/bin/git"
 
@@ -302,6 +302,8 @@ def cmd_index(argv):
         path = index.write_atomic(target, index.INDEX_NAME, index.serialize(idx))
         if container.read(target).kind == "crm":
             crm.write_board(target, people=people.ids(paths.tool_root()))
+        elif container.read(target).kind == "outreach":
+            outreachboard.write_board(target, people=people.ids(paths.tool_root()))
     except (container.ContainerError, index.IndexWriteError, people.PeopleError, ValueError, OSError) as e:
         return _refusal("eng index", e, "run it in a container folder (one with .bw-container.json)")
     print("index: %d card(s) written to %s" % (len(idx["cards"]), os.path.join(index.DERIVED_DIR, path.name)))

@@ -339,9 +339,13 @@ def collect(root, kind=None, *, today=None, people=None, author_check=None, gate
         # every schema-valid consent entry takes part; one whose stamp failed cannot grant a basis (crm.consent_states)
         facts["consent"] = crm.consent_overview(loaded[0]["consent"], valid["contact"], crm.untrusted_consents(problems))
     else:
-        for d in valid["draft"].values():
-            facts["drafts"][d["state"]] = facts["drafts"].get(d["state"], 0) + 1
+        from . import outreach    # the draft gate: ready, blocked or sent by the checks, never by the record's own state (09a)
+        gate = outreach.assess(root, valid, people=people, today=today)
+        facts["drafts"] = gate.counts() if gate.drafts else {}
         facts["send_log"] = len(valid["send-log"])
+        facts["blocked_rules"] = gate.blocked_rules()
+        facts["ready"] = sorted((i, d.owner) for i, d in gate.drafts.items() if d.status == "ready")
+        facts["volume"], facts["volume_limit"], facts["crm_error"] = gate.volume, gate.limit, gate.crm_error
     for b in facts["work"].values():
         b["items"].sort(key=lambda i: (i["due"] or "9999-99-99", i["id"]))
         b["overdue"].sort(key=lambda i: (i["due"], i["id"]))
@@ -366,7 +370,7 @@ def counts(facts):
         "open_questions": len(facts["open_questions"]),
         "validation_errors": facts["validation"]["error"],
         "stages": dict(sorted(facts["stages"].items())),
-        "drafts": dict(sorted(facts["drafts"].items())),
+        "drafts": dict(facts["drafts"]),
         "gates": {g["id"]: g["state"] for g in facts["gates"]},
         "approvals_stale": sum(1 for a in facts["approvals"] if a["state"] in ("STALE", "EXPIRED")),
         "followups_due": len(facts["followups"]),
@@ -433,8 +437,14 @@ def render(facts, *, person=None, freshness=None, digest=None, review=(), limit=
         L.append("## DRAFTS")
     if kind == "outreach":
         d = facts["drafts"]
-        L.append("  " + (", ".join("%s %d" % (k, v) for k, v in sorted(d.items())) or "no drafts")
-                 + "; send-log entries %d" % facts["send_log"])
+        L.append("  " + (", ".join("%s %d" % kv for kv in d.items()) or "no drafts") + "; send-log entries %d" % facts["send_log"])
+        if facts["crm_error"]:
+            L.append("  %s" % facts["crm_error"])
+        for did, rules in sorted(facts["blocked_rules"].items())[:MAX_ITEMS]:
+            L.append("  blocked %s: %s" % (did, ", ".join(rules)))
+        if facts["volume"]:
+            L.append("  drafts created today (limit %d per owner): %s" % (facts["volume_limit"], ", ".join(
+                "%s %d/%d" % (o, n, facts["volume_limit"]) for o, n in sorted(facts["volume"].items()))))
     elif not work:
         L.append("  none")
     for p, b in sorted(work.items()):
@@ -503,6 +513,11 @@ def render(facts, *, person=None, freshness=None, digest=None, review=(), limit=
             if facts["open_questions"]:
                 wait.append("%d open client question(s): %s" % (len(facts["open_questions"]),
                                                                 " ".join(facts["open_questions"][:MAX_ITEMS])))
+        if kind == "outreach":
+            mine_ready = [i for i, owner in facts["ready"] if owner in ("", person)]
+            if mine_ready:
+                wait.append("drafts ready to read and send: " + " ".join(mine_ready[:MAX_ITEMS])
+                            + (" ..." if len(mine_ready) > MAX_ITEMS else ""))
         theirs = []
         for name in review:
             m = REVIEW_BRANCH.fullmatch(name)

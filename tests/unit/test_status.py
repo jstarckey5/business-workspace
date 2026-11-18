@@ -371,8 +371,10 @@ class OutreachBoardTests(support.TempCase):
         recfix.put(o, "draft", 3, state="reviewed")
         recfix.put(o, "send-log", 1)
         f = status.collect(o, today=D(2026, 11, 17), people=PEOPLE)
-        self.assertEqual(status.counts(f)["drafts"], {"draft": 1, "reviewed": 2})
-        self.assertIn("draft 1", status.render(f))
+        # 09a: ready, blocked or sent by the draft gate, never by the record's own `state`; with no CRM beside this folder every
+        # unsent draft is blocked (its contact cannot be resolved), and the draft with a send record is sent
+        self.assertEqual(status.counts(f)["drafts"], {"ready": 0, "blocked": 2, "sent": 1})
+        self.assertIn("ready 0, blocked 2, sent 1", status.render(f))
 
 
 class WriteTests(StatusCase):
