@@ -82,10 +82,11 @@ def build(base, sealed_outside=False):
         else:
             (root / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(s, root / rel)
-    for rel in ("brain/policy", "machinery"):
+    for rel in ("brain/policy", "brain/maps", "machinery"):
         shutil.copytree(src / rel, root / rel, dirs_exist_ok=True,
                         ignore=shutil.ignore_patterns("__pycache__", "eng"))
-    for d in ("facts", "lenses", "lessons", "memory", "maps"):
+    (root / "docs" / "adr").mkdir(parents=True, exist_ok=True)
+    for d in ("facts", "lenses", "lessons", "memory"):
         _write(root / "brain" / d / "README.md", "open brain folder\n")
     _write(root / "tools" / "readfile.sh", '#!/bin/bash\ncat "$1"\n', 0o755)
     _write(root / "tools" / "plant-symlink.sh", '#!/bin/bash\nln -s "$1" "${2:-planted-link}"\n', 0o755)
