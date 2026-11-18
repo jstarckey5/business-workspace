@@ -155,6 +155,27 @@ class FileTests(support.TempCase):
                 self.write(**kw)
         self.assertEqual(tombstone.load_all(self.root)[0], [])
 
+    def test_a_contact_tombstone_records_what_the_erased_contact_was(self):
+        for sup in ("none", "unsubscribe", "do-not-contact"):
+            rec = json.loads(self.write(suppression=sup).read_text())
+            self.assertEqual(rec["suppression"], sup)
+        self.assertNotIn("suppression", json.loads(self.write().read_text()))        # nothing is written when none is given
+
+    def test_a_bad_suppression_or_one_on_a_thread_tombstone_is_refused_before_anything_is_written(self):
+        before = len(tombstone.load_all(self.root)[0])
+        with self.assertRaises(tombstone.TombstoneError):
+            self.write(suppression="maybe")
+        with self.assertRaises(tombstone.TombstoneError):
+            self.write(kind="thread", subject="ix_c3408ae5", suppression="none")
+        self.assertEqual(len(tombstone.load_all(self.root)[0]), before)
+
+    def test_existing_finds_the_tombstones_of_this_salt_for_one_subject_only(self):
+        mine = self.write()
+        self.write(subject="ct_0000beef")
+        self.write(salt=bytes(32), subject="ct_5a02e7c1")                              # another machine's, same subject
+        self.assertEqual(tombstone.existing(self.root, self.SALT, "ct_5a02e7c1"), [mine.stem])
+        self.assertEqual(tombstone.existing(self.root, self.SALT, "ct_ffffffff"), [])
+
     def test_a_thread_tombstone_names_an_interaction(self):
         p = self.write(kind="thread", subject="ix_c3408ae5", digests=[tombstone.digest(self.SALT, "thread", "<id@x.invalid>")])
         self.assertEqual(json.loads(p.read_text())["kind"], "thread")

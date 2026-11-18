@@ -126,7 +126,7 @@ class IcsFormTests(RunCase):
         rc, out, err = self.run_form(["--ics", str(f), "--contact", CT, "--to", str(self.b)])
         self.assertEqual(rc, 0, err)
         r = json.loads(self.interactions()[0].read_text())
-        self.assertEqual((r["channel"], r["attendees_count"], r["thread_pointer"]), ("meeting", 2, cal.uid))
+        self.assertEqual((r["channel"], r["attendees_count"], r["thread_pointer"]), ("meeting", 2, crmimport.pointer_of(cal.uid, "uid")))
         self.assertTrue((self.tmp / "bw config" / "tombstone-salt").is_file())
         for v in cal.canaries():
             self.assertEqual(crmfix.anywhere(self.b, v), [])

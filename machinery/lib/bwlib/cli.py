@@ -272,7 +272,7 @@ def cmd_status(argv):
             continue
         try:
             facts = status.collect(d, people=reg_people, today=today,
-                                   author_check=checks.author_check(d, reg_people))
+                                   author_check=checks.author_check(d, reg_people), tomb=crm.default_tomb(root))
         except container.ContainerError:
             out.append("  no container marker yet (nothing to count)")
             continue
@@ -301,7 +301,7 @@ def cmd_index(argv):
         idx, problems = index.build_checked(target, people=people.ids(paths.tool_root()))
         path = index.write_atomic(target, index.INDEX_NAME, index.serialize(idx))
         if container.read(target).kind == "crm":
-            crm.write_board(target, people=people.ids(paths.tool_root()))
+            crm.write_board(target, people=people.ids(paths.tool_root()), tomb=crm.default_tomb(paths.tool_root()))
     except (container.ContainerError, index.IndexWriteError, people.PeopleError, ValueError, OSError) as e:
         return _refusal("eng index", e, "run it in a container folder (one with .bw-container.json)")
     print("index: %d card(s) written to %s" % (len(idx["cards"]), os.path.join(index.DERIVED_DIR, path.name)))

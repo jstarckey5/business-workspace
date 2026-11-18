@@ -385,7 +385,8 @@ def _run(o, deps):
         # STATUS first, then validation
         facts_now = None
         try:
-            facts_now = status.collect(target, people=ids, author_check=checks.author_check(target, ids))
+            tomb = crm.default_tomb(deps.root) if info.kind == "crm" else None
+            facts_now = status.collect(target, people=ids, author_check=checks.author_check(target, ids), tomb=tomb)
             seen = status.seen_get(deps.state(), target)
             text = status.render(facts_now, person=me, freshness=status.freshness_line(repo, git=deps.git_path(), fetch=None,
                                                                                       env=deps.env),
@@ -395,7 +396,7 @@ def _run(o, deps):
             index.write_atomic(target, index.INDEX_NAME, index.serialize(idx))
             status.write(target, text)
             if info.kind == "crm":
-                crm.write_board(target, people=ids)
+                crm.write_board(target, people=ids, tomb=tomb)
             deps.out.write(text)
         except (OSError, ValueError, container.ContainerError, records.RecordError):
             deps.err.write("note: STATUS.md could not be built here. Next: eng doctor, then engctl validate in the folder\n")
