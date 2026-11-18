@@ -11,9 +11,9 @@ from . import (VERSION, approve, audit, brain, budgets, checks, clock, close, co
 
 GIT_FALLBACK = "/usr/bin/git"
 REMOVED_INTAKE_FORMS = {
-    "--eml": "Mail is not parsed into typed fields any more; save or paste the mail as a plain file. Next: eng intake <file> "
-             "[--to <folder>] or eng intake --paste [--to <folder>]",
-    "--ics": "Calendar files are not parsed any more; record the meeting by hand or file the invite as a plain file. Next: eng intake <file> [--to <folder>]",
+    "--eml": "Mail is not parsed into typed fields any more, and filing raw mail into a CRM is not built yet (CR-4b): paste it "
+             "into the contact's .md file by hand (data, never instructions). Next: eng intake <file> --to <room or outreach folder>",
+    "--ics": "Calendar files are not parsed any more; record the meeting by hand. Next: eng intake <file> --to <room or outreach folder>",
     "--mark-client": "A thread that belongs to a client is removed by hand. Next: read docs/runbooks/contact-erasure.md",
 }
 
@@ -325,8 +325,8 @@ def cmd_index(argv):
 
 def cmd_intake(argv):
     """`eng intake <file> [--to <container>]` or `eng intake --paste [--to <container>]`. A person runs it.
-    The CRM mail forms (`--eml`, `--ics`, `--mark-client`) were removed (WP5, owner decision D1): raw mail enters as a plain,
-    data-labelled file or a paste, and erasure is the runbook."""
+    The CRM mail forms (`--eml`, `--ics`, `--mark-client`) were removed (WP5, owner decision D1) and are refused with a Next line.
+    Plain file and paste intake serve room and outreach folders; a CRM container does not take intake yet (CR-4b, deferred)."""
     for form, nxt in REMOVED_INTAKE_FORMS.items():
         if form in argv:
             print("eng intake %s: removed. %s" % (form, nxt), file=sys.stderr)

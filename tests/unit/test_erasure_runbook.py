@@ -40,9 +40,8 @@ class RemovedCodeTests(unittest.TestCase):
         self.assertNotIn("tomb", crm.consent_report.__code__.co_varnames[:crm.consent_report.__code__.co_argcount])
         self.assertNotIn("tomb", status.collect.__code__.co_varnames[:status.collect.__code__.co_argcount + 4])
 
-    def test_the_session_write_deny_list_no_longer_names_the_tombstone_folder(self):
-        self.assertNotIn("brain/tombstones", policy.EXTRA_WRITE_DENY)
-        self.assertIn("specs", policy.EXTRA_WRITE_DENY)                      # only that one entry went
+    def test_the_session_write_deny_list_still_names_the_tombstone_folder(self):
+        self.assertIn("brain/tombstones", policy.EXTRA_WRITE_DENY)           # kept: retire-piece still writes there (N-13)
 
     def test_no_source_file_still_imports_a_removed_module(self):
         pat = re.compile(r"\b(tombstone|crmerase|crmimport)\b")
@@ -67,7 +66,7 @@ class RefusedFormsTests(unittest.TestCase):
             rc, out, err = self.run_intake([form, "some-file", "--contact", CT])
             self.assertEqual(rc, 2, form)
             self.assertIn("Next:", err, form)
-            self.assertIn("runbook" if form == "--mark-client" else "plain file", err, form)
+            self.assertIn("runbook" if form == "--mark-client" else "not built yet" if form == "--eml" else "by hand", err, form)
             self.assertEqual(out, "", form)
 
     def test_the_old_forms_are_refused_even_with_no_other_argument(self):
@@ -92,6 +91,7 @@ class RefusedFormsTests(unittest.TestCase):
     def test_the_crm_intake_refusal_no_longer_points_at_a_removed_import(self):
         src = (REPO / "machinery" / "lib" / "bwlib" / "intake.py").read_text()
         self.assertNotIn("use the CRM import for mail and calendar", src)
+        self.assertIn("not built yet, CR-4b", src)
 
 
 class AdminVerbTests(support.TempCase):

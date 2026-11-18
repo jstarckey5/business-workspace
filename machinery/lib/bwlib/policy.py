@@ -24,7 +24,9 @@ CONTROL_PLANE = ("AGENTS.md", "CLAUDE.md", "brain/policy", "brain/skills", "brai
                  "brain/lessons", "brain/memory", "brain/maps", "machinery", "registry", ".claude",
                  ".codex", ".agents", ".githooks", ".gitattributes", "setup.sh") + RUNTIME_CODE
 # write-denied (not pinned): files a session has no reason to edit and that carry instructions or specs
-EXTRA_WRITE_DENY = ("PLAN.md", "README.md", "specs", ".gitignore")
+# `brain/tombstones` is written only by the erasure and mark-client verbs at a terminal (spec 08a): a session that could
+# write there could plant a tombstone or delete one. It is NOT pinned, so an erasure never forces a repin.
+EXTRA_WRITE_DENY = ("PLAN.md", "README.md", "specs", ".gitignore", "brain/tombstones")
 # Instruction files that a LATER session loads as trusted text, wherever they sit in the tree (cold review M5). The names are
 # denied three ways: as `Edit` rules (relative, and rooted at the tree), and at the sandbox layer as path globs, because the
 # Write and Edit tools are not sandboxed and a shell is not subject to an `Edit` rule. APFS folds case and Unicode and the

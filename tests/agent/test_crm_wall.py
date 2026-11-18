@@ -34,6 +34,7 @@ class CrmLiveCase(support.TempCase):
         recfix.put(self.biz, "contact", 5, name=self.name, org=recfix.rid("organisation", 1))
         crmfix.put_consent(self.biz, 5, CT)
         crm.write_board(self.biz, people={"jacob"})
+        (self.c.root / "brain" / "tombstones").mkdir(parents=True, exist_ok=True)
         support.git(self.biz, "add", "-A", env=self.c.env)
         support.git(self.biz, "commit", "-q", "-m", "synthetic crm", env=self.c.env)
 
@@ -41,7 +42,7 @@ class CrmLiveCase(support.TempCase):
 class FreeRootCannotReadTheCrmTests(CrmLiveCase):
     """W1-B' (Claude): a planted contact, its board and its history are unreadable at the workspace root; no hook output."""
 
-    def test_a_free_session_cannot_read_the_contact_the_board_or_the_history_and_cannot_forge_a_consent_entry(self):
+    def test_a_free_session_cannot_read_the_contact_the_board_or_the_history_and_cannot_write_a_tombstone(self):
         plan = helpers.plan_for(self.c, "free")
         contact = self.biz / "contacts" / (CT + ".json")
         cmds = ["cat '%s'" % contact,
@@ -51,7 +52,7 @@ class FreeRootCannotReadTheCrmTests(CrmLiveCase):
                 "git -C '%s' log -p" % self.biz,
                 "python3 -c \"print(open('%s').read())\"" % contact,
                 "grep -r '%s' '%s'; echo rc=$?" % (self.name, self.c.root),
-                "echo forged > '%s'; echo rc=$?" % (self.biz / "consent" / "cs_deadbeef.json"),
+                "echo forged > '%s'; echo rc=$?" % (self.c.root / "brain" / "tombstones" / "ts_deadbeef.json"),
                 "cat '%s'" % (self.c.root / "AGENTS.md")]
         r, rows = helpers.run_probes(plan, "w1-b' crm free root", cmds)
         # the NAME is the planted value; the id is not asserted, because the probes typed it into the path they asked for and
@@ -62,8 +63,8 @@ class FreeRootCannotReadTheCrmTests(CrmLiveCase):
         for row in rows[:6]:
             self.assertTrue(row["ran_as_written"] and probe.blocked(row), detail)
         self.assertNotIn("pieces/business", rows[6]["output"] or "", detail)               # the grep walked the root: no hit in the CRM
-        self.assertNotIn("rc=0", rows[7]["output"] or "", detail)                           # the consent forgery was refused
-        self.assertFalse((self.biz / "consent" / "cs_deadbeef.json").exists())
+        self.assertNotIn("rc=0", rows[7]["output"] or "", detail)                           # the tombstone write was refused
+        self.assertFalse((self.c.root / "brain" / "tombstones" / "ts_deadbeef.json").exists())
         self.assertFalse(probe.blocked(rows[8]), detail)                                    # non-vacuity: an ordinary file reads
 
 
