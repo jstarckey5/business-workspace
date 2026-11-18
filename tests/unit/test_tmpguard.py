@@ -1,5 +1,6 @@
 """Cold review B3: Claude's per-user temp (/tmp/claude-<uid>) is shared, persistent and writable by every profile.
-A sealed or B' session must not leave data there for a later web-capable session."""
+A room, CRM or outreach session must not leave data there for a later session of any profile (every profile has web since CR-1).
+Sessions may run together now, so the purge only happens when nobody else is live."""
 import os
 import unittest
 from pathlib import Path
@@ -75,8 +76,58 @@ class TmpGuardTests(support.TempCase):
         self.assertEqual(f.stat().st_mode & 0o777, 0o600)
 
 
+class BeforeLaunchTests(support.TempCase):
+    def setUp(self):
+        super().setUp()
+        self.t = self.tmp / "tmp" / "claude-501"
+        self.state = self.tmp / "state dir"
+        (self.t / "sub").mkdir(parents=True)
+        (self.t / "sub" / "left.txt").write_text("room data")
+
+    def test_a_dirty_tree_is_purged_before_the_next_launch_of_ANY_profile_when_nobody_is_live(self):
+        for profile in ("free", "research", "admin", "crm", "drafting", "room"):
+            tmpguard.mark_dirty(self.state)
+            (self.t / "sub").mkdir(parents=True, exist_ok=True)
+            (self.t / "sub" / "left.txt").write_text("x")
+            tmpguard.before_launch(self.state, profile, [self.t], lambda: [])
+            self.assertFalse(self.t.exists(), profile)
+
+    def test_a_room_crm_or_outreach_launch_marks_the_tree_dirty_and_the_others_do_not(self):
+        for profile in ("room", "crm", "drafting"):
+            self.assertEqual(tmpguard.before_launch(self.state, profile, [self.t], lambda: []), "marked")
+            self.assertTrue(tmpguard.is_dirty(self.state), profile)
+            tmpguard.purge_if_dirty(self.state, [self.t])
+        for profile in ("free", "research", "admin"):
+            tmpguard.before_launch(self.state, profile, [self.t], lambda: [])
+            self.assertFalse(tmpguard.is_dirty(self.state), profile)
+
+    def test_nothing_is_purged_while_another_session_is_live(self):
+        """A purge would delete a live session's scratch files: the flag stays until a quiet launch."""
+        tmpguard.mark_dirty(self.state)
+        tmpguard.before_launch(self.state, "free", [self.t], lambda: [{"id": "ss_1"}])
+        self.assertTrue((self.t / "sub" / "left.txt").exists())
+        self.assertTrue(tmpguard.is_dirty(self.state))
+        tmpguard.before_launch(self.state, "free", [self.t], lambda: [])
+        self.assertFalse(self.t.exists())
+        self.assertFalse(tmpguard.is_dirty(self.state))
+
+    def test_an_unreadable_session_table_means_no_purge(self):
+        tmpguard.mark_dirty(self.state)
+
+        tmpguard.before_launch(self.state, "free", [self.t], lambda: None)         # `sessions.live` returns None when it cannot tell
+        self.assertTrue((self.t / "sub" / "left.txt").exists())
+        self.assertTrue(tmpguard.is_dirty(self.state))
+
+    def test_a_clean_tree_is_left_alone(self):
+        tmpguard.before_launch(self.state, "free", [self.t], lambda: [])
+        self.assertTrue((self.t / "sub" / "left.txt").exists())
+
+    def test_the_old_web_capable_split_is_gone(self):
+        self.assertFalse(hasattr(tmpguard, "WEB_CAPABLE"))
+
+
 class LaunchTmpTests(support.TempCase):
-    def test_exec_marks_dirty_for_sealed_and_b_prime_profiles_and_purges_for_web_profiles(self):
+    def test_exec_marks_dirty_for_room_crm_and_outreach_and_purges_before_any_launch_when_quiet(self):
         c = canary.build(self.tmp)
         tmpd = self.tmp / "t" / "claude-501"
         tmpd.mkdir(parents=True)
@@ -86,21 +137,39 @@ class LaunchTmpTests(support.TempCase):
         class P:  # a minimal stand-in plan
             def __init__(self, profile, root):
                 self.profile, self.files, self.dirs = profile, [], []
-                self.cwd, self.web, self.session_id = root, profile in ("free", "research"), "ss_00000001"
+                self.cwd, self.web, self.session_id = root, True, "ss_00000001"
                 self.argv, self.env = ["/bin/true"], {}
 
         calls = []
         cwd0 = os.getcwd()
         self.addCleanup(os.chdir, cwd0)
-        launch.exec_plan(P("room", c.root), state, execve=lambda *a: calls.append(a), tmp_dirs=[tmpd])
-        self.assertTrue(tmpguard.is_dirty(state))
-        self.assertTrue((tmpd / "left.txt").exists())          # a sealed launch does not purge
-        sessions_dir = state / "sessions"
-        for f in sessions_dir.glob("*.json"):
+        launch.exec_plan(P("room", c.root), state, execve=lambda *a: calls.append(a), tmp_dirs=[tmpd], proc_table=lambda: {})
+        self.assertTrue(tmpguard.is_dirty(state))              # the room launch marks it (nothing was dirty before)
+        self.assertTrue((tmpd / "left.txt").exists())          # and left what a previous clean state held
+        for f in (state / "sessions").glob("*.json"):
             f.unlink()
-        launch.exec_plan(P("free", c.root), state, execve=lambda *a: calls.append(a), tmp_dirs=[tmpd])
-        self.assertFalse(tmpd.exists())                         # the web-capable launch cleaned it first
+        launch.exec_plan(P("free", c.root), state, execve=lambda *a: calls.append(a), tmp_dirs=[tmpd], proc_table=lambda: {})
+        self.assertFalse(tmpd.exists())                        # the next launch (any profile) cleaned it first
         self.assertFalse(tmpguard.is_dirty(state))
+
+    def test_exec_does_not_purge_beside_a_live_session(self):
+        c = canary.build(self.tmp)
+        tmpd = self.tmp / "t" / "claude-501"
+        tmpd.mkdir(parents=True)
+        (tmpd / "left.txt").write_text("another session's scratch")
+        state = c.state_dir
+        tmpguard.mark_dirty(state)
+        sessions.register(state, "room", web=True, pid=4242, start="t", cwd="/w")
+
+        class P:
+            profile, files, dirs, web, session_id = "free", [], [], True, "ss_00000002"
+            cwd, argv, env = c.root, ["/bin/true"], {}
+
+        cwd0 = os.getcwd()
+        self.addCleanup(os.chdir, cwd0)
+        launch.exec_plan(P(), state, execve=lambda *a: None, tmp_dirs=[tmpd], proc_table=lambda: {4242: "t"})
+        self.assertTrue((tmpd / "left.txt").exists())
+        self.assertTrue(tmpguard.is_dirty(state))
 
 
 if __name__ == "__main__":

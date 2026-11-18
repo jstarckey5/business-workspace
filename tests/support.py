@@ -147,3 +147,10 @@ def ps_available():
         return r.returncode == 0 and bool(r.stdout.strip())
     except OSError:
         return False
+
+
+# The kernel-level (sandbox-exec) wall tests are OPT-IN since the owner's decision of 2026-11-17 (CR-20): no profile keeps the OS
+# sandbox by default, so they prove the `enforce: os` emission, which stays built for the day a stricter wall is wanted.
+# Run them with BW_KERNEL_TESTS=1 (they build their walls with the switch on).
+KERNEL = unittest.skipUnless(os.environ.get("BW_KERNEL_TESTS") == "1",
+                             "kernel-level wall tests are opt-in under enforce: rules (CR-20): set BW_KERNEL_TESTS=1")

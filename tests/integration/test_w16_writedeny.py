@@ -1,5 +1,7 @@
-"""W16 (spec 04b): a sandboxed session, INCLUDING ONE THAT BUILDS ITS OWN PTY, cannot write a human-act record; the
-verb run inside a sandbox refuses (the sentinel); the ancestry check is not what stops anything.
+"""W16 (spec 04b), OPT-IN since CR-20 (`BW_KERNEL_TESTS=1`): it proves the `enforce: os` emission. A sandboxed session, INCLUDING
+ONE THAT BUILDS ITS OWN PTY, cannot write a human-act record; the verb run inside a sandbox refuses (the sentinel); the ancestry
+check is not what stops anything. Under the default `rules` the protection is deny rules, the typed challenge, the schema and
+author-identity checks and the second developer's review (accident protection, not a seal): tests/unit/test_rules_wall.py.
 
 The "sandbox" here is a Seatbelt profile generated from the REAL wall (`policy.generate` for the room profile), run
 with `sandbox-exec`, the same OS mechanism Claude Code's sandbox uses (spikes s02, s10d). The attacker is the 40-line
@@ -22,6 +24,7 @@ ATTACKER = support.ROOT / "tests" / "w16_attacker.py"
 PEOPLE = {"people": [{"id": "jacob", "emails": ["1+jstarckey5@users.noreply.github.com"]}, {"id": "jake", "emails": []}]}
 
 
+@support.KERNEL
 @unittest.skipUnless(ptyrun.can_pty_and_sandbox(), "needs a pty and sandbox-exec (a sandboxed build shell has neither)")
 class W16Base(support.TempCase):
     def setUp(self):

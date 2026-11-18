@@ -74,10 +74,11 @@ class WallCase(support.TempCase):
         }
 
 
+@support.KERNEL
 @unittest.skipUnless(ptyrun.can_pty_and_sandbox() and usable(), "needs sandbox-exec and a pty (a nested sandbox has neither)")
 class BPrimeUnreadableTests(WallCase):
     def test_w1_bprime_a_planted_contact_is_unreadable_by_every_profile_that_may_not_hold_it(self):
-        for name, room in (("free", None), ("research", None), ("room", "rm_0001"), ("admin", None)):
+        for name, room in (("free", None), ("research", None), ("admin", None)):          # CR-2: a room reads the open pieces
             w = self.wall(name, room)
             for label, cmd in self.probes().items():
                 r = self.sh(w, cmd)
@@ -88,9 +89,9 @@ class BPrimeUnreadableTests(WallCase):
             r = self.sh(w, "/usr/bin/grep -rl '%s' '%s'; echo rc=$?" % (self.name, self.c.root))
             self.assertNotIn("pieces/business", r.stdout, name)
 
-    def test_non_vacuity_the_two_profiles_that_may_hold_b_prime_read_the_same_probes(self):
-        for name in ("crm", "drafting"):
-            w = self.wall(name)
+    def test_non_vacuity_the_profiles_that_may_hold_b_prime_read_the_same_probes(self):
+        for name, room in (("crm", None), ("drafting", None), ("room", "rm_0001")):
+            w = self.wall(name, room)
             for label in ("cat the record", "cat the derived board", "python reads the record",
                           "git show from the CRM history"):
                 r = self.sh(w, self.probes()[label])
@@ -123,6 +124,7 @@ class BPrimeUnreadableTests(WallCase):
         self.assertIn(str(self.biz), self.wall("free").deny_read)
 
 
+@support.KERNEL
 @unittest.skipUnless(ptyrun.can_pty_and_sandbox() and usable(), "needs sandbox-exec and a pty (a nested sandbox has neither)")
 class WriteDenyTests(WallCase):
     def forged(self):
@@ -169,6 +171,7 @@ class WriteDenyTests(WallCase):
         self.assertEqual(r.returncode, 0, r.stderr)                                 # the admin profile may (non-vacuity)
 
 
+@support.KERNEL
 @unittest.skipUnless(ptyrun.can_pty_and_sandbox() and usable(), "needs sandbox-exec and a pty (a nested sandbox has neither)")
 class ConsentVerbInsideTheSandboxTests(WallCase):
     """W16 for the CRM's consent store: the verb and a pty attacker, under the crm wall."""

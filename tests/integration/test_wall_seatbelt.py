@@ -51,6 +51,7 @@ def usable():
     return r.returncode == 0
 
 
+@support.KERNEL
 @unittest.skipUnless(usable(), "sandbox-exec cannot run here (nested sandbox)")
 class SeatbeltWallTests(support.TempCase):
     def setUp(self):
@@ -77,14 +78,15 @@ class SeatbeltWallTests(support.TempCase):
         self.assertEqual(ok.returncode, 0, ok.stderr)
 
     def test_b2_the_git_history_of_a_piece_is_unreadable_where_its_working_tree_is(self):
-        for name, room in (("free", None), ("research", None), ("crm", None), ("room", "rm_0001")):
+        for name, room in (("free", None), ("research", None), ("crm", None)):
             w = self.wall(name, room)
             r = sandboxed(w, ["/usr/bin/git", "-C", str(self.c.outreach), "show", "HEAD:drafts/dr_0b0b0b0b.md"], self.c.root)
             self.assertNotIn(self.c.canary["draft"], r.stdout, name)
             self.assertNotEqual(r.returncode, 0, name)
-        wd = self.wall("drafting")          # the profile that may hold outreach B' still can
-        r = sandboxed(wd, ["/usr/bin/git", "-C", str(self.c.outreach), "show", "HEAD:drafts/dr_0b0b0b0b.md"], self.c.root)
-        self.assertIn(self.c.canary["draft"], r.stdout)
+        for name, room in (("drafting", None), ("room", "rm_0001")):      # the profiles that may hold outreach B' (CR-2: a room) still can
+            wd = self.wall(name, room)
+            r = sandboxed(wd, ["/usr/bin/git", "-C", str(self.c.outreach), "show", "HEAD:drafts/dr_0b0b0b0b.md"], self.c.root)
+            self.assertIn(self.c.canary["draft"], r.stdout, name)
 
     def test_m4_other_credential_stores_are_unreadable(self):
         w = self.wall("free")
@@ -105,6 +107,7 @@ class SeatbeltWallTests(support.TempCase):
         self.assertEqual(ok.returncode, 0, ok.stderr)
 
 
+@support.KERNEL
 @unittest.skipUnless(usable(), "sandbox-exec cannot run here (nested sandbox)")
 class SecmechSeatbeltTests(support.TempCase):
     """The cold review of 04b, 07a PR1 and 08a (docs/reviews/rev-secmech): B1, M5, minor 10 and minor 11 against the kernel."""

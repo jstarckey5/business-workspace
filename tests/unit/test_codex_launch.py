@@ -223,18 +223,19 @@ class PlanShapeTests(Case):
 
 
 class SharedRulesTests(Case):
-    def test_the_concurrency_rule_applies_to_codex_web_sessions(self):
-        sessions.register(self.c.state_dir, "room", web=False, pid=4242, start="t", cwd="/w")
-        with self.assertRaises(launch.LaunchError):
-            launch.build_plan(root=self.c.root, profile="research", room=None, cfg=self.cfg, config_dir=self.c.config_dir,
+    def test_a_codex_session_plans_beside_a_live_sealed_session(self):
+        """CR-1: sessions of one user run together for Codex too (the registry is one for both agents)."""
+        sessions.register(self.c.state_dir, "room", web=True, pid=4242, start="t", cwd="/w")
+        p = launch.build_plan(root=self.c.root, profile="research", room=None, cfg=self.cfg, config_dir=self.c.config_dir,
                               state_dir=self.c.state_dir, environ=self.environ, proc_table=lambda: {4242: "t"},
                               pieces_env=self.c.policy_env(), agent="codex")
+        self.assertEqual(p.agent, "codex")
 
-    def test_a_codex_web_session_registered_late_still_refuses_a_sealed_claude_exec(self):
-        """The registry is one for both agents: a live Codex `free` session blocks a Claude room."""
+    def test_a_live_codex_web_session_does_not_refuse_a_claude_room_exec(self):
         sessions.register(self.c.state_dir, "free", web=True, pid=4242, start="t", cwd="/w")
-        with self.assertRaises(sessions.ConflictError):
-            sessions.check_conflict(self.c.state_dir, "room", lambda: {4242: "t"})
+        self.assertFalse(hasattr(sessions, "check_conflict"))
+        self.assertFalse(hasattr(sessions, "ConflictError"))
+        self.assertEqual(len(sessions.live(self.c.state_dir, lambda: {4242: "t"})), 1)
 
     def test_exec_registers_the_session_with_the_agent_pid_and_chdirs_to_the_start_directory(self):
         self.addCleanup(os.chdir, os.getcwd())

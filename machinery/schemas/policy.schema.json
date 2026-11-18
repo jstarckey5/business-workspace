@@ -17,7 +17,8 @@
     "b_prime_allowed",
     "control_plane_writes",
     "env",
-    "bash_auto_allow"
+    "bash_auto_allow",
+    "enforce"
   ],
   "additionalProperties": false,
   "properties": {
@@ -114,6 +115,12 @@
     },
     "bash_auto_allow": {
       "type": "boolean"
+    },
+    "enforce": {
+      "enum": [
+        "rules",
+        "os"
+      ]
     }
   }
 }

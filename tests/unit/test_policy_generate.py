@@ -58,22 +58,44 @@ class SchemaTests(unittest.TestCase):
                 self.assertNotIn("bash -c", c)
 
     def test_bash_is_allowlist_only_for_crm_drafting_and_room(self):
-        """autoAllowBashIfSandboxed lets ANY command run (sandboxed); the B' and sealed profiles list their commands."""
+        """`bash_auto_allow` means "any command" (under `os`: sandboxed; under `rules`: an allow of any command with the deny
+        rules in front); the B' and sealed profiles list their commands."""
         for name in PROFILES:
             data = jsonio.load_json(ROOT / "brain" / "policy" / ("%s.yaml" % name))
             self.assertEqual(data["bash_auto_allow"], name in ("free", "research", "admin"), name)
 
-    def test_connectors_none_everywhere_and_web_only_for_free_and_research(self):
+    def test_connectors_none_everywhere_and_web_in_every_profile_but_admin(self):
+        """CR-1: web is allowed in every profile; `admin` keeps `none` as a default the owner may change; `research` keeps its
+        allowlist."""
+        want = {"free": "yes", "research": "allowlist", "crm": "yes", "drafting": "yes", "room": "yes", "admin": "none"}
         for name in PROFILES:
             data = jsonio.load_json(ROOT / "brain" / "policy" / ("%s.yaml" % name))
             self.assertEqual(data["connectors"], "none", name)
-            self.assertEqual(data["web"] != "none", name in ("free", "research"), name)
+            self.assertEqual(data["web"], want[name], name)
+            has_tool = bool({"WebSearch", "WebFetch"} & set(data["tools"]))
+            self.assertEqual(has_tool, want[name] != "none", name)
+
+    def test_every_profile_is_held_by_rules_by_default_and_the_switch_is_in_the_schema(self):
+        """CR-20: no profile keeps the OS sandbox by default."""
+        for name in PROFILES:
+            data = jsonio.load_json(ROOT / "brain" / "policy" / ("%s.yaml" % name))
+            self.assertEqual(data["enforce"], "rules", name)
+        good = jsonio.load_json(ROOT / "brain" / "policy" / "free.yaml")
+        for bad in ("sandbox", "", None, True):
+            d = json.loads(json.dumps(good))
+            d["enforce"] = bad
+            self.assertTrue(schemacheck.validate(d, self.schema()), repr(bad))
+        d = json.loads(json.dumps(good))
+        d.pop("enforce")
+        self.assertTrue(schemacheck.validate(d, self.schema()))             # explicit, never an unwritten default
+        d["enforce"] = "os"
+        self.assertEqual(schemacheck.validate(d, self.schema()), [])
 
     def test_blueprint_room_example_matches_the_room_profile(self):
         d = jsonio.load_json(ROOT / "brain" / "policy" / "room.yaml")
         for needle in ("cat", "grep", "sed", "head", "tail", "ls", "git", "claude", "codex", "launchctl"):
             self.assertIn(needle, d["deny_commands"])
-        self.assertEqual(d["web"], "none")
+        self.assertEqual(d["web"], "yes")                      # CR-1
         self.assertIn("ctx", d["commands"])
 
 
@@ -127,12 +149,15 @@ class DenyListTests(support.TempCase):
                 self.assertIn(str(p), w.deny_read, (name, p))
 
     def test_room_profile_parent_deny_with_own_room_allow(self):
+        """The `os` emission: a parent deny of the sealed repo with an allow of one room. CR-2: the open pieces (B' included) are
+        no longer denied to a room."""
         w, e = self.wall("room", room="rm_0001")
         self.assertIn(str(e.sealed), w.deny_read)
         self.assertEqual(w.allow_read[:1], [str(e.sealed / "rm_0001")])
         for p in (e.sealed / "registry", e.sealed / "rates.yaml"):
             self.assertIn(str(p), w.deny_read)
-        self.assertIn(str(e.root / "pieces" / "business"), w.deny_read)
+        self.assertNotIn(str(e.root / "pieces" / "business"), w.deny_read)
+        self.assertNotIn(str(e.root / "pieces" / "outreach" / "drafts"), w.deny_read)
         # the Read TOOL cannot use a parent deny with an allow exception: other rooms are denied one by one
         self.assertIn(str(e.sealed / "rm_0002"), w.tool_read_denies)
         self.assertNotIn(str(e.sealed / "rm_0001"), w.tool_read_denies)
@@ -265,7 +290,7 @@ class RulesTests(support.TempCase):
     def test_no_profile_depends_on_a_bash_rule_alone_for_the_sealed_repo(self):
         for name in PROFILES:
             w = policy.generate(policy.load_profile(ROOT, name), env(self.tmp, room="rm_0001" if name == "room" else None))
-            self.assertTrue(w.deny_read, name)  # OS-level deny list exists for every profile
+            self.assertTrue(w.deny_read and w.rule_read_denies, name)  # the read protections exist for every profile, as rules too
 
 
 class W18Tests(support.TempCase):
@@ -314,9 +339,12 @@ class ReviewFixTests(support.TempCase):
             self.assertIn(str(e.sealed / "rm_0001" / n), w.deny_write)
 
     def test_b2_a_pieces_git_dir_is_read_denied_unless_the_profile_may_hold_its_bprime(self):
-        for name in ("free", "research", "crm", "room", "admin"):
+        for name in ("free", "research", "crm", "admin"):
             w, e = self.wall(name, room="rm_0001" if name == "room" else None)
             self.assertIn(str(e.root / "pieces" / "outreach" / ".git"), w.deny_read, name)
+        for name in ("drafting", "room"):                      # a room reads the open pieces (CR-2)
+            w, e = self.wall(name, room="rm_0001" if name == "room" else None)
+            self.assertNotIn(str(e.root / "pieces" / "outreach" / ".git"), w.deny_read, name)
         w, e = self.wall("drafting")
         self.assertNotIn(str(e.root / "pieces" / "outreach" / ".git"), w.deny_read)
         w, e = self.wall("crm")

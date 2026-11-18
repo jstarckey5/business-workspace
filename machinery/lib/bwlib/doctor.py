@@ -246,8 +246,7 @@ def _proof_agent_hooks(rep, root, cfg, scratch, env):
         rep.fail("the agent hook commands cannot be generated (%s)" % e, "./setup.sh")
         return
     state = scratch / "hook state"
-    probes = {"UserPromptSubmit": json.dumps({"prompt": "hello", "permission_mode": "default"}), "Stop": "this is not json",
-              "SessionStart": json.dumps({"session_id": "doctor-proof", "source": "compact"})}
+    probes = {"UserPromptSubmit": json.dumps({"prompt": "hello", "permission_mode": "default"}), "Stop": "this is not json"}
     for event in AGENT_HOOKS:
         marker = scratch / ("marker %s" % event)
         cmd = hooks[event][0]["hooks"][0]["command"]
@@ -269,12 +268,6 @@ def _proof_agent_hooks(rep, root, cfg, scratch, env):
             else:
                 rep.fail("UserPromptSubmit hook did not warn about a prompt in the wrong permission mode",
                          "check machinery/lib/bwlib/hooks.py")
-        elif event == "SessionStart":
-            if r.stdout == "" and (state / "ctx-ledger" / "doctor-proof" / "epoch").is_file():
-                rep.ok("SessionStart hook begins a new context epoch after a compaction and prints nothing")
-            else:
-                rep.fail("SessionStart hook did not begin a new epoch after a compaction",
-                         "check machinery/lib/bwlib/ctxhook.py and machinery/hooks/session_start.py")
         else:
             blocked = state / "hooks" / "blocked.jsonl"
             if blocked.is_file() and "internal-error" in blocked.read_text():
@@ -558,6 +551,26 @@ def run_unit_tests(rep, root):
         sys.stderr.write(r.stderr[-4000:])
 
 
+def check_enforcement(rep, root, cfg):
+    """CR-20: which layer holds each profile. `rules` (deny rules and hooks) is the default; a per-machine `enforce` setting may
+    raise a profile to `os` and never lower one. Says so, and fails on a setting that names an unknown profile or value."""
+    override = (cfg or {}).get("enforce")
+    layers = {}
+    try:
+        for name in policy.PROFILES:
+            layers[name] = policy.effective_enforce(policy.load_profile(root, name), override)
+    except policy.PolicyError as e:
+        rep.fail("enforcement setting: %s" % e, "fix the `enforce` object in the per-machine tools file, or remove it")
+        return
+    raised = sorted(n for n, v in layers.items() if v == "os")
+    if raised:
+        rep.info("enforcement: %s run under the OS sandbox (enforce: os); every other profile is held by deny rules and hooks"
+                 % ", ".join(raised))
+    else:
+        rep.info("enforcement: every profile is held by deny rules and hooks (enforce: rules, the default); deny rules catch "
+                 "accidents and the spellings we know, they do not stop a tricked session (DESIGN 2.4)")
+
+
 def run(root=None, skip_tests=False, online=False):
     root = Path(root or paths.tool_root())
     cfg_dir, state_dir = paths.config_dir(), paths.state_dir()
@@ -593,6 +606,7 @@ def run(root=None, skip_tests=False, online=False):
     check_agent_sessions(rep, state_dir)
     check_unclosed(rep, state_dir)
     check_maintenance(rep, state_dir)
+    check_enforcement(rep, root, cfg)
     wp = policy.check_docs(root)
     for p in wp:
         rep.fail(p, "make DESIGN 2.3, spec 02a and the generator agree (W18)")

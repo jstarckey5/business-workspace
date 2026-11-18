@@ -1,6 +1,6 @@
 {
   "profile": "drafting",
-  "description": "Outreach drafting: reads outreach and CRM contact and consent records (B'), the CRM read-only; no web; a person sends.",
+  "description": "Outreach drafting: reads outreach and CRM contact and consent records (B'), the CRM read-only; web allowed (CR-1); a person sends.",
   "started": "pieces/outreach",
   "reads": [
     "the outreach piece",
@@ -14,7 +14,9 @@
     "Edit",
     "Write",
     "Bash",
-    "Glob"
+    "Glob",
+    "WebSearch",
+    "WebFetch"
   ],
   "commands": [
     "ctx",
@@ -43,7 +45,7 @@
     "ls",
     "git"
   ],
-  "web": "none",
+  "web": "yes",
   "connectors": "none",
   "sealed": "deny",
   "b_prime_allowed": [
@@ -57,5 +59,6 @@
   "bash_auto_allow": false,
   "env": {
     "telemetry": "off"
-  }
+  },
+  "enforce": "rules"
 }

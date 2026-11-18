@@ -54,15 +54,15 @@
   },
   {
    "path": "AGENTS.md",
-   "sha256": "9a1aaf17259b3a815e7be27980b14ed1b475daac77f6cb2b370b29e2625ea222"
+   "sha256": "0daffd74dba759cbb5033008225ef6eb857805709d62984e3030476ff6f6cd10"
   },
   {
    "path": "AGENTS.md",
-   "sha256": "9d3fd69b75c8540704d61181c4aed7a5b08491b70205364236f96e7e03aa4293"
+   "sha256": "2649afd480912bcc5c302ddfce6b8d59bc2def5f1a5da8e86249bee0300987a6"
   },
   {
    "path": "AGENTS.md",
-   "sha256": "b4998ce820235d9cd622d602b757e199d62172e684268cb8568cb2fe0c990af4"
+   "sha256": "3c05823b7dca97e34ab1eca90478e77694077697160c068c1c3d24459cbcaa25"
   },
   {
    "path": "CLAUDE.md",
@@ -70,7 +70,7 @@
   },
   {
    "path": ".claude/settings.json",
-   "sha256": "257dd4885849ca9e84cfff16766ccaf9d5f83550dafb2f88d5055f6836241f8d",
+   "sha256": "8e8156c6cdf0baee0eded500ac629e2574f77f4ef55fb9bd2c2477b6cedfa92e",
    "in": "room"
   },
   {

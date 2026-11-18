@@ -1,11 +1,14 @@
 """`eng approve` and `eng admin`: the verbs that create human-act records (spec 04b; DESIGN 2.6; ADR 0005).
 
-TERMINAL-ONLY, in three layers of decreasing strength (DESIGN 2.6): (1) the OS write-deny of the record paths for
-every model profile (`policy.human_act_dirs`) is the CONTROL; (2) every verb here first runs the sandbox sentinel
-(`sentinel.py`) and refuses when it cannot read the file only an unsandboxed terminal can read; (3) as accident
-protection only, it refuses when an ancestor process is named like an agent (`procs.py`, an injected table in tests)
-and asks a typed challenge on /dev/tty (`terminal.py`, two handles). Layers 2 and 3 are defeated by a process that
-builds its own pty (ADR 0005); layer 1 is not, and W16 tests layer 1.
+TERMINAL-ONLY by ACCIDENT PROTECTION PLUS TWO-DEVELOPER REVIEW, not an unforgeable seal (owner decision CR-20, 2026-11-17).
+In order of strength (DESIGN 2.6): (1) deny rules (`Edit` and `Bash`) on the record paths for every model profile
+(`policy.human_act_dirs`); under the opt-in `enforce: os` the same paths are also sandbox write-denies and then the OS is the
+control that stops a sandboxed descendant (W16, opt-in); (2) every verb here first runs the sandbox sentinel (`sentinel.py`),
+which is meaningful only under `enforce: os`; (3) it refuses when an ancestor process is named like an agent (`procs.py`, an
+injected table in tests) and asks a typed challenge on /dev/tty (`terminal.py`, two handles); (4) the record schema, the
+provenance stamp and the author-identity check, and the second developer's review. A session that builds its own pty defeats
+2 and 3 (ADR 0005), and under `rules` it can also write the record directly: a forged record is something the other developer
+is expected to see in `eng status` and in the shared history.
 
 Order, always: sentinel, ancestry, parse and validate, show what will be recorded with its digest, the typed
 challenge (the first 8 hex characters of the digest shown), then the record through `records.create_human_act`
@@ -117,7 +120,7 @@ def _guard(deps):
         tbl = deps.table()
     except OSError:
         print("note: the process table could not be read, so the agent-ancestry check was skipped (accident "
-              "protection only; the sandbox sentinel and the OS write-deny are the controls).", file=deps.err)
+              "protection only; the other developer's review of the record is what stands behind it).", file=deps.err)
         return None
     name = procs.agent_ancestor(tbl, deps.pid)
     if name is None:

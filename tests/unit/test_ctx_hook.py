@@ -1,6 +1,7 @@
-"""Spec 05a: the prompt hook's first-guess basket and the SessionStart epoch bump (bwlib/ctxhook.py, wired through bwlib/hooks.py).
-Silent for non-workspace requests; fenced; deduped per context epoch; a compaction resets the epoch; never an allow decision;
-a session is identified by the launcher's own record and process ancestry, never by anything the payload or a model can say."""
+"""Spec 05a: the prompt hook's first-guess basket (bwlib/ctxhook.py, wired through bwlib/hooks.py).
+Silent for non-workspace requests; fenced; no ledger, no epoch and no dedupe (handoff WP4: the same prompt gets the same basket
+each time, bounded by the per-prompt cap); never an allow decision; a session is identified by the launcher's own record and
+process ancestry, never by anything the payload or a model can say."""
 import json
 import os
 import subprocess
@@ -8,7 +9,7 @@ import sys
 import unittest
 
 from tests import support, ctxfix, recfix
-from bwlib import ctxcards, ctxfence, ctxhook, ctxindex, ctxledger, ctxshop, hooks, sessions
+from bwlib import ctxcards, ctxfence, ctxhook, ctxindex, ctxshop, hooks, sessions
 
 SCRIPTS = support.ROOT / "machinery" / "hooks"
 
@@ -84,7 +85,8 @@ class RouteTests(HookCase):
     def test_explicit_ids_that_are_in_the_universe_become_a_fetch_and_others_are_ignored(self):
         room = self.idx("room")
         self.assertEqual(ctxhook.route("look at rq_00000001 and rq_00000002", room), {"ids": ["rq_00000001", "rq_00000002"]})
-        self.assertIsNone(ctxhook.route("look at rq_beefbeef and ct_00000001", room))     # not in this universe: nothing
+        self.assertIsNone(ctxhook.route("look at rq_beefbeef and ct_deadbeef", room))     # not in this universe: nothing
+        self.assertEqual(ctxhook.route("the contact ct_00000001", room), {"ids": ["ct_00000001"]})   # CR-2: a room's universe holds the CRM
         self.assertEqual(ctxhook.route("rq_00000001 rq_00000001", room), {"ids": ["rq_00000001"]})
         many = " ".join("rq_%08x" % i for i in range(1, 4))
         self.assertLessEqual(len(ctxhook.route(many, room)["ids"]), ctxhook.HOOK_ITEMS)
@@ -158,43 +160,12 @@ class PromptContextTests(HookCase):
         self.room_session()
         for prompt in ("what is the capital of France?", "", "hello there"):
             self.assertIsNone(self.ctx(self.event(prompt, self.w.room_a)))
-        self.assertFalse((self.state / "ctx-ledger").exists())
-        self.assertFalse((self.state / "ctx").exists())
+        self.assertEqual(list(self.state.glob("ctx*")), [])
 
     def test_a_free_session_gets_nothing_for_a_free_question_even_one_that_names_workspace_words(self):
         self.register("free", self.w.root, pid=os.getppid())
         for prompt in ("what is a good price for a laptop?", "draft an email to my landlord", "frame the problem"):
             self.assertIsNone(self.ctx(self.event(prompt, self.w.root)), prompt)
-
-    def test_the_second_prompt_of_the_same_epoch_holds_what_was_delivered_and_stays_silent(self):
-        self.room_session()
-        first = self.ctx(self.event("frame this room: requirements", self.w.room_a))
-        self.assertIsNotNone(first)
-        second = self.ctx(self.event("frame this room again: requirements", self.w.room_a))
-        # the must_know constraint is never deduped, so a basket still arrives; but the other items are held, not repeated
-        self.assertIsNotNone(second)
-        self.assertIn("held by you (epoch 1)", second)
-        self.assertNotIn("Export invoices monthly", second)
-        self.assertIn("Keep it under budget", second)                                       # the constraint (must_know)
-
-    def test_when_everything_held_is_dedupable_and_nothing_is_new_the_hook_is_silent(self):
-        self.room_session()
-        ev = self.event("plan the next step: the next tasks", self.w.room_a)
-        first = self.ctx(ev)
-        self.assertIsNotNone(first)
-        self.assertIsNone(self.ctx(ev))
-
-    def test_a_compaction_resets_the_epoch_and_the_text_is_delivered_again(self):
-        self.room_session()
-        ev = self.event("plan the next step: the next tasks", self.w.room_a)
-        self.assertIsNotNone(self.ctx(ev))
-        self.assertIsNone(self.ctx(ev))
-        ctxhook.session_start({"session_id": "claude-sess-1", "source": "compact"}, self.state)
-        again = self.ctx(ev)
-        self.assertIsNotNone(again)
-        self.assertIn("Draft the playback", again)
-        self.assertEqual(ctxledger.epoch(self.state, "claude-sess-1"), 2)
-        self.assertIn('"epoch":2', again)
 
     def test_must_know_items_are_delivered_every_time(self):
         self.room_session()
@@ -204,30 +175,50 @@ class PromptContextTests(HookCase):
             self.assertIsNotNone(out)
             self.assertIn("Keep it under budget", out)
 
-    def test_an_unfilled_recipe_is_reported_once_per_epoch_not_on_every_prompt(self):
+    def test_a_second_prompt_delivers_the_basket_again_and_no_line_says_held(self):
+        self.room_session()
+        first = self.ctx(self.event("frame this room: requirements", self.w.room_a))
+        second = self.ctx(self.event("frame this room again: requirements", self.w.room_a))
+        self.assertIsNotNone(first)
+        self.assertIsNotNone(second)
+        self.assertNotIn("held by you", second)
+        self.assertIn("Export invoices monthly", second)                                    # delivered again, not held
+        self.assertIn("Keep it under budget", second)                                       # the constraint (must_know)
+
+    def test_the_same_prompt_twice_gives_the_same_basket_twice(self):
+        self.room_session()
+        ev = self.event("plan the next step: the next tasks", self.w.room_a)
+        first = self.ctx(ev, nonce_fn=lambda: "0" * 24)
+        second = self.ctx(ev, nonce_fn=lambda: "0" * 24)
+        self.assertIsNotNone(first)
+        self.assertEqual(first, second)
+
+    def test_the_basket_head_has_no_epoch_key(self):
+        self.room_session()
+        out = self.ctx(self.event("frame this room: requirements", self.w.room_a))
+        head = json.loads(out.split("BEGIN-FENCE-", 1)[1].split("\n")[1])
+        self.assertNotIn("epoch", head)
+        self.assertEqual(head["held"], 0)
+
+    def test_an_unfilled_recipe_is_reported_each_time_there_is_no_dedupe(self):
         self.room_session()
         ev = self.event("how should I price this?", self.w.room_a)
-        out = self.ctx(ev)
-        self.assertIsNotNone(out)
-        self.assertIn("nothing in this universe covers it", out)
-        self.assertEqual(json.loads([l for l in out.split("\n") if l.startswith("{")][0])["items"], 0)
-        self.assertIsNone(self.ctx(ev))
+        for _ in range(2):
+            out = self.ctx(ev)
+            self.assertIsNotNone(out)
+            self.assertIn("nothing in this universe covers it", out)
+            self.assertEqual(json.loads([l for l in out.split("\n") if l.startswith("{")][0])["items"], 0)
 
-    def test_the_ledger_and_the_metrics_hold_ids_and_typed_numbers_only(self):
+    def test_a_delivered_basket_writes_nothing_to_the_state_dir_but_the_launcher_record(self):
         self.room_session()
-        self.ctx(self.event("frame this room: requirements", self.w.room_a))
-        held = (self.state / "ctx-ledger" / "claude-sess-1" / "held-1.jsonl").read_text()
-        self.assertNotIn(self.w.canary["a"], held)
-        for line in held.splitlines():
-            self.assertEqual(set(json.loads(line)), {"epoch", "id"})
-        m = [json.loads(l) for l in (self.state / "ctx" / "metrics.jsonl").read_text().splitlines()]
-        self.assertEqual(len(m), 1)
-        rec = m[0]
-        self.assertEqual((rec["event"], rec["class"], rec["recipe"]), ("UserPromptSubmit", "room", "frame-a-room"))
-        for key in ("needs", "items", "held", "unfilled", "pointers", "tokens", "cap_items", "cap_tokens", "ms", "epoch"):
-            self.assertIn(key, rec)
-        self.assertEqual((rec["cap_items"], rec["cap_tokens"]), (ctxhook.HOOK_ITEMS, ctxhook.HOOK_TOKENS))
-        self.assertNotIn(self.w.canary["a"], json.dumps(rec))
+        self.assertIsNotNone(self.ctx(self.event("frame this room: requirements", self.w.room_a)))
+        self.assertEqual(sorted(p.name for p in self.state.iterdir()), ["sessions"])
+
+    def test_the_session_id_pattern_is_the_old_one(self):
+        for ok in ("claude-sess-1", "a_B-9", "x" * 64):
+            self.assertRegex(ok, ctxhook.SESSION)
+        for bad in ("x" * 65, "../x", "a b", "", "abc\n", "a/b"):
+            self.assertIsNone(ctxhook.SESSION.fullmatch(bad), repr(bad))
 
     def test_a_planted_directive_in_a_record_arrives_only_inside_the_fence_quoted(self):
         self.w.plant("room", 9, type="requirement", kind="constraint", statement=self.w.directive)
@@ -254,13 +245,13 @@ class PromptContextTests(HookCase):
         os.unlink(next((self.state / "sessions").glob("*.json")))
         self.assertIsNone(self.ctx(self.event("frame this room: requirements", self.w.room_a)))
 
-    def test_a_missing_or_malformed_session_id_means_no_basket_and_no_ledger(self):
+    def test_a_missing_or_malformed_session_id_means_no_basket(self):
         self.room_session()
         for sid in (None, "", "../../x", "a" * 80, 5):
             e = self.event("frame this room: requirements", self.w.room_a)
             e["session_id"] = sid
             self.assertIsNone(self.ctx(e), repr(sid))
-        self.assertFalse((self.state / "ctx-ledger").exists())
+        self.assertEqual(list(self.state.glob("ctx*")), [])
 
     def test_a_subfolder_of_the_recorded_folder_is_still_the_same_session(self):
         self.room_session()
@@ -279,7 +270,7 @@ class PromptContextTests(HookCase):
         out = self.ctx(self.event("show me " + b[0], self.w.room_a))
         self.assertTrue(out is None or self.w.canary["b"] not in out)
 
-    def test_a_basket_too_long_for_the_channel_withholds_the_text_and_records_nothing_as_held(self):
+    def test_a_basket_too_long_for_the_channel_withholds_the_text(self):
         for f in (self.w.room_a / "records" / "requirements").glob("*.json"):
             f.unlink()
         for n in (0x0a, 0x0b, 0x0c):                                  # three big records: within the token cap, too long as text
@@ -294,11 +285,10 @@ class PromptContextTests(HookCase):
         self.assertIsNotNone(ctxfence.nonce_of("BEGIN-FENCE-" + out.split("BEGIN-FENCE-", 1)[1]))
         self.assertNotIn("\nITEM ", out)                              # the text was withheld for length ...
         self.assertIn("text withheld", out)
-        held = ctxledger.held(self.state, "claude-sess-1", 1)
-        self.assertEqual({h for h in held if not h.startswith("rr_")}, set())   # ... so nothing is recorded as held
-        # the same prompt in the same epoch still has something to say about the cards that were never delivered
+        # no dedupe: the same prompt gets the same withheld-text basket again (the receipt is not remembered)
         again = self.ctx(self.event("frame this room: requirements", self.w.room_a))
-        self.assertIsNone(again)                                      # the receipt itself was reported (its key is held)
+        self.assertIsNotNone(again)
+        self.assertIn("text withheld", again)
 
 
 class HookMetamorphicTests(support.TempCase):
@@ -324,20 +314,6 @@ class HookMetamorphicTests(support.TempCase):
             b = self.basket("loaded-" + profile, profile, folder_of, prompt, room_b=True, contact=True)
             self.assertIsNotNone(a, profile)
             self.assertEqual(a, b, profile)
-
-
-class SessionStartTests(HookCase):
-    def test_only_a_compaction_or_a_clear_starts_a_new_epoch(self):
-        for source, bumped in (("compact", True), ("clear", True), ("startup", False), ("resume", False), ("other", False),
-                               (None, False), (5, False)):
-            sid = "s-%s" % source
-            ctxhook.session_start({"session_id": sid, "source": source}, self.state)
-            self.assertEqual(ctxledger.epoch(self.state, sid), 2 if bumped else 1, source)
-
-    def test_a_bad_session_id_is_ignored(self):
-        for sid in (None, "", "../x", 7):
-            ctxhook.session_start({"session_id": sid, "source": "compact"}, self.state)
-        self.assertFalse((self.state / "ctx-ledger").exists())
 
 
 class WiringTests(HookCase):
@@ -381,17 +357,11 @@ class WiringTests(HookCase):
                                       context_fn=lambda ev, st, b=bad: b)
             self.assertEqual((code, out), (0, ""), repr(bad))
 
-    def test_session_start_bumps_the_epoch_through_the_real_dispatch_and_prints_nothing(self):
-        code, out = self.run_hook("SessionStart", json.dumps({"session_id": "s1", "source": "compact"}))
-        self.assertEqual((code, out), (0, ""))
-        self.assertEqual(ctxledger.epoch(self.state, "s1"), 2)
-        for garbage in ("", "not json", "[]", '{"session_id": 5}'):
-            self.assertEqual(self.run_hook("SessionStart", garbage), (0, ""))
 
-    def test_the_marker_proves_session_start_too(self):
-        marker = self.tmp / "marker file"
-        self.run_hook("SessionStart", "{}", environ={"BW_HOOK_MARKER": str(marker)})
-        self.assertEqual(marker.read_text().splitlines(), ["SessionStart fired"])
+    def test_a_stale_session_start_event_is_a_harmless_no_op_and_writes_nothing(self):
+        for stdin in (json.dumps({"session_id": "s1", "source": "compact"}), "", "not json", "{}"):
+            self.assertEqual(self.run_hook("SessionStart", stdin), (0, ""))
+        self.assertEqual(list(self.state.glob("ctx*")), [])
 
 
 class ProcessTests(HookCase):
@@ -425,23 +395,16 @@ class ProcessTests(HookCase):
         ev["prompt"] = "what is the capital of France?"
         self.assertEqual(self.run_script("prompt_warn.py", json.dumps(ev)).stdout, "")
 
-    def test_the_real_session_start_script_exits_zero_prints_nothing_and_bumps_on_compact(self):
-        r = self.run_script("session_start.py", json.dumps({"session_id": "proc-3", "source": "compact"}),
-                            env={"BW_HOOK_MARKER": str(self.tmp / "m")})
-        self.assertEqual((r.returncode, r.stdout), (0, ""))
-        self.assertEqual(ctxledger.epoch(self.state, "proc-3"), 2)
-        self.assertEqual((self.tmp / "m").read_text().splitlines(), ["SessionStart fired"])
-        for stdin in ("", "garbage", "\x00"):
-            self.assertEqual(self.run_script("session_start.py", stdin).returncode, 0)
 
-    def test_the_session_start_script_has_one_exit_and_no_decision_literals(self):
-        text = (SCRIPTS / "session_start.py").read_text()
-        self.assertEqual([l.strip() for l in text.splitlines() if "sys.exit" in l], ["sys.exit(0)"])
-        for f in (SCRIPTS / "session_start.py", support.ROOT / "machinery" / "lib" / "bwlib" / "ctxhook.py"):
+    def test_the_prompt_hook_sources_never_print_a_decision_literal(self):
+        for f in (SCRIPTS / "prompt_warn.py", support.ROOT / "machinery" / "lib" / "bwlib" / "ctxhook.py"):
             for line in f.read_text().splitlines():
                 code = line.split("#")[0]
                 for word in ("allow", "ask", "permissionDecision"):
                     self.assertNotRegex(code, r"""["']%s["']""" % word, (f.name, line))
+
+    def test_the_hook_folder_holds_exactly_the_two_hook_scripts(self):
+        self.assertEqual(sorted(p.name for p in SCRIPTS.glob("*.py")), ["prompt_warn.py", "stop_guard.py"])
 
 
 if __name__ == "__main__":

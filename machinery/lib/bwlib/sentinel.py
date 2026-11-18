@@ -1,5 +1,10 @@
 """The sandbox sentinel (DESIGN 2.6 layer 2; ADR 0005; spikes/claude/sandbox_sentinel.py is the prototype).
 
+ACCIDENT PROTECTION PLUS TWO-DEVELOPER REVIEW, not an unforgeable seal (owner decision CR-20, 2026-11-17): the sentinel is
+MEANINGFUL ONLY under `enforce: os`, where a sandboxed run cannot read the file. Under the default `rules` a session's shell is
+not sandboxed, so it can read the file and this check passes; what then stands is the typed challenge on /dev/tty, the ancestor
+check, the schema and author-identity checks and the second developer's review of every human-act record (DESIGN 2.6).
+
 A human-act verb first tries to READ one file that every model profile denies and REFUSES when it cannot: a failed
 read means the process runs inside a sandbox, so it is not the person's own terminal. The file is `sentinel` in the
 per-machine config directory, which every generated deny list already covers (`policy`, category bw-config), created
@@ -8,7 +13,8 @@ by `setup.sh` (through `eng setup-record`), never overwritten.
 The path is fixed in code: the config directory (`paths.config_dir()`, the one per-machine location the whole system
 uses and tests override) plus NAME. No verb takes it as an option, and this module reads no variable of its own. That
 is accident protection, not the control: a process that can set the config directory for the verb it runs could point
-the check at a file it can read, and would still be stopped by the OS write-deny of the record paths (W16).
+the check at a file it can read. Under `enforce: os` the OS write-deny of the record paths (W16, opt-in) would still stop it;
+under `rules` nothing here does, and the review does.
 
 Fail closed: only a successful read of a non-empty regular file that starts with HEADER proceeds. Exit codes:
 0 proceed, 6 sandboxed (EPERM/EACCES), 7 cannot tell (missing, empty, wrong shape, directory, symlink, other errors).

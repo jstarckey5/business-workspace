@@ -29,10 +29,13 @@ class Canary:
     canary: dict
     env: dict
 
-    def policy_env(self, room=None):
+    def policy_env(self, room=None, enforce=None):
+        """`enforce` is the per-machine raise ({profile: "os"}, or "os" for every profile): the kernel-level (opt-in) tests use it."""
         pieces = json.loads((self.root / "registry" / "pieces.yaml").read_text())
+        if enforce == "os":
+            enforce = {n: "os" for n in policy.PROFILES}
         return policy.Env(root=self.root, home=self.home, sealed=self.sealed, config_dir=self.config_dir,
-                          state_dir=self.state_dir, pieces=pieces, rooms=list(ROOMS), room=room)
+                          state_dir=self.state_dir, pieces=pieces, rooms=list(ROOMS), room=room, enforce=enforce or {})
 
 
 def _write(path, text, mode=None):

@@ -89,7 +89,8 @@ class ExecTests(ExecCase):
         self.assertEqual(settings.stat().st_mode & 0o777, 0o600)
         self.assertEqual(settings.parent.stat().st_mode & 0o777, 0o700)
         data = json.loads(settings.read_text())
-        self.assertTrue(data["sandbox"]["enabled"])
+        self.assertNotIn("sandbox", data)                          # CR-20: deny rules and hooks, no OS sandbox by default
+        self.assertTrue(data["permissions"]["deny"])
 
     def test_planted_settings_mean_zero_spawns(self):
         d = self.c.sealed / "rm_0001" / ".claude"
@@ -112,7 +113,8 @@ class ExecTests(ExecCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.spawns(), 1)
 
-    def test_a_refused_second_sealed_launch_while_web_session_live(self):
+    def test_a_room_launch_proceeds_beside_a_live_web_session(self):
+        """CR-1 (W22): sessions may run together, so a live `free` session no longer refuses a room."""
         import subprocess
         sleeper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
         try:
@@ -120,8 +122,8 @@ class ExecTests(ExecCase):
             sessions.register(self.c.state_dir, "free", web=True, pid=sleeper.pid,
                               start=sessions.start_of(sleeper.pid), cwd=str(self.c.root))
             r = self.run_launch()
-            self.assertNotEqual(r.returncode, 0)
-            self.assertEqual(self.spawns(), 0)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(self.spawns(), 1)
         finally:
             sleeper.kill()
             sleeper.wait()
