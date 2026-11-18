@@ -49,7 +49,7 @@ profile: room
 enforce: rules                  # rules (default) | os (opt-in; the OS-sandbox generator)
 reads: ["{room}", "brain/facts", "brain/lenses", "brain/lessons", "brain/memory", "brain/maps", "pieces/business", "pieces/outreach"]   # CR-2: the open pieces too; other rooms are denied by the generated list
 writes: ["{room}/records/**", "{room}/inputs/summaries/**", "{room}/options/**", "{room}/deliverables/**"]
-commands: ["ctx", "engctl new-id", "engctl validate", "<bridge>"]   # the command bridge (CR-18), by absolute path
+commands: ["ctx", "engctl new-id", "engctl validate", "<bridge>"]   # the command bridge (CR-18), by absolute path (binary deferred, specs/later.md: allowlist entries for `eng status`, `close` and `intake` stand in)
 deny_commands: ["cat", "grep", "sed", "head", "tail", "ls", "git", "claude", "codex", "launchctl"]
 web: yes                       # CR-1: every profile except admin
 connectors: none
@@ -115,6 +115,7 @@ basis: legitimate-interest     # for kind basis: consent | legitimate-interest |
 date: 2026-12-01
 provenance: {verb: "eng approve --consent", person: jacob, at: "2026-12-01T10:00:00Z"}
 ```
+**Recording-consent note** (a client-room transcript, CR-4, IV-A11): written only by `eng approve --consent` (owner 04b; read by 07a, T18). Its fields and path are NOT specified yet (`specs/NEXT.md` N-CR4-1); do not invent one in code.
 **Outreach records** (`bw-outreach`):
 ```yaml
 # claim (minimal; 07b extends it)

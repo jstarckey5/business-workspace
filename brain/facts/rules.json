@@ -69,7 +69,7 @@
     {
       "id": "IV-N1",
       "kind": "invariant",
-      "line": "IV-N1: Web is allowed in every profile and no session is held by the OS sandbox: rules, hooks and two-developer review catch accidents, and a tricked session can bypass them (DESIGN 2.4)",
+      "line": "IV-N1: Web is allowed in every profile but admin; Claude sessions are held by rules, hooks and two-developer review, not the OS sandbox, so a tricked session can bypass them; Codex keeps its OS wall (DESIGN 2.4)",
       "tags": [
         "web",
         "profiles"
@@ -168,13 +168,13 @@
     {
       "id": "wr-4",
       "kind": "working",
-      "line": "Tests first; run `./machinery/bin/eng test` before every commit.",
+      "line": "Tests first. Every commit: the leak scan plus `eng test -k <what changed>`; before a PR merges: `eng test` then `eng test --slow` on that tree.",
       "tags": [
         "tests",
         "process"
       ],
-      "cost_note": "One line; catches regressions before they are committed.",
-      "prune": "Delete when the pre-commit hook runs the suite itself."
+      "cost_note": "One line; keeps commits fast and puts the full suites where they pay off (before a merge).",
+      "prune": "Delete when the pre-commit hook runs the changed-file tests itself."
     },
     {
       "id": "wr-5",
