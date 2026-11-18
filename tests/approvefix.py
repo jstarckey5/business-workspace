@@ -63,7 +63,7 @@ class World:
         self.tty = None
 
     # --- injected seams -------------------------------------------------------------------------------------
-    def deps(self, answers=(), sentinel_result=None, table=None, tty_error=None, pid=4242):
+    def deps(self, answers=(), sentinel_result=None, table=None, tty_error=None, pid=4242, idents=None):
         outcome = sentinel_result or (True, sentinel.EXIT_OK, "PROCEED")
         tbl = {4242: (4000, "Python"), 4000: (3000, "zsh"), 3000: (1, "Terminal")} if table is None else table
         self.tty = FakeTty(answers)
@@ -83,9 +83,17 @@ class World:
             if isinstance(tbl, Exception):
                 raise tbl
             return tbl
+        self.idents_asked = []
+
+        def idents_fn(pids):
+            # the fake table's pids may be real pids on this machine: never read them (the executable identities are tested
+            # on their own in test_procs); a test that wants identities passes `idents={pid: [names]}`
+            self.calls.append("idents")
+            self.idents_asked.append(list(pids))
+            return dict(idents or {})
         self.out, self.err = io.StringIO(), io.StringIO()
         return approve.Deps(root=self.root, sentinel=sent, table=tbl_fn, pid=pid, open_tty=open_tty,
-                            fetch=None, out=self.out, err=self.err, env=self.env)
+                            fetch=None, out=self.out, err=self.err, env=self.env, idents=idents_fn)
 
     def run(self, argv, **kw):
         return approve.run(argv, self.deps(**kw))

@@ -49,6 +49,58 @@ class GuardTests(support.TempCase):
         self.assertEqual(self.w.opened, 0)
         self.assertIn("Next:", self.w.err.getvalue())
 
+    def test_an_agent_known_only_by_its_executable_identity_is_refused_too(self):
+        """Cold review minor 12: p_comm is the RESOLVED file's name, so an agent reached through a symlink, a version-numbered
+        real file or a node shim has an innocent-looking name. The identities (path, argv[0], resolved path, script) count."""
+        benign = {4242: (4000, "Python"), 4000: (3000, "zsh"), 3000: (2000, "sleep"), 2000: (1, "launchd")}
+        rc = self.w.run(self.argv, table=benign, idents={3000: ["claude", "sleep"]})
+        self.assertNothingHappened(rc, approve.EXIT_AGENT)
+        self.assertEqual(self.w.opened, 0)
+        self.assertNotRegex(self.w.err.getvalue(), r"\b(2000|3000|4000|4242)\b")
+
+    def test_identities_are_read_only_for_the_ancestors_and_only_after_the_sentinel_and_the_table(self):
+        self.w.run(self.argv, answers=[fx.digest_prefix()])
+        self.assertEqual(self.w.calls[:3], ["sentinel", "table", "idents"])
+        self.assertEqual(self.w.idents_asked, [[4000, 3000]])             # the ancestors of 4242, never the whole table
+        self.w.calls.clear()
+        self.w.run(self.argv, sentinel_result=(False, sentinel.EXIT_SANDBOXED, "REFUSED. Next: x"))
+        self.assertEqual(self.w.calls, ["sentinel"])                      # a sandboxed run reads nothing else
+
+    def test_other_verbs_that_share_the_guard_with_their_own_deps_work_without_an_idents_field(self):
+        """`eng new`, the admin pieces and the CRM erase verb call `approve._guard` with their own Deps objects. Without an
+        `idents` field, executable identities are read ONLY with the real process table, never with an injected one (the
+        fake pids of a test could be real pids on the machine)."""
+        import io
+        import types
+        from unittest import mock
+        from bwlib import procs
+        asked = []
+        benign = {4242: (4000, "Python"), 4000: (1, "zsh")}
+
+        def deps(table):
+            return types.SimpleNamespace(sentinel=lambda: (True, sentinel.EXIT_OK, "PROCEED"), table=table, pid=4242,
+                                         out=io.StringIO(), err=io.StringIO())
+        with mock.patch.object(procs, "identities", lambda pids: asked.append(list(pids)) or {}):
+            self.assertIsNone(approve._guard(deps(lambda: benign)))              # an injected table: nothing real is read
+            self.assertEqual(asked, [])
+            with mock.patch.object(procs, "table", lambda: benign):
+                self.assertIsNone(approve._guard(deps(procs.table)))              # the real-table path reads the ancestors
+            self.assertEqual(asked, [[4000]])
+        with mock.patch.object(procs, "identities", lambda pids: {4000: ["codex"]}):
+            with mock.patch.object(procs, "table", lambda: benign):
+                self.assertEqual(approve._guard(deps(procs.table)), approve.EXIT_AGENT)
+
+    def test_an_identity_that_matches_nothing_does_not_refuse(self):
+        rc = self.w.run(self.argv, answers=[fx.digest_prefix()], idents={4000: ["zsh"], 3000: ["Terminal"]})
+        self.assertEqual(rc, 0)
+
+    def test_an_identity_reader_that_fails_is_accident_protection_failing_open_with_a_note(self):
+        deps = self.w.deps(answers=[fx.digest_prefix()])
+        deps.idents = lambda pids: (_ for _ in ()).throw(OSError("denied"))
+        rc = approve.run(self.argv, deps)
+        self.assertEqual(rc, 0)
+        self.assertIn("ancestry", self.w.err.getvalue().lower())
+
     def test_the_agent_message_names_no_process_id_or_path(self):
         self.w.run(self.argv, table=AGENT_CHAIN)
         self.assertNotRegex(self.w.err.getvalue(), r"\b(2000|3000|4000|4242)\b")

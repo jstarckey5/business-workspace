@@ -17,4 +17,4 @@ T1 (the full probe set including the 30-spelling fixture, per agent), W2, W2b, a
 Both agents have a recorded verdict.
 
 ## Status block
-(fill at the end)
+Not started. **To be rescoped under WP6** (Codex parity, `docs/handoff-lighten-workspace.md`; CR-20): the probes above were written for an OS-sandbox room; under rules-only rooms they show what deny rules and hooks catch (DESIGN 5), not what a kernel can. Do not build from the In scope text until the rescoping is written here.
