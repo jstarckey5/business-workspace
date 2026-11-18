@@ -141,6 +141,9 @@ def cmd_approve(argv):
 
 
 def cmd_admin(argv):
+    from . import adminpieces
+    if argv and argv[0] in adminpieces.TASKS:
+        return adminpieces.run(argv)
     return approve.run_admin(argv, approve.default_deps())
 
 
