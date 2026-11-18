@@ -5,9 +5,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import (VERSION, approve, audit, brain, budgets, checks, clock, close, coldreview, container, contextmd, crm, crmimport, doctor,
-               engctl, identifiers, index, intake, jsonio, launcher, maintenance, memory, paths, people, pieces, pin,
-               prepush, records, scan, sentinel, status, tools, vendorsums)
+from . import (VERSION, approve, audit, brain, budgets, checks, clock, close, coldreview, container, contextmd, controlfiles,
+               crm, crmimport, doctor, engctl, identifiers, index, intake, jsonio, launcher, maintenance, memory, paths, people,
+               pieces, pin, prepush, records, scan, sentinel, skillsgen, status, tools, vendorsums)
 
 GIT_FALLBACK = "/usr/bin/git"
 
@@ -364,9 +364,34 @@ def cmd_intake(argv):
     return 0
 
 
+def _skills(rest, root, cfg):
+    """`eng brain skills [--check|--write]` (spec 02b): the generated per-agent skills, the per-piece AGENTS.md and CLAUDE.md
+    and the template-hash list. The default is the read-only check (regenerate in memory and compare)."""
+    usage = "usage: eng brain skills [--check | --write]"
+    if rest not in ([], ["--check"], ["--write"]):
+        print(usage, file=sys.stderr)
+        return 2
+    if rest == ["--write"]:
+        try:
+            res = controlfiles.write_all(root, cfg)
+        except (controlfiles.ControlFilesError, skillsgen.SkillsGenError, ValueError, OSError) as e:
+            return _refusal("eng brain skills", e, "fix brain/skills (eng brain check), then eng brain skills --write")
+        for w in res["written"]:
+            print("generated: " + w)
+        for s in res["skipped"]:
+            print("skipped: " + s)
+        print("note: the generated files are part of the control plane (pinned). Next: review them with git diff, then run "
+              "./machinery/bin/eng repin at a terminal before the next sealed launch")
+    issues = controlfiles.check(root, cfg) + controlfiles.check_hashlist(root)
+    print(brain.render(issues, "generated files match: skills per agent, the per-piece AGENTS.md and CLAUDE.md, "
+                               "the template-hash list"))
+    return 1 if brain.failed(issues) else 0
+
+
 def cmd_brain(argv):
-    """`eng brain context [--write|--check]`, `eng brain lookup <words>`, `eng brain check` (spec 03)."""
-    usage = "usage: eng brain context [--write|--check] | eng brain lookup <words> | eng brain check"
+    """`eng brain context [--write|--check]`, `eng brain lookup <words>`, `eng brain check`, `eng brain skills` (spec 03, 02b)."""
+    usage = ("usage: eng brain context [--write|--check] | eng brain lookup <words> | eng brain check | "
+             "eng brain skills [--check|--write]")
     if not argv:
         print(usage, file=sys.stderr)
         return 2
@@ -396,6 +421,8 @@ def cmd_brain(argv):
         issues = contextmd.check_file(root, identifiers.provider(root, cfg))
         print(brain.render(issues, "CONTEXT.md is current, within budget and name-free"))
         return 1 if brain.failed(issues) else 0
+    if sub == "skills":
+        return _skills(rest, root, cfg)
     if sub == "check" and not rest:
         issues = brain.content_issues(root, identifiers=identifiers.provider(root, cfg), cfg=cfg)
         print(brain.render(issues, "brain content: no findings"))
@@ -466,7 +493,7 @@ def cmd_cold_review(argv):
 
 def main(argv):
     if not argv or argv[0] in ("-h", "--help"):
-        print("usage: eng <--version | doctor [--skip-tests] [--online] | test [--unit|--integration|--agent|--all] | vendor [--check|--write] | check-staged | status [piece] | intake <file>|--paste [--to <folder>]|--eml|--ics|--mark-client (CRM) | index build [<folder>] | brain context|lookup|check | audit [--budgets|--no-record] | cold-review <base> <head> --cost-note <file> | open [<alias>] [<phase>] [--free] | new [--synthetic] | approve [forms] | admin repin|room-baseline|erase-contact | close [--checkpoint|--for-review] [--trap L] [--away D [--delegate W]] | repin>")
+        print("usage: eng <--version | doctor [--skip-tests] [--online] | test [--unit|--integration|--agent|--all] | vendor [--check|--write] | check-staged | status [piece] | intake <file>|--paste [--to <folder>]|--eml|--ics|--mark-client (CRM) | index build [<folder>] | brain context|lookup|check|skills | audit [--budgets|--no-record] | cold-review <base> <head> --cost-note <file> | open [<alias>] [<phase>] [--free] | new [--synthetic] | approve [forms] | admin repin|room-baseline|erase-contact | close [--checkpoint|--for-review] [--trap L] [--away D [--delegate W]] | repin>")
         return 0 if argv else 2
     if argv[0] == "--version":
         print("business-workspace eng %s" % VERSION)

@@ -5,13 +5,14 @@ The baseline is `.claude/settings.json` (the committed generic template, byte fo
 `disable-model-invocation: true`). The pre-launch check (`prelaunch.check_dir(..., expected=baseline_files(root))`)
 accepts a room's `.claude/` only if it equals this mapping exactly: a planted file, a changed playbook, a symlink or an
 extra folder is refused before any agent process starts (T17a; spike 01a item 5: a planted `.claude/settings.json` runs
-hooks at launch with no prompt). This is the MANUAL placement: the per-agent skill generator is spec 02b.
+hooks at launch with no prompt). The bytes of each playbook come from `skillsgen` (spec 02b); this module places them in
+the room (a Claude session reads only its launch directory's own `.claude/`, spike 01a item 5).
 """
 import os
 import stat
 from pathlib import Path
 
-from . import brainfiles, records
+from . import brainfiles, records, skillsgen
 
 TEMPLATE = Path("machinery") / "templates" / "claude-project-settings.json"
 ROOM_TEMPLATE = Path("machinery") / "templates" / "room"
@@ -50,10 +51,9 @@ def room_files(root):
 
 
 def render_claude_skill(fields, body):
-    """One playbook as Claude reads it: explicit-only, nothing model-invocable. Deterministic."""
-    desc = str(fields.get("description", "")).replace("\n", " ").strip()
-    return ("---\nname: %s\ndescription: %s\ndisable-model-invocation: true\n---\n%s\n"
-            % (fields["name"], desc, body.strip("\n"))).encode("utf-8")
+    """One playbook as Claude reads it: explicit-only, nothing model-invocable. Deterministic. The bytes come from the one
+    renderer (`skillsgen.render`, spec 02b), so a room's copy and a piece's generated copy of a skill are identical."""
+    return skillsgen.render(skillsgen.Source(fields["name"], dict(fields), body), "claude")["SKILL.md"]
 
 
 def skill_sources(root):

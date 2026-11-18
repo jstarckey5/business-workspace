@@ -41,7 +41,9 @@ def run(argv, deps=None, services=None):
         if task == "new-piece":
             name, kind, purpose, b = parse_new(rest)
             r = newpiece.create(root, name, kind, svc, purpose, b)
-            print("created %s (%s); skeleton pushed on branch setup/skeleton for review." % (r.piece["id"], r.piece["repo"]))
+            print("created %s (%s); skeleton pushed on branch setup/skeleton for review.\n"
+                  "Next: ./machinery/bin/eng brain skills --write (the new piece's own AGENTS.md, CLAUDE.md, skills and the "
+                  "template-hash list), review the diff, commit it, then ./machinery/bin/eng repin" % (r.piece["id"], r.piece["repo"]))
         elif task == "split-piece":
             if len(rest) != 1:
                 raise ValueError("split-piece takes one room id")

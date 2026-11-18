@@ -10,8 +10,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import (agentsmd, claude_adapter, clock, maintenance, paths, pieces, policy, prepush, procs, runner, sessions, tools,
-               vendorsums)
+from . import (agentsmd, claude_adapter, clock, controlfiles, maintenance, paths, pieces, policy, prepush, procs, runner,
+               sessions, tools, vendorsums)
 
 GIT_FALLBACK = "/usr/bin/git"
 GIT_HOOKS = ("pre-commit", "pre-merge-commit", "pre-push")
@@ -509,6 +509,18 @@ def check_pieces(rep, root, cfg):
     return cloned
 
 
+def check_generated(rep, root, cfg):
+    """Spec 02b: regenerate the per-piece AGENTS.md and CLAUDE.md, the per-agent skills and the template-hash list in memory
+    and compare with the disk (read-only). A difference is a failure; a cloned piece with none yet is a warning."""
+    issues = controlfiles.check(root, cfg) + controlfiles.check_hashlist(root)
+    for i in issues:
+        text = "generated files: %s %s" % (i.where, i.message)
+        (rep.fail if i.level == "fail" else rep.warn)(text, i.next or None)
+    if not issues:
+        rep.ok("generated files (per-agent skills, per-piece AGENTS.md and CLAUDE.md, the template-hash list) equal "
+               "what the generator makes")
+
+
 def run_unit_tests(rep, root):
     r = subprocess.run([sys.executable, "-I", str(Path(runner.__file__).resolve()), "--unit", "--root", str(root)],
                        capture_output=True, text=True)
@@ -561,6 +573,7 @@ def run(root=None, skip_tests=False, online=False):
         rep.fail(p, "make DESIGN 2.3, spec 02a and the generator agree (W18)")
     if not wp:
         rep.ok("the deny-list prose matches the generator's categories (W18)")
+    check_generated(rep, root, cfg)
     if not skip_tests:
         run_unit_tests(rep, root)
     print(rep.text())
