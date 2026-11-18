@@ -1,6 +1,6 @@
 # Test ownership (single source)
 
-Every test has **one owner spec** (where it is written and made to pass; a few rows below split a test into named parts, each with one owner). A later spec may **also exercise** it; that column is advisory, **never lists a spec that comes before the owner in the index order**, and a re-runner need not cite the test in its own Tests section unless it adds a fixture for it. "Agents" = which adapters must pass it. T-tests are the clients contract (`design/reference/clients-blueprint.md` section 15); W-tests are in `design/DESIGN.md` section 12.
+Every test has **one owner spec** (where it is written and made to pass; a few rows below split a test into named parts, each with one owner). A later spec may **also exercise** it; that column is advisory, **never lists a spec that comes before the owner in the index order**, and a re-runner need not cite the test in its own Tests section unless it adds a fixture for it. "Agents" = which adapters must pass it. T-tests are the clients contract (worded in `design/reference/clients-blueprint.md` section 15, background; T30 onwards are in this table); W-tests are in `design/DESIGN.md` section 12.
 
 | Test | Owner | Also exercised by | Agents |
 |---|---|---|---|
@@ -48,7 +48,7 @@ Every test has **one owner spec** (where it is written and made to pass; a few r
 | W1-B' B' unreadable at the root; no hook output | 08a | 09a, 02c | per agent |
 | W2 sealed-ok conformance; W2b root canary | 02c | 11 | per agent |
 | W3 `CONTEXT.md` budget and name-free | 03 | | |
-| W4 audit finds plants | 03 | | |
+| W4 audit finds plants (contradiction, map drift, rule with no cost note, lesson missing a field) | 03 | | |
 | W5 context shop incl. adversarial card | 05a | | per agent and model |
 | W6 three-child fixture | 05b | | |
 | W7 seal; W7b metamorphic (byte-identical with and without a planted other room; for `free`, with and without a planted CRM contact; the room's index holds open, CRM and outreach cards, CR-2) | 05a | 07b, 08b, 09b | |

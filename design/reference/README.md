@@ -1,6 +1,6 @@
-# Reference: the clients-piece blueprint and analysis
+# Reference (background): the clients-piece blueprint and analysis
 
-These two documents were written for a single repository called "engagement-os" before the workspace layer existed. In this project they specify the **`bw-clients` sub repo** (a sealed room per client) and its acceptance tests T1 to T29. They are binding for that piece **except where `design/DESIGN.md` section 14 says otherwise**. Dead links inside them (the HTML page, each other) are expected: the page is not part of this repo.
+These two documents were written for a single repository called "engagement-os" before the workspace layer existed. In this project they are **background** for the **`bw-clients` sub repo** (a sealed room per client): the wording of the acceptance tests T1 to T29 (blueprint section 15), the record formats, the invariants and the review log. They are **not binding**, and nothing in them overrides `design/DESIGN.md`, which is the one current design (draft 8): a rule that appears only here is not a rule of this project until a spec or DESIGN adopts it, and when a rule here differs from DESIGN or a spec, DESIGN and the spec hold. Dead links inside them (the HTML page, each other) are expected: the page is not part of this repo.
 
 ## Path mapping
 | In the reference | In Business Workspace |
@@ -33,4 +33,4 @@ These two documents were written for a single repository called "engagement-os" 
 There are no slices 7d or 7e; the old "7a..7e" wording is retired.
 
 ## Where to look
-Analysis section 8 (behaviours BH and BN), 9 (invariants), 10 (review log), 11.5 (implementation traps) are the checklists for specs 07a to 07c and the final review. Tags `[V]`, `[V:Rn]`, `[R]`, `[I]`, `[?]` keep their meaning (see `design/DESIGN.md`). Pointers: consent is blueprint section 12; claims and derived classes are 4.1 and 13; item 9.6 is a list item in section 9.
+Analysis section 8 (behaviours BH and BN), 9 (invariants), 10 (review log), 11.5 (implementation traps) are background checklists for specs 07a to 07c and the final review. Tags `[V]`, `[V:Rn]`, `[R]`, `[I]`, `[?]` keep their meaning (see `design/DESIGN.md`). Pointers: consent is blueprint section 12; claims and derived classes are 4.1 and 13; item 9.6 is a list item in section 9.

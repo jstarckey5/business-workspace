@@ -1,6 +1,6 @@
 # PLAN: how to build Business Workspace, spec by spec
 
-**You are the building session.** Read this file, then `design/DESIGN.md`, then `specs/00-index.md`. Build one spec at a time. `design/reference/` is the detailed specification and review log for the *clients* sub repo; the specs point into it by section and id. Where the design and the reference disagree, `design/DESIGN.md` section 14 decides. In this plan "spec 00" always means `specs/00-foundations.md`; `specs/00-index.md` is "the index".
+**You are the building session.** Read this file, then `design/DESIGN.md`, then `specs/00-index.md`. Build one spec at a time. `design/reference/` is background for the *clients* sub repo (the wording of the tests T1 to T29, the record formats, the review log); the specs point into it by section and id, but it is not binding and `design/DESIGN.md` is the one current design. In this plan "spec 00" always means `specs/00-foundations.md`; `specs/00-index.md` is "the index".
 
 ## 0. The go check (do this before anything else)
 Run `git ls-remote --tags origin ready-to-build`. **Empty output means STOP:** tell the owner the plan is not released and do nothing else. The tag is the owner's act; never create it yourself. After the tag exists, the first thing you do is ask the **day-one questions** in `specs/01d` (all in one message, each with its default); do not start spec 00's code until they are answered or the owner says "use the defaults".
