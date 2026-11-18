@@ -66,7 +66,8 @@ class BaselineTests(World):
         self.assertEqual([i.line() for i in self.fails()], [])
 
     def test_the_report_names_the_checks_it_ran(self):
-        self.assertEqual(audit.CHECKS, ("content", "lessons", "contradictions", "budgets", "specs", "delta-table", "names"))
+        self.assertEqual(audit.CHECKS, ("content", "lessons", "contradictions", "budgets", "specs", "delta-table", "names",
+                                       "generated-files"))
 
     def test_lessons_and_facts_that_are_fine_stay_fine(self):
         self.put_lesson()
@@ -143,12 +144,14 @@ class PlantedRuleAndLessonTests(World):
 
     def test_a_new_agents_md_rule_with_no_register_entry(self):
         brainfix.edit(self.root / "AGENTS.md", "## Escalation", "- Be excellent to each other.\n\n## Escalation")
-        self.assertEqual(self.codes(), ["rule-no-cost-note"])
+        # the new rule is also copied into every piece's generated AGENTS.md, so the hash list is stale until regenerated (02b)
+        self.assertEqual(self.codes(), ["generated-files", "rule-no-cost-note"])
 
     def test_a_skill_with_no_cost_note(self):
         p = self.root / "brain" / "skills" / "router" / "SKILL.md"
         p.write_text("\n".join(l for l in p.read_text().splitlines() if not l.startswith("cost_note:")) + "\n")
-        self.assertEqual(self.codes(), ["rule-no-cost-note"])
+        # an invalid skill source cannot be generated either (02b): the generated files cannot be verified, so that fails too
+        self.assertEqual(self.codes(), ["generated-files", "rule-no-cost-note"])
 
     def test_a_lens_with_no_cost_note(self):
         p = self.root / "brain" / "lenses" / "flip-it-around.md"
@@ -175,7 +178,7 @@ class PlantedRuleAndLessonTests(World):
 
     def test_a_model_invocable_skill_that_is_not_read_only(self):
         brainfix.edit(self.root / "brain" / "skills" / "index" / "SKILL.md", "read_only: true", "read_only: false")
-        self.assertEqual(self.codes(), ["skill-invocation"])
+        self.assertEqual(self.codes(), ["generated-files", "skill-invocation"])
 
 
 class PlantedSpecAndDeltaTests(World):

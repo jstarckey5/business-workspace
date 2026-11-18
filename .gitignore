@@ -18,3 +18,8 @@ machinery/bin/eng-approve
 # The wall (.claude/settings.json) is NOT installed in the builder folder during the build (PLAN 2a);
 # `eng doctor --install-wall` installs it after the real-data gate. Keep it untracked here.
 .claude/settings.json
+
+# generated per-agent skills at the main repo root (spec 02b): copies of brain/skills made by `eng brain skills --write`,
+# per machine and never edited by hand; `eng audit` and `eng doctor` regenerate and compare them when they exist.
+/.claude/skills/
+/.agents/skills/
