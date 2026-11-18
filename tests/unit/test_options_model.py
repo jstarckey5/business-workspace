@@ -104,6 +104,35 @@ class MoneyTests(unittest.TestCase):
                          ["0", "20", "20", "1,234,567", "12.5", "12.35", "0.1"])
 
 
+class QuoteAndPageTests(unittest.TestCase):
+    def test_a_quote_matches_whole_words_only(self):
+        from bwlib import roomgates
+        c = roomgates.contains_quote
+        self.assertTrue(c("Plans start at 20 a month per team", "Plans start at 20 a month"))
+        self.assertFalse(c("Plans start at 200 a month", "Plans start at 20"))
+        self.assertFalse(c("It costs 120 a month", "20 a month"))
+        self.assertFalse(c("Our teamwork is good", "team"))
+        self.assertTrue(c("It costs $20/month all in", "$20/month"))                     # a quote that starts with a symbol
+        self.assertTrue(c("Say  “Plans   start”  now", "plans start"))                    # case, quotes and spaces still fold
+        self.assertFalse(c("anything", ""))
+
+    def test_hidden_text_is_not_visible_text(self):
+        from bwlib import pagetext
+        html = ("<p>Shown</p><div style='display:none'>H1</div><p hidden>H2</p><span style=\"visibility: hidden\">H3</span>"
+                "<div style='font-size:0'>H4</div><input type=hidden value=x>"
+                "<div hidden><div>H5 <b>H6</b></div></div><p>Also shown</p><script>H7</script><style>H8</style>")
+        text = pagetext.visible_text(html)
+        for gone in ("H1", "H2", "H3", "H4", "H5", "H6", "H7", "H8"):
+            self.assertNotIn(gone, text)
+        self.assertIn("Shown", text)
+        self.assertIn("Also shown", text)
+
+    def test_broken_markup_never_hides_the_rest_of_the_page_for_ever(self):
+        from bwlib import pagetext
+        self.assertIn("after", pagetext.visible_text("<div hidden>gone</span></div><p>after</p>"))
+        self.assertIn("kept", pagetext.visible_text("<p>kept <br> <img src=x> text</p>"))
+
+
 class DigestTests(unittest.TestCase):
     OPT = {"id": "op_00000001", "created": "2026-11-01", "label": "A", "summary": "s", "kind": "status-quo",
            "settings": {"a": "b"}, "built_from": {"requirements_digest": "sha256:" + "0" * 64}, "claims": [], "linchpins": []}
