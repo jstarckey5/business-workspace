@@ -35,7 +35,9 @@ PHASE_GATES = {"frame": ["G0"], "options": ["G0", "G2"], "price": ["G0", "G2", "
 LATER_GATES = ["G0", "G2"]
 DEPENDENT_OUTPUT = ("plan", "playback")   # what a late input or a changed requirement makes STALE
 BUILT_OUTPUT = ("options", "cost lines")  # ... and these too once the options step has produced any (07b)
+PACKAGED_OUTPUT = ("package", "signatures")  # ... and these once a package exists (07c)
 NOTE_MAX = 300
+NOT_CLIENT_INPUT = ("snapshot", "client-approval")   # filed evidence, not something the client told us: never a "new input" (CR-7)
 
 
 # ------------------------------------------------------------------------------------------------------ input text
@@ -212,7 +214,7 @@ def latest_frame(frames):
     return frames[max(frames, key=lambda i: (frames[i]["created"], i))] if frames else None
 
 
-def late_info(frames, intake, requirements_digest, built=False):
+def late_info(frames, intake, requirements_digest, built=False, packaged=False):
     """What arrived after the newest frame (CR-7): {frame, new_inputs, frame_stale, stale}.
 
     `new_inputs` counts filed CLIENT inputs the frame's manifest does not list (an id the frame lists that is not filed hides
@@ -224,9 +226,10 @@ def late_info(frames, intake, requirements_digest, built=False):
     if frame is None:
         return {"frame": None, "new_inputs": 0, "frame_stale": False, "stale": []}
     listed = set(frame["inputs"])
-    new = sorted(i for i, r in intake.items() if "stored_as" in r and r["kind"] != "snapshot" and i not in listed)
+    new = sorted(i for i, r in intake.items() if "stored_as" in r and r["kind"] not in NOT_CLIENT_INPUT and i not in listed)
     changed = frame["requirements_digest"] != requirements_digest
-    stale = (list(DEPENDENT_OUTPUT) + (list(BUILT_OUTPUT) if built else [])) if (new or changed) else []
+    stale = (list(DEPENDENT_OUTPUT) + (list(BUILT_OUTPUT) if built else []) + (list(PACKAGED_OUTPUT) if packaged else [])) \
+        if (new or changed) else []
     return {"frame": frame["id"], "new_inputs": len(new), "frame_stale": changed, "stale": stale}
 
 
@@ -379,9 +382,10 @@ def playback_blockers(root, valid, requirements_digest, registry=None, look_up_r
 # ------------------------------------------------------------------------------------------------------------ API
 
 def room_gates():
-    from . import optionsgates      # the options and price gates (07b); imported here because they read this module
+    from . import attack, optionsgates, packagedoc, signoff      # options and price (07b); attack, package, build-ready (07c)
     return [Gate("G0", "setup", CHEAP, check=_g0), Gate("G2", "frame", CHEAP, check=_g2),
-            Gate("G2P", "client-playback", CHEAP, check=_g2p, severity="block")] + optionsgates.gates()
+            Gate("G2P", "client-playback", CHEAP, check=_g2p, severity="block")] + optionsgates.gates() \
+        + [Gate("G6", "attack", CHEAP, check=optionsgates._safe(attack.g6))] + packagedoc.gates() + [signoff.gate()]
 
 
 def phase_needs(phase):

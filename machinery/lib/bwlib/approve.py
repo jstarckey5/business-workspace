@@ -28,8 +28,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional, TextIO
 
-from . import approvals, clock, container, gates, paths, people, pieces, pin, procs, records, roomkit, sentinel, status, terminal
-from . import outreach, outreachsend, snapurl, tools
+from . import approvals, clock, container, gates, paths, people, pieces, pin, procs, records, roomkit, rooms, sentinel, signoff, status, terminal
+from . import outreach, outreachsend, packagedoc, snapurl, tools
 
 EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_AGENT, EXIT_NO_TTY, EXIT_NOT_CONFIRMED = 0, 1, 2, 3, 4, 5
 GIT_FALLBACK = "/usr/bin/git"
@@ -312,26 +312,58 @@ def do_attest(form, deps):
     print("recorded %s (attest %s, bound to %s)" % (p.stem, gate, digest), file=deps.out)
 
 
+def _signature_lines(deps, target, slug, person):
+    """What a signer reads about the two-signature rule (CR-12): who must sign the package, who already has, and that this adds one
+    signature of their own. Raises Refusal when the package's signers cannot be told or the signer is not one of them."""
+    try:
+        entry = rooms.entry_for_room(target)
+    except rooms.RoomError:
+        entry = None
+    try:
+        known = people.ids(deps.root)
+    except people.PeopleError as e:
+        raise Refusal(str(e)) from None
+    required, why = signoff.required_signers(entry, known)
+    if required is None:
+        raise Refusal("%s. Next: fix the room's registry entry in the sealed repo (an admin session edits it), then run it again" % why)
+    if person not in required:
+        raise Refusal("only the room's owner and partner (%s) sign the package, and you are neither. Next: ask them to run "
+                      "eng approve --pack %s" % (" and ".join(required), slug))
+    have = signoff.package_signers(target, approvals.evaluate(target), slug)["current"]
+    others = [p for p in required if p != person]
+    return ["The package needs BOTH developers (%s) to sign the same files; one signature never passes." % " and ".join(required),
+            "Already signed (current): %s" % (", ".join(sorted(have)) or "nobody"),
+            "Still to sign after you: %s" % (", ".join(p for p in others if p not in have) or "nobody")]
+
+
 def do_pack(form, deps):
+    """A PERSON signs a pack (spec 07c; CR-12): one `sign` approval each, bound to the digest of the sent files and, for the package,
+    to the requirements, options, cost lines and client inputs it stands on, so a late input makes it STALE. An author may sign;
+    for the package BOTH the owner and the partner must (`signoff`, gate G8)."""
     (slug,) = form.args
     target = _target(form)
     info = _container(target, "room")
     try:
-        digest = approvals.pack_digest(target, slug)
+        digest = signoff.bind_digest(target, slug)
+        sent = approvals.pack_digest(target, slug)
     except approvals.ApprovalError as e:
         raise UsageError("%s. Next: eng approve --pack <a folder name under deliverables/>" % e) from None
-    except OSError:
+    except (OSError, records.RecordError):
         raise Refusal("the pack could not be read. Next: check deliverables/%s" % slug) from None
-    problems = [p for chk in approvals.PACK_CHECKS for p in chk(target, slug)]
+    # the package's own send-time checks are called by name here, never registered by an import side effect (a real `eng approve`
+    # process imports only this module): the gate, the rendered bytes against the records, the panel and the price age
+    problems = [p for chk in approvals.PACK_CHECKS for p in chk(target, slug)] + packagedoc.send_time_problems(target, slug)
     if problems:
         raise Refusal("send-time check failed: %s. Next: fix it and run the approval again" % "; ".join(problems))
     person = _person(deps, target)
-    _confirm(deps, ["Approve pack %s in room %s for sending" % (slug, info.scope),
-                    "Sent-file digest: %s" % digest, "Approved by: %s" % person], digest, "approve this pack")
-    p = _write(deps, target, "approval", {"kind": "pack", "subject": slug,
-                                           "text": "pack approved for sending", "inputs_digest": digest},
-               "eng approve --pack", person)
-    print("recorded %s (pack %s). Sent-file digest: %s" % (p.stem, slug, digest), file=deps.out)
+    extra = _signature_lines(deps, target, slug, person) if slug == signoff.PACKAGE_SLUG else []
+    _confirm(deps, ["Sign pack %s in room %s as %s" % (slug, info.scope, person), "Sent-file digest: %s" % sent] + extra
+             + ["Signed by: %s" % person], digest, "sign this pack")
+    p = _write(deps, target, "approval", {"kind": "sign", "subject": slug, "text": "signed the pack for sending",
+                                           "inputs_digest": digest}, "eng approve --pack", person)
+    print("recorded %s (signature on pack %s). Sent-file digest: %s. Bound to: %s" % (p.stem, slug, sent, digest), file=deps.out)
+    if slug == signoff.PACKAGE_SLUG:
+        print("Next: the other developer runs eng approve --pack package until both have signed (eng status shows G8)", file=deps.out)
 
 
 def do_exception(form, deps):
