@@ -5,7 +5,7 @@ import os
 import unittest
 
 from tests import support, recfix, roomfix
-from bwlib import records, snapshot, optionsmodel
+from bwlib import clock, records, snapshot, optionsmodel
 
 PUBLIC = "93.184.216.34"
 PAGE = "<html><body><p>Plans start at 20 a month per team.</p>" + "<p>%s</p>" % ("filler text " * 30) + "</body></html>"
@@ -204,6 +204,43 @@ class RefusalTests(SnapCase):
         (d / "fetch-log.jsonl").symlink_to(real)
         self.refused("https://vendor.invalid/p?x=1")
         self.assertEqual(real.read_text(), "")
+
+
+class FetchCapTests(SnapCase):
+    """Cold review, note 10: a session that holds room secrets could leak a few bits per fetch, so there is a cap per room per day."""
+
+    def setUp(self):
+        super().setUp()
+        self.allow("vendor.invalid")
+
+    def fill(self, n, day=None):
+        d = self.room / "records"
+        d.mkdir(exist_ok=True)
+        day = day or clock.today_iso()
+        with open(d / "fetch-log.jsonl", "a") as fh:
+            for i in range(n):
+                fh.write(json.dumps({"at": day + "T10:00:00Z", "person": "jacob", "url": "https://vendor.invalid/p%d" % i,
+                                     "hop": 0, "outcome": "http 200"}) + "\n")
+
+    def test_the_cap_refuses_before_curl_runs_and_says_how_to_go_on(self):
+        self.fill(snapshot.MAX_FETCHES_PER_DAY)
+        run = Fake()
+        with self.assertRaisesRegex(snapshot.SnapshotError, "fetch limit.*Next:"):
+            self.fetch(run=run)
+        self.assertEqual(run.calls, [])
+
+    def test_below_the_cap_it_goes_through_and_another_day_does_not_count(self):
+        self.fill(snapshot.MAX_FETCHES_PER_DAY - 1)
+        self.assertTrue(self.fetch()["id"].startswith("in_"))
+        (self.room / "records" / "fetch-log.jsonl").unlink()
+        self.fill(snapshot.MAX_FETCHES_PER_DAY * 2, day="2026-01-01")
+        self.assertTrue(self.fetch()["id"].startswith("in_"))
+
+    def test_refusals_that_never_reached_the_network_do_not_use_the_cap(self):
+        for _ in range(snapshot.MAX_FETCHES_PER_DAY + 5):
+            with self.assertRaises(snapshot.SnapshotError):
+                self.fetch("https://vendor.invalid/p?x=1")
+        self.assertTrue(self.fetch()["id"].startswith("in_"))
 
 
 class RedirectTests(SnapCase):

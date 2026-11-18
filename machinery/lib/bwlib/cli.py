@@ -407,10 +407,14 @@ def cmd_intake(argv):
         if form == "--snapshot":
             # a page a PERSON saved from a browser: a session could write a page file that "contains" any quote and file it as
             # human-captured, so this form is terminal-only (sentinel and agent ancestry, as `eng approve`)
-            code = approve._guard(approve.default_deps())
+            deps = approve.default_deps()
+            code = approve._guard(deps)
             if code is not None:
                 return code
-            res = snapshot.file_human(target, rest[0], rest[1], person=who, aliases_provider=provider)
+            code, digest = approve.confirm_snapshot(deps, rest[0], rest[1], target)       # the typed challenge at /dev/tty
+            if code is not None:
+                return code
+            res = snapshot.file_human(target, rest[0], rest[1], person=who, aliases_provider=provider, expect_sha256=digest)
             print("filed snapshot %s of the page you saved (%d bytes) at %s. Next: write a claim that names it as its snapshot"
                   % (res["id"], res["size"], res["stored_as"]))
             return 0

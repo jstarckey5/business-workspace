@@ -166,6 +166,26 @@ class RunPagesTests(VerifierCase):
         self.assertEqual(row["state"], "blocked")
         self.assertEqual(model.texts, [])
 
+    def test_a_quote_past_the_models_window_is_never_sent_and_stays_unverified(self):
+        """Cold review, major 6: the model sees the first PAGE_CHARS of the page while the script matched the whole page, so a quote
+        past the window could be judged against text the model never saw. Such a claim is not verified."""
+        import hashlib
+        filler = "<p>" + ("padding words here. " * 4000) + "</p>"
+        page = "<html><body>" + filler + "<p>Plans start at 20 a month per team</p></body></html>"
+        p = self.room / "inputs" / (self.pack.snapshot + ".html")
+        p.write_text(page)
+        pr = self.room / "inputs" / "provenance" / (self.pack.snapshot + ".json")
+        rec = json.loads(pr.read_text())
+        rec["sha256"] = "sha256:" + hashlib.sha256(p.read_bytes()).hexdigest()
+        pr.write_text(json.dumps(rec))
+        self.assertGreater(len(page), verifier.PAGE_CHARS)
+        model = FakeModel()
+        row = self.run_pages(model)[0]
+        self.assertEqual((row["state"], row["called"]), ("verified", False))
+        self.assertEqual(model.texts, [])
+        self.assertEqual(self.runs()[0]["verdicts"], [{"claim": self.pack.claim, "supports": False}])
+        self.assertIn("not checked", self.g3()["note"])
+
     def test_a_rewritten_statement_runs_the_verifier_again(self):
         self.run_pages(FakeModel())
         c = self.pack.rec("source-claim", 1)
@@ -192,8 +212,8 @@ class ClaudeInvokeTests(support.TempCase):
         d.mkdir(exist_ok=True)
         out = d / "args.txt"
         path = d / "claude"
-        path.write_text("#!/bin/sh\nprintf '%%s\\n' \"$@\" > %r\ncat > %r.stdin\nprintf '%%s' %r\nexit %d\n"
-                        % (str(out), str(out), stdout, code))
+        path.write_text("#!/bin/sh\nprintf '%%s\\n' \"$@\" > %r\npwd > %r.pwd\n/usr/bin/env > %r.env\ncat > %r.stdin\n"
+                        "printf '%%s' %r\nexit %d\n" % (str(out), str(out), str(out), str(out), stdout, code))
         path.chmod(path.stat().st_mode | stat.S_IXUSR)
         return str(path), out
 
@@ -208,6 +228,34 @@ class ClaudeInvokeTests(support.TempCase):
         self.assertEqual(json.loads(args[args.index("--json-schema") + 1]), verifier.SCHEMA)
         self.assertIn("--no-session-persistence", args)
         self.assertEqual(open(str(out) + ".stdin").read(), "THE BUNDLE")
+
+    def test_the_call_is_isolated_from_the_room_and_the_users_environment(self):
+        """Cold review, major 6: `--tools ""` covers built-in tools only. The call runs in an empty scratch folder (no room CLAUDE.md,
+        hooks or skills to inherit), with a minimal environment (no inherited secrets) and no MCP servers, and untrusted page text
+        is inside the bundle."""
+        import os
+        exe, out = self.stub(json.dumps({"is_error": False, "structured_output": {"verdicts": []}}))
+        here = os.getcwd()
+        secret = "bw-test-secret-value"
+        os.environ["BW_TEST_SECRET"] = secret
+        os.environ["ANTHROPIC_API_KEY"] = secret
+        try:
+            verifier.claude_invoke(exe)("PAGE", verifier.SCHEMA)
+        finally:
+            del os.environ["BW_TEST_SECRET"], os.environ["ANTHROPIC_API_KEY"]
+        args = out.read_text().splitlines()
+        self.assertIn("--strict-mcp-config", args)
+        self.assertEqual(json.loads(args[args.index("--mcp-config") + 1]), {"mcpServers": {}})
+        self.assertEqual(args[args.index("--setting-sources") + 1], "project")
+        self.assertIn("--disable-slash-commands", args)
+        self.assertEqual(args[args.index("--tools") + 1], "")
+        cwd = open(str(out) + ".pwd").read().strip()
+        self.assertNotEqual(os.path.realpath(cwd), os.path.realpath(here))
+        self.assertIn("bw-verify-", cwd)
+        self.assertFalse(os.path.exists(cwd), "the scratch folder is removed afterwards")
+        env = dict(l.split("=", 1) for l in open(str(out) + ".env").read().splitlines() if "=" in l)
+        self.assertNotIn(secret, open(str(out) + ".env").read())
+        self.assertLessEqual(set(env) - {"PWD", "SHLVL", "_", "OLDPWD"}, {"PATH", "HOME", "USER", "LANG", "TMPDIR"})
 
     def test_success_is_exit_zero_not_an_error_and_a_structured_answer_never_the_subtype(self):
         cases = ((json.dumps({"subtype": "success", "is_error": True, "structured_output": {"verdicts": []}}), 0),   # auth failure

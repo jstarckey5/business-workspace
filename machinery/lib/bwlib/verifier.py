@@ -16,7 +16,9 @@ use a fake `invoke` and a stub executable; no real Claude call is made by the bu
 import json
 import os
 import secrets
+import shutil
 import subprocess
+import tempfile
 
 from . import gates, optionsmodel as M, records
 
@@ -61,16 +63,28 @@ def parse(structured, claim_ids):
     return [{"claim": c, "supports": seen[c]} for c in sorted(seen)]
 
 
+SAFE_ENV = ("PATH", "HOME", "USER", "LANG", "TMPDIR")      # nothing else is inherited: no tokens, no API keys, no shell secrets
+
+
 def claude_invoke(claude_path, timeout=300):
-    """The real call: `claude -p --json-schema <schema> --tools ""` with the bundle on stdin, no session kept. Returns the
-    structured output; raises VerifierError unless exit 0, `is_error` false and `structured_output` present."""
+    """The real call: `claude -p --json-schema <schema> --tools ""` with the bundle on stdin, no session kept. Untrusted page text is
+    inside the bundle, and `--tools ""` covers the built-in tools only, so the call is ISOLATED (cold review, major 6): an empty scratch
+    folder as the working directory (no room CLAUDE.md, hooks or skills above it), only the settings of that folder (`--setting-sources
+    project`: none), no skills, no MCP server (`--strict-mcp-config` with an empty config) and a minimal environment. The user's own
+    memory file and login still apply (the login is how the call is paid for). Returns the structured output; raises VerifierError
+    unless exit 0, `is_error` false and `structured_output` present."""
     def invoke(text, schema):
         argv = [claude_path, "-p", "--output-format", "json", "--json-schema", json.dumps(schema, sort_keys=True), "--tools", "",
-                "--no-session-persistence", "--max-turns", "2"]
+                "--no-session-persistence", "--max-turns", "2", "--strict-mcp-config", "--mcp-config",
+                json.dumps({"mcpServers": {}}), "--setting-sources", "project", "--disable-slash-commands"]
+        env = {k: os.environ[k] for k in SAFE_ENV if k in os.environ}
+        scratch = tempfile.mkdtemp(prefix="bw-verify-")
         try:
-            r = subprocess.run(argv, input=text, capture_output=True, text=True, timeout=timeout)
+            r = subprocess.run(argv, input=text, capture_output=True, text=True, timeout=timeout, cwd=scratch, env=env)
         except (OSError, subprocess.SubprocessError):
             raise VerifierError("the verifier could not be started") from None
+        finally:
+            shutil.rmtree(scratch, ignore_errors=True)
         if r.returncode != 0:
             raise VerifierError("the verifier exited with an error")
         try:
@@ -117,11 +131,12 @@ def run_pages(room, *, person, invoke):
         if text is None:
             out.append(dict(row, state="blocked", why=why))
             continue
-        on_page = [c for c in claims if c["source_url"] == snap.get("source_url") and M.quote_in_snapshot(text, c.get("quote"))]
+        window = text[:PAGE_CHARS]            # exactly what the model will be shown: a quote past it is never judged (and stays unverified)
+        on_page = [c for c in claims if c["source_url"] == snap.get("source_url") and M.quote_in_snapshot(window, c.get("quote"))]
         verdicts = {c["id"]: False for c in claims}
         if on_page:
             try:
-                got = _ask(invoke, bundle(text, [(c["id"], c["statement"], c["quote"]) for c in on_page]),
+                got = _ask(invoke, bundle(window, [(c["id"], c["statement"], c["quote"]) for c in on_page]),
                            [c["id"] for c in on_page])
             except VerifierError as e:
                 out.append(dict(row, state="blocked", why=str(e), called=True))

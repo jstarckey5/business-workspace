@@ -12,9 +12,11 @@ PAGE = "<html><body><p>Plans start at 20 a month per team.</p></body></html>"
 
 # `eng intake --snapshot` is terminal-only (sentinel and agent ancestry, as `eng approve`). These tests run the real entry point
 # in a child process with ONLY the guard replaced, because they are themselves run under an agent session, which the real ancestry
-# check would refuse; the guard itself is tested below (a missing sentinel) and in test_approve_guard.
+# check would refuse, and there is no /dev/tty here; the guard is tested below (a missing sentinel) and in test_approve_guard, the
+# typed challenge in test_snapshot_confirm.
 HUMAN = ("import sys; sys.path[:0] = [%r, %r]; sys.dont_write_bytecode = True\n"
-         "from bwlib import approve, cli\napprove._guard = lambda deps: None\nsys.exit(cli.main(sys.argv[1:]))")
+         "from bwlib import approve, cli\napprove._guard = lambda deps: None\napprove.confirm_snapshot = lambda *a: (None, None)\n"
+         "sys.exit(cli.main(sys.argv[1:]))")
 
 
 class OptionsCliTests(World):

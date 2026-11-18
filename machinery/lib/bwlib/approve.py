@@ -698,6 +698,32 @@ def _room_baseline(rest, deps):
     print("baseline placed in %s. Next: eng close commits it" % info.scope, file=deps.out)
 
 
+def confirm_snapshot(deps, url, src, room):
+    """The typed challenge of `eng intake --snapshot` (cold review, minor 8): a page a PERSON saved is evidence for class A, so it is
+    filed only after the person at /dev/tty has seen the address and the file's size and typed the first characters of the file's own
+    digest. Returns `(None, digest)` to go on, or `(exit code, None)` after printing why not. The digest then binds the filing: the
+    file is refused if it changed between the challenge and the filing."""
+    import hashlib
+    from . import intake
+    try:
+        data, name = intake._read_file(src, room, intake.DEFAULT_MAX_BYTES)
+        info = container.read(room)
+    except (intake.IntakeError, container.ContainerError, OSError, ValueError) as e:
+        print("eng intake --snapshot: %s" % e, file=deps.err)
+        return EXIT_FAIL, None
+    digest = "sha256:" + hashlib.sha256(data).hexdigest()
+    try:
+        _confirm(deps, ["File a saved page as a research snapshot in room %s" % info.scope, "Page address: %s" % url,
+                        "File: %d bytes (%d lines)" % (len(data), data.count(b"\n") + 1),
+                        "It will count as a page a person captured; read it before you type the code."], digest,
+                 "file this page")
+    except Refusal as e:
+        msg = str(e)
+        print(msg if msg.startswith("REFUSED") else "eng intake --snapshot: " + msg, file=deps.err)
+        return e.code, None
+    return None, digest
+
+
 def _verify_claims(rest, deps):
     """`eng admin verify-claims [--to <room folder>]` (spec 07b): the verifier. One toolless model call per source page whose
     stored verdict is missing or STALE, a script for the quote match, a `run` record per page. A person starts it: a headless call
