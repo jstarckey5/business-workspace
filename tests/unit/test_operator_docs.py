@@ -193,7 +193,7 @@ class OwnerChecklistTests(unittest.TestCase):
 
     def test_what_is_not_built_is_said_and_matches_the_code(self):
         self.assertIn("install-wall", self.t)
-        self.assertIn("install-wall", approve.UNBUILT_ADMIN)          # still unbuilt: if it gets built, this line must go
+        self.assertNotIn("install-wall", approve.UNBUILT_ADMIN)       # built (bwlib/wallinstall.py): the checklist asks the owner to run it
         self.assertIn("not built", self.t.lower())
         self.assertIn("02c", self.t)
 
