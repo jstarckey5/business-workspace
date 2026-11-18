@@ -21,6 +21,7 @@ from . import clock, container, crm
 MAX_RECORD_BYTES = 256 * 1024
 DATE_FIELDS = ("created", "due", "date", "retrieved")
 QUOTE_WORD_CAP = 60
+QUOTE_SPAN_MAX_LINES = 20   # a personal-data requirement points at 1 to 20 lines of its input
 
 # name -> prefix, directory (relative to the container), container kinds, human-act, allowed provenance verbs
 TYPES = {
@@ -343,8 +344,18 @@ def validate(root, kind, people=None, author_of=None, session_emails=None, loade
             words = len((r.get("quote") or "").split())
             if words > QUOTE_WORD_CAP:
                 problems.append(Problem("error", rel("requirement", rid), "quote is over the %d-word cap" % QUOTE_WORD_CAP))
-            if r.get("personal_data") and (r.get("quote") or not r.get("quote_hash")):
-                problems.append(Problem("error", rel("requirement", rid), "personal_data requirements store a quote_hash and no quote"))
+            if r.get("personal_data"):
+                if r.get("quote") or not r.get("quote_hash") or not r.get("quote_span"):
+                    problems.append(Problem("error", rel("requirement", rid),
+                                            "personal_data requirements store a quote_hash and a quote_span and no quote"))
+                else:
+                    sp = r["quote_span"]
+                    if sp["start_line"] < 1 or sp["end_line"] < sp["start_line"] or \
+                            sp["end_line"] - sp["start_line"] + 1 > QUOTE_SPAN_MAX_LINES:
+                        problems.append(Problem("error", rel("requirement", rid),
+                                                "quote_span must be a range of 1 to %d lines" % QUOTE_SPAN_MAX_LINES))
+            elif "quote_span" in r:
+                problems.append(Problem("error", rel("requirement", rid), "quote_span belongs only to personal_data requirements"))
         tasks = recs["task"]
         for tid, t in tasks.items():
             for dep in t["depends_on"]:

@@ -128,13 +128,13 @@ class CreateTests(support.TempCase):
         finding = scan.Finding("x", None, "forbidden-filename", "planted")
         with self.assertRaises(roomnew.RoomNewError):
             self.w.roomnew.create(self.w.root, self.w.sealed, roomfix.answers(self.w.names), person="jacob",
-                                  git=support.GIT, env=self.w.env, leak=lambda repo, root, git=None: ([finding], []))
+                                  git=support.GIT, env=self.w.env, leak=lambda repo, root, git=None, pathspec=None: ([finding], []))
         self.assertEqual(list(self.w.sealed.glob("rm_*")), [])
         self.assertEqual(list((self.w.sealed / "registry" / "rooms").glob("rm_*")), [])
         self.assertEqual(support.git(self.w.sealed, "status", "--porcelain", env=self.w.env).stdout.strip(), "")
 
     def test_a_scanner_that_cannot_run_blocks_too(self):
-        def boom(repo, root, git=None):
+        def boom(repo, root, git=None, pathspec=None):
             raise RuntimeError("scanner down")
         with self.assertRaises(roomnew.RoomNewError):
             self.w.roomnew.create(self.w.root, self.w.sealed, roomfix.answers(self.w.names), person="jacob",
@@ -163,6 +163,63 @@ class CreateTests(support.TempCase):
             self.w.roomnew.create(self.w.root, self.w.sealed, roomfix.answers(self.w.names), person="jacob",
                                   git=support.GIT, env=self.w.env)
         self.assertEqual(list(elsewhere.iterdir()), [])
+
+
+class DomainsAndCommitScopeTests(support.TempCase):
+    """Cold review minor 5: dead domain spellings, and `eng new` must not sweep unrelated staged work into its commit."""
+
+    def setUp(self):
+        super().setUp()
+        self.w = roomfix.ClientWorld(self.tmp)
+
+    def create(self, **over):
+        return self.w.roomnew.create(self.w.root, self.w.sealed, roomfix.answers(self.w.names, **over), person="jacob",
+                                     git=support.GIT, env=self.w.env)
+
+    def test_benign_domain_spellings_are_stored_in_the_canonical_form_and_deduplicated(self):
+        rid = self.create(domains=["@Acme-%s.Example" % self.w.names["hex"], "https://acme-%s.example/path" % self.w.names["hex"],
+                                   "*.beta-%s.example" % self.w.names["hex"]])
+        e = rooms.load_entry(self.w.sealed, rid)
+        self.assertEqual(e["domains"], ["acme-%s.example" % self.w.names["hex"], "beta-%s.example" % self.w.names["hex"]])
+        self.assertEqual(rooms.g0(e, {"jacob", "jake"})[0], [])
+
+    def test_a_domain_that_can_never_match_is_refused_with_next_and_leaves_nothing(self):
+        for bad in ("acme", "acme .example", "https://", "a..example"):
+            with self.assertRaises(roomnew.RoomNewError) as c:
+                self.create(domains=[bad])
+            self.assertIn("Next:", str(c.exception), bad)
+            self.assertEqual(list(self.w.sealed.glob("rm_*")), [], bad)
+            self.assertEqual(support.git(self.w.sealed, "status", "--porcelain", env=self.w.env).stdout.strip(), "", bad)
+
+    def test_an_unrelated_file_staged_in_the_sealed_repo_is_not_committed_with_the_new_room(self):
+        (self.w.sealed / "unrelated.txt").write_text("someone else's work in progress\n")
+        support.git(self.w.sealed, "add", "unrelated.txt", env=self.w.env)
+        rid = self.create()
+        committed = support.git(self.w.sealed, "show", "--name-only", "--format=", "HEAD", env=self.w.env).stdout.split()
+        self.assertNotIn("unrelated.txt", committed)
+        self.assertTrue(all(p == "registry/rooms/%s.yaml" % rid or p.startswith(rid + "/") for p in committed), committed)
+        status = support.git(self.w.sealed, "status", "--porcelain", env=self.w.env).stdout
+        self.assertIn("A  unrelated.txt", status)                       # still staged, untouched
+
+    def test_the_leak_scan_looks_only_at_the_new_rooms_paths(self):
+        seen = []
+
+        def spy(repo, root, git=None, pathspec=None):
+            seen.append(list(pathspec or []))
+            return [], []
+        rid = self.w.roomnew.create(self.w.root, self.w.sealed, roomfix.answers(self.w.names), person="jacob",
+                                    git=support.GIT, env=self.w.env, leak=spy)
+        self.assertEqual(seen, [[rid, "registry/rooms/%s.yaml" % rid]])
+
+    def test_a_blocked_creation_leaves_an_unrelated_staged_file_staged(self):
+        (self.w.sealed / "unrelated.txt").write_text("work in progress\n")
+        support.git(self.w.sealed, "add", "unrelated.txt", env=self.w.env)
+        finding = scan.Finding("x", None, "forbidden-filename", "planted")
+        with self.assertRaises(roomnew.RoomNewError):
+            self.w.roomnew.create(self.w.root, self.w.sealed, roomfix.answers(self.w.names), person="jacob",
+                                  git=support.GIT, env=self.w.env, leak=lambda *a, **k: ([finding], []))
+        self.assertIn("A  unrelated.txt", support.git(self.w.sealed, "status", "--porcelain", env=self.w.env).stdout)
+        self.assertEqual(list(self.w.sealed.glob("rm_*")), [])
 
 
 class VerbTests(support.TempCase):
@@ -241,6 +298,20 @@ class VerbTests(support.TempCase):
         ans[5] = "L3"
         rc = roomnew.run([], self.deps(ans))
         self.assertEqual(rc, 1)
+        self.assertIn("Next:", self.err.getvalue())
+        self.assertEqual(list(self.w.sealed.glob("rm_*")), [])
+
+    def test_a_domain_typed_in_a_dead_spelling_is_stored_in_the_canonical_one(self):
+        ans = list(self.ANSWERS)
+        ans[1] = "@%(domain)s, https://%(domain)s/x"
+        self.assertEqual(roomnew.run([], self.deps(ans)), 0, self.err.getvalue())
+        rid = [p.name for p in self.w.sealed.glob("rm_*")][0]
+        self.assertEqual(rooms.load_entry(self.w.sealed, rid)["domains"], [self.w.names["domain"]])
+
+    def test_a_domain_that_can_never_match_is_a_refusal_and_no_room(self):
+        ans = list(self.ANSWERS)
+        ans[1] = "acme"
+        self.assertEqual(roomnew.run([], self.deps(ans)), 1)
         self.assertIn("Next:", self.err.getvalue())
         self.assertEqual(list(self.w.sealed.glob("rm_*")), [])
 
