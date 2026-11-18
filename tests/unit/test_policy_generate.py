@@ -157,7 +157,8 @@ class DenyListTests(support.TempCase):
         r = e.root
         for p in (r / "AGENTS.md", r / "CLAUDE.md", r / "brain" / "policy", r / "brain" / "skills", r / "machinery",
                   r / "registry", r / ".claude", r / ".codex", r / ".agents", r / ".githooks", r / ".gitattributes",
-                  r / "setup.sh", r / "design" / "standing-orders.txt", r / ".git" / "refs", r / ".git" / "objects",
+                  r / "setup.sh", r / "design", r / "tests", r / "spikes", r / "docs", r / "CONTEXT.md",
+                  r / ".git" / "refs", r / ".git" / "objects",
                   r / ".git" / "packed-refs",
                   r / "pieces" / "business" / "consent", r / "pieces" / "outreach" / "send-log",
                   r / "pieces" / "business" / "approvals", r / "pieces" / "outreach" / "runs",
