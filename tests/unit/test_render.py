@@ -258,6 +258,42 @@ class HeldBackTests(RoomCase):
         res = render.render_room(self.r)
         self.assertEqual((res.held_back, len(res.written)), ([], 2))
 
+    def registry(self, **over):
+        """A registry entry beside the room (`<sealed>/registry/rooms/<room>.yaml`), as the sealed repo has it."""
+        import json
+        n = roomfix.fresh_names()
+        e = {"room": "rm_0a1b2c3d", "aliases": [n["alias"], n["short"]], "domains": [n["domain"]], "canaries": [n["canary"]],
+             "owner": "jacob", "partner": "jake", "sensitivity": "normal", "reuse_ceiling": "L1", "raw_policy": "summaries-only",
+             "storage": "in-repo", "tags": ["practice"], "referenceable": False, "synthetic": False}
+        e.update(over)
+        e = {k: v for k, v in e.items() if v is not None}
+        d = self.r.parent / "registry" / "rooms"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "rm_0a1b2c3d.yaml").write_text(json.dumps(e))
+
+    def test_a_real_room_without_a_letter_or_contract_reference_holds_the_playback_back(self):
+        """07d x CR-10: before anything the client sees, a real room needs its letter and contract on file."""
+        self.populate()
+        self.registry()
+        res = render.render_room(self.r)
+        self.assertTrue(any("letter_ref" in h for h in res.held_back), res.held_back)
+        self.assertTrue(any("contract_ref" in h for h in res.held_back), res.held_back)
+        self.assertEqual(self.written(), [])
+
+    def test_a_real_room_with_both_references_renders_and_a_synthetic_one_needs_neither(self):
+        self.populate()
+        self.registry(contract_ref="c-1", letter_ref="l-1")
+        self.assertEqual(render.render_room(self.r).held_back, [])
+        self.registry(synthetic=True)
+        self.assertEqual(render.render_room(self.r).held_back, [])
+
+    def test_the_held_back_reason_names_the_field_and_never_the_reference(self):
+        self.populate()
+        self.registry(contract_ref="a-ref-qq7", letter_ref=None)
+        held = " ".join(render.render_room(self.r).held_back)
+        self.assertIn("letter_ref", held)
+        self.assertNotIn("a-ref-qq7", held)
+
     def test_a_quote_that_is_not_in_its_input_holds_the_playback_back(self):
         self.populate()
         req(self.r, 1, "need", "The export is monthly", self.notes + ":1", quote="a sentence nobody ever wrote")

@@ -6,7 +6,7 @@ partner, sensitivity, reuse ceiling, `raw_policy`, storage, tags, `referenceable
 no room profile can read it (policy: the registry is denied to every room session).
 
 G0 ("the setup gate") is a pure function of one entry: `g0` returns (failures, warnings). `contract_ref` and `letter_ref`
-are warnings until the first engagement letter exists. Messages name fields and rules, NEVER values (a value may be a
+are warnings for a synthetic room and while `eng new` creates a room, and a block at the gate for a real room (spec 07d). Messages name fields and rules, NEVER values (a value may be a
 client's name).
 """
 import json
@@ -116,8 +116,9 @@ def validate_entry(data):
     return out
 
 
-def g0(entry, people=None):
-    """(failures, warnings) of the setup gate for one entry (None = no readable entry)."""
+def g0(entry, people=None, creating=False):
+    """(failures, warnings) of the setup gate for one entry (None = no readable entry). `creating` is `eng new` checking its
+    own answers: the engagement letter may not exist yet, so the two references only warn then (07d blocks at the gate, later)."""
     if entry is None:
         return (["registry: no readable registry entry for this room (the sealed repo's registry/rooms folder)"], [])
     fail = validate_entry(entry)
@@ -135,7 +136,11 @@ def g0(entry, people=None):
     warn = []
     for f in ("contract_ref", "letter_ref"):
         if not str(entry.get(f, "")).strip():
-            warn.append("%s is not set yet (a warning until the first engagement letter exists, then a block)" % f)
+            if entry.get("synthetic") is True or creating:
+                warn.append("%s is not set yet (a warning for a synthetic room and while a room is being created; a block for a real room at the gate, spec 07d)" % f)
+            else:   # a room that is not marked synthetic holds real work: no engagement letter on file, no setup (07d)
+                fail.append("%s: is not set. A real room needs its contract and its engagement letter on file. Next: set it "
+                            "in the room's registry entry in the sealed repo (a reference, never the document)" % f)
     return fail, warn
 
 

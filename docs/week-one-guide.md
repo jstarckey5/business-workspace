@@ -1,0 +1,33 @@
+# Week-one operator guide (one page)
+
+For a person new to this workspace. Written for the real-data gate (spec 07d); spec 12 only updates it. Everything below runs in a terminal at the workspace folder.
+
+## Daily commands
+```
+./machinery/bin/eng open --free            # free work at the workspace root
+./machinery/bin/eng open <alias> [phase]   # enter a client room, or: eng open business | eng open outreach
+./machinery/bin/eng status                 # what is next, what is waiting for you, what changed since you looked
+./machinery/bin/eng close                  # at the end: checks the records, writes the handoff, commits and pushes
+./machinery/bin/eng doctor                 # health check when something feels off
+```
+Push only through `machinery/bin/bw-push` (it checks the GitHub account first). Run `export GH_CONFIG_DIR="$HOME/.config/business-workspace/gh"` in any other shell that runs `gh`.
+
+## Free work
+`eng open --free` starts a session at the workspace root: the main repo and the open pieces, no client rooms, no workflow. Use it to think, to write the brain (lessons, lenses), to read the specs. It cannot read a client's folder or the CRM's personal data by rule.
+
+## Entering a piece
+- A **client room**: `eng open <alias>`. You type the client's alias or a few words; the registry in the sealed repo (the only place names live) resolves it for you, outside the session. The first prompt carries only an opaque room id. A new client starts with `eng new` (the name is typed at the prompt, never on the command line); `eng new --synthetic` makes a practice room.
+- **`eng open business`** is the CRM (personal data: contacts, notes, consent), **`eng open outreach`** is prospect research and drafts. A person sends every outbound item; no session sends anything.
+- Start with `eng status` and read the **Next:** lines. Every block and warning ends with one.
+
+## What the seal means
+A client's folder is opened only through `eng open`, in a session that has deny rules against other clients' folders, the credential folders and the rules themselves. Client names exist only in the sealed repo. These rules **catch accidents**; they are **not a boundary**: a session that a web page, a mail or a document has tricked can get around them (DESIGN 2.4). So: never paste a client name, address or secret into a session, a commit message or a chat; never open a client's material in a plain `claude` or `codex` started by hand (a plain start is outside every guarantee); the second developer's review of every control-plane change is part of the protection. Secrets: `docs/SECRETS-POLICY.md`.
+
+## When something blocks
+1. Read the last line: **Next: <exact command>**. Run it.
+2. `./machinery/bin/eng doctor` says what is wrong and one fix per line.
+3. A check that fails is a finding. Do not work around it: no `--no-verify`, no editing a hook, no skipping the scan. Ask the other operator.
+4. `eng approve ...` (sign-offs, consent, a draft you sent) is yours alone, at a terminal; a session cannot run it and will tell you the command to type.
+5. A client asks for deletion, or a contact asks to be erased: stop and read `docs/runbooks/delete-room.md` or `docs/runbooks/contact-erasure.md`.
+
+More: `docs/how-to-run-the-tests.md`, `docs/pr-review-checklist.md`, `docs/runbooks/backup-and-restore.md`, `docs/checklists/07d.md` (what the owner runs before the first real client).

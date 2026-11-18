@@ -135,7 +135,7 @@ def create(root, sealed, answers, *, person, git=GIT_FALLBACK, env=None, hexgen=
     probe = _entry(ans, "rm_00000000")
     if not probe["canaries"]:
         probe["canaries"] = ["zx-canary-pending"]
-    fail, _warn = rooms.g0(probe, registered)
+    fail, _warn = rooms.g0(probe, registered, creating=True)
     if fail:
         raise _refuse("the answers do not pass the setup gate (G0): %s" % "; ".join(fail),
                       "run eng new again with the corrected answers")

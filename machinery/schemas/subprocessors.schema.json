@@ -1,0 +1,56 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "subprocessors",
+  "description": "registry/subprocessors.yaml (JSON content in a .yaml file): every outside party that can see client material, for docs/SUBPROCESSORS.md and the client disclosure schedule (spec 07d). Text rules (plain sentences, length, no address, a condition only for a conditional party, unique ids, a real date) are checked in bwlib/subprocessors.py.",
+  "type": "object",
+  "required": [
+    "reviewed",
+    "parties"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "reviewed": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "parties": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "service",
+          "purpose",
+          "sees",
+          "where",
+          "client_material",
+          "terms",
+          "terms_note"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,31}$"
+          },
+          "name": {"type": "string"},
+          "service": {"type": "string"},
+          "purpose": {"type": "string"},
+          "sees": {"type": "string"},
+          "where": {"type": "string"},
+          "client_material": {
+            "type": "string",
+            "enum": ["yes", "conditional", "not-yet", "no"]
+          },
+          "condition": {"type": "string"},
+          "terms": {
+            "type": "string",
+            "enum": ["confirmed", "unconfirmed"]
+          },
+          "terms_note": {"type": "string"}
+        }
+      }
+    }
+  }
+}
