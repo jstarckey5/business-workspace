@@ -368,19 +368,21 @@ def cmd_intake(argv):
     the file may be anywhere readable, a file placed directly in the room included; no consent, quarantine or staging copy.
     The CRM mail forms (`--eml`, `--ics`, `--mark-client`) were removed (WP5, owner decision D1) and are refused with a Next line.
     Plain file and paste intake serve room and outreach folders; a CRM container does not take intake yet (CR-4b, deferred)."""
-    from . import findings, snapshot
+    from . import attack, findings, snapshot
     for form, nxt in REMOVED_INTAKE_FORMS.items():
         if form in argv:
             print("eng intake %s: removed. %s" % (form, nxt), file=sys.stderr)
             return 2
     usage = ("usage: eng intake <file> [--to <container folder>] | eng intake --paste [--to <container folder>] | "
-             "eng intake --snapshot <https URL> <saved page file> [--to <room>] | eng intake --findings <file> [--to <room>]")
+             "eng intake --snapshot <https URL> <saved page file> [--to <room>] | eng intake --findings <file> [--to <room>] | "
+             "eng intake --client-approval <file> [--to <room>] | eng intake --review-findings <file> [--to <room>]")
     paste, form, to, rest, i = False, None, None, [], 0
     while i < len(argv):
         a = argv[i]
         if a == "--paste":
             paste = True
-        elif a in ("--snapshot", "--findings") and form is None:      # spec 07b: a saved research page; research claims
+        elif a in ("--snapshot", "--findings", "--client-approval", "--review-findings") and form is None:
+            # 07b: a saved research page, research claims; 07c: the client's approval email, a reviewer's findings
             form = a
         elif a == "--to" and i + 1 < len(argv):
             to = argv[i + 1]
@@ -391,7 +393,7 @@ def cmd_intake(argv):
         else:
             rest.append(a)
         i += 1
-    if paste and form or len(rest) != (0 if paste else {"--snapshot": 2, "--findings": 1}.get(form, 1)):
+    if paste and form or len(rest) != (0 if paste else {"--snapshot": 2}.get(form, 1)):
         print(usage, file=sys.stderr)
         return 2
     root = paths.tool_root()
@@ -414,6 +416,22 @@ def cmd_intake(argv):
             print("filed snapshot %s of the page you saved (%d bytes) at %s. Next: write a claim that names it as its snapshot"
                   % (res["id"], res["size"], res["stored_as"]))
             return 0
+        if form in ("--client-approval", "--review-findings"):
+            # both are CLAIMS about the world that a session could invent (the client said yes; a clean panel ran), so, like
+            # --snapshot, they are terminal-only (sentinel and agent ancestry, as `eng approve`)
+            code = approve._guard(approve.default_deps())
+            if code is not None:
+                return code
+            if form == "--client-approval":
+                res = intake.file_client_approval(target, rest[0], person=who, aliases_provider=provider)
+                print("filed the client's approval as %s (%d bytes) at %s. It is evidence only: the build-ready gate needs both "
+                      "developers' signatures. Next: eng status" % (res["id"], res["size"], res["stored_as"]))
+                return 0
+            intake.checked_text_file(target, rest[0], aliases_provider=provider)
+            role, ids = attack.import_review(target, rest[0], person=who)
+            print("imported %d finding(s) of reviewer %s and its run record. Next: eng status (G6), then triage the findings in an "
+                  "attack session" % (len(ids), role))
+            return 0
         if form == "--findings":
             ids = findings.file_findings(target, rest[0], person=who, aliases_provider=provider)
             print("imported %d claim(s): %s. Next: file a snapshot of each page they cite, then eng admin verify-claims"
@@ -424,7 +442,7 @@ def cmd_intake(argv):
             res = intake.paste_into(target, data, person=who, aliases_provider=provider)
         else:
             res = intake.file_into(target, rest[0], person=who, aliases_provider=provider)
-    except (intake.IntakeError, people.PeopleError, snapshot.SnapshotError, findings.FindingsError) as e:
+    except (intake.IntakeError, people.PeopleError, snapshot.SnapshotError, findings.FindingsError, attack.AttackError) as e:
         return _refusal("eng intake", e, "eng intake --help")
     except (container.ContainerError, records.RecordError, ValueError, OSError) as e:
         return _refusal("eng intake", e, "run it from a container folder (one with .bw-container.json) or pass --to <folder>")

@@ -98,6 +98,7 @@ class Deps:
     git: Optional[str] = None    # None: the git recorded in the per-machine tools file, read AFTER the guard has passed
     env: Optional[dict] = None   # environment for git children (None: the process's own, minus GIT_DIR and friends)
     verify_invoke: Optional[Callable] = None   # `eng admin verify-claims`: (text, schema) -> structured output; None: the real claude call
+    attack_invoke: Optional[Callable] = None   # `eng admin attack`: (text, schema) -> (structured output, token counts); None: the real call
 
     def cfg_dir(self):
         return Path(self.config_dir) if self.config_dir else paths.config_dir()
@@ -805,6 +806,70 @@ def _verify_claims(rest, deps):
                       "(engctl snapshot), or run eng admin verify-claims again")
 
 
+def _attack(rest, deps):
+    """`eng admin attack [--to <room folder>] [--continue] [--bundle-only]` (spec 07c): the independent review of the package. A person
+    starts it: a headless call on a subscription plan is the owner's decision (O-3), so nothing else ever runs one. It builds the bundle
+    outside the repository, runs the agents that have no run on the current inputs (one toolless call each) and files their findings
+    and one run record per agent. `--continue` runs only the missing agents; `--bundle-only` leaves the bundle for an interactive
+    session in that folder (the weaker fallback) and `eng intake --review-findings` imports what the reviewer wrote."""
+    from . import attack
+    folder, cont, only, i = None, False, False, 0
+    while i < len(rest):
+        a = rest[i]
+        if a == "--to" and i + 1 < len(rest) and folder is None:
+            folder = rest[i + 1]
+            i += 2
+        elif a == "--continue" and not cont:
+            cont = True
+            i += 1
+        elif a == "--bundle-only" and not only:
+            only = True
+            i += 1
+        else:
+            raise UsageError("usage: eng admin attack [--to <room folder>] [--continue] [--bundle-only]")
+    if only and cont:
+        raise UsageError("--bundle-only builds a bundle and runs nothing, so it takes no --continue")
+    folder = Path(folder) if folder else Path(os.getcwd())
+    info = _container(folder, "room")
+    person = _person(deps, folder)
+    if only:
+        try:
+            loaded = records.load_all(folder, "room")
+            valid = loaded[0]
+            if not valid["package"]:
+                raise attack.AttackError("there is no package to attack yet (the package step comes first)")
+            digest = attack.attack_digest(folder, valid)
+            b = attack.build_bundle(folder, valid, digest)
+        except (attack.AttackError, OSError, ValueError) as e:
+            raise Refusal("%s. Next: eng open <alias> package" % e) from None
+        print("bundle for room %s at %s (attack digest %s). Open an interactive Claude session IN THAT FOLDER, one reviewer at a time "
+              "(a plain start there is outside the launch guarantees: it holds only the copies in the bundle). Each reviewer writes "
+              "findings/<role>.json; Next: eng intake --review-findings <that file> --to <the room folder>" % (info.scope, b, digest),
+              file=deps.out)
+        return
+    invoke = deps.attack_invoke
+    if invoke is None:
+        try:
+            cfg = tools.read_config(deps.cfg_dir() / "tools.json")
+            invoke = attack.claude_invoke(cfg["claude"]["path"])
+        except (ValueError, OSError, KeyError, TypeError):
+            raise Refusal("the claude executable is not recorded in the per-machine tools file. Next: eng doctor") from None
+    try:
+        res = attack.run_panel(folder, person=person, invoke=invoke, continue_=cont)
+    except attack.AttackError as e:
+        raise Refusal(str(e) if "Next:" in str(e) else "%s. Next: eng open <alias> package" % e) from None
+    for role in res["skipped"]:
+        print("reviewer %s: already has a current run (skipped)" % role, file=deps.out)
+    for role in res["ran"]:
+        print("reviewer %s: done" % role, file=deps.out)
+    print("%d finding(s) filed in room %s for attack digest %s" % (res["findings"], info.scope, res["digest"][:19]), file=deps.out)
+    if res["blocked"]:
+        role, why = res["blocked"]
+        raise Refusal("reviewer %s is BLOCKED (%s). Not run: %s. The panel is paused, not finished (G6 stays failing). Next: eng admin "
+                      "attack --continue" % (role, why, ", ".join(res["missing"])))
+    print("Next: eng open <alias> attack to triage the findings, then eng status (G6)", file=deps.out)
+
+
 def run_admin(argv, deps):
     """`eng admin <task>`: terminal-only platform tasks. `repin` (02a), `room-baseline` (07a) and `install-wall` (07d) are built; `erase-contact` was removed on purpose (WP5, D1); the rest name their spec."""
     code = _guard(deps)
@@ -820,6 +885,8 @@ def run_admin(argv, deps):
         return _run(lambda: _room_baseline(rest, deps), deps)
     if task == "verify-claims":
         return _run(lambda: _verify_claims(rest, deps), deps)
+    if task == "attack":
+        return _run(lambda: _attack(rest, deps), deps)
     if task == "install-wall":
         return _run(lambda: _install_wall(rest, deps), deps)
     if task in REMOVED_ADMIN:
@@ -830,6 +897,6 @@ def run_admin(argv, deps):
         print("eng admin %s: not built yet (spec %s). Next: eng admin repin" % (task, UNBUILT_ADMIN[task]), file=deps.err)
         return EXIT_USAGE
     print("usage: eng admin repin | eng admin room-baseline [--to <room folder>] | eng admin install-wall [--replace] | "
-          "eng admin verify-claims [--to <room folder>]   (other tasks arrive with their specs)",
+          "eng admin verify-claims [--to <room folder>] | eng admin attack [--to <room folder>] [--continue] [--bundle-only]   (other tasks arrive with their specs)",
           file=deps.err)
     return EXIT_USAGE
