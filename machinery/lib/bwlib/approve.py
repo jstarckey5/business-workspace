@@ -29,12 +29,13 @@ from pathlib import Path
 from typing import Callable, Optional, TextIO
 
 from . import approvals, clock, container, gates, paths, people, pieces, pin, procs, records, roomkit, rooms, sentinel, signoff, status, terminal
-from . import outreach, outreachsend, packagedoc, snapurl, tools
+from . import messages, outreach, outreachsend, packagedoc, snapurl, tools
 
 EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_AGENT, EXIT_NO_TTY, EXIT_NOT_CONFIRMED = 0, 1, 2, 3, 4, 5
 GIT_FALLBACK = "/usr/bin/git"
 CONTACT = re.compile(r"ct_[0-9a-f]{8}")
 DRAFT = re.compile(r"dr_[0-9a-f]{8}")
+MESSAGE = re.compile(r"ms_[0-9a-f]{8}")
 ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 THREAD_POINTER = re.compile(r"[A-Za-z0-9<>@._+=$%~-]{1,120}")
 CONSENT_KINDS = ("basis", "unsubscribe", "do-not-contact")
@@ -50,6 +51,7 @@ USAGE = """usage: eng approve [--to <folder>] [<review/person/id>]
        eng approve [--to <room>] --domains "<domain,domain>"
        eng approve [--to <crm>] --consent <contact id> <basis|unsubscribe|do-not-contact> [--basis <b>] [--date YYYY-MM-DD]
        eng approve [--to <outreach>] --sent <draft id> [--date YYYY-MM-DD] [--thread <message id>] [--crm <bw-business folder>]
+       eng approve [--to <room>] --sent <message id> [--date YYYY-MM-DD]        (a client message you sent yourself)
        eng admin repin"""
 
 UNBUILT_ADMIN = {"convert-prospect": "08b", "new-piece": "06", "split-piece": "06", "retire-piece": "06",
@@ -446,8 +448,10 @@ def do_sent(form, deps):
     anything it runs the draft gate again (`outreachsend.gate`); then, bound to the body's digest, it writes the outgoing
     interaction into the CRM working tree and the send record (taken back if the second write fails)."""
     (draft_id,) = form.args
+    if MESSAGE.fullmatch(draft_id):
+        return do_sent_message(form, deps)
     if not DRAFT.fullmatch(draft_id):
-        raise UsageError("the draft id looks like dr_0123abcd")
+        raise UsageError("the draft id looks like dr_0123abcd (a draft email) or ms_0123abcd (a client message)")
     date = _date_opt(form)
     thread = form.opts.get("--thread")
     if thread is not None:
@@ -504,6 +508,49 @@ def do_sent(form, deps):
                 pass
     print("recorded %s (draft %s sent on %s); interaction %s added to the CRM working tree. Nothing was sent from here. "
           "Next: eng close in the CRM folder and in this folder to commit both" % (p.stem, draft_id, date, ix.stem), file=deps.out)
+
+
+def do_sent_message(form, deps):
+    """A PERSON records that they sent a CLIENT MESSAGE from their own mailbox (spec 07c; CR-17, IV-A6). Nothing is sent from here and no
+    second person approves it. The draft is checked first (`messages.check`: plain body, no internal id, every figure from a current
+    cost line, not recorded before); then, bound to the digest of the body, the `sent` record is written."""
+    (mid,) = form.args
+    if "--crm" in form.opts or "--thread" in form.opts:
+        raise UsageError("--crm and --thread belong to a draft email; a client message takes only --date")
+    date = _date_opt(form)
+    target = _target(form)
+    info = _container(target, "room")
+    person = _person(deps, target)
+    try:
+        loaded = records.load_all(target, "room")
+        problems = records.validate(target, "room", loaded=loaded)
+        bad = {p.path for p in problems if p.level == "error" and p.blocks}
+        valid = {t: {i: r for i, r in recs.items() if os.path.join(records.TYPES[t]["dir"], i + ".json") not in bad}
+                 for t, recs in loaded[0].items()}
+        digest_rq = records.digest_requirements(loaded[0]["requirement"])
+    except (OSError, ValueError):
+        raise Refusal("the room's records could not be read. Next: run engctl validate in the room folder") from None
+    if mid not in valid["message"]:
+        raise UsageError("no such message in this room. Next: check the message id (a draft is written under messages/)")
+    blockers, digest = messages.check(target, mid, valid, digest_rq)
+    if blockers or not digest:
+        raise Refusal("the message cannot be recorded as sent: %s. Next: fix the draft (messages/%s.md), then run eng approve --sent again"
+                      % ("; ".join(blockers), mid))
+    _confirm(deps, ["Record that %s sent client message %s on %s" % (person, mid, date),
+                    "Checks passed: a plain text body, no internal id, every figure from a current cost line.",
+                    "(this only records it: nothing is sent from here, and no second person approves a message)"],
+             digest, "record this send")
+    try:
+        again = messages.body_digest(messages.read_body(target, valid["message"][mid]["body_file"]))
+    except messages.MessageError:
+        again = None
+    if again != digest:
+        raise Refusal("the draft changed while you were confirming, so nothing was recorded. Next: read it again, then run "
+                      "eng approve --sent again")
+    p = _write(deps, target, "sent", {"kind": "client-message", "message": mid, "date": date, "inputs_digest": digest},
+               "eng approve --sent", person)
+    print("recorded %s (client message %s sent on %s). Nothing was sent from here. Next: eng close commits it" % (p.stem, mid, date),
+          file=deps.out)
 
 
 # ------------------------------------------------------------------------------------------------ review branch
