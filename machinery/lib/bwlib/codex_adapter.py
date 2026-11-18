@@ -147,6 +147,13 @@ KNOWN_GAPS = (
     ("no-ctx-in-sandbox", "WP6", "the `ctx` command is a tool Claude runs unsandboxed by absolute path: under the Codex profile a piece or room "
                                  "session cannot read the machinery, so `ctx plan`, `fetch` and `more` are refused there and the "
                                  "launch basket is the context shop for the session"),
+    ("no-engctl-in-sandbox", "WP6 review", "`engctl` (new-id, validate, digest, quote-hash, page and the 07b snapshot, rates and reference verbs) "
+                                           "cannot run in a Codex room, CRM or outreach session: it runs under the profile, which grants no "
+                                           "read of `machinery/` (so it fails `Operation not permitted`), and the machine-written folders "
+                                           "(`inputs/provenance`, `inputs/raw`) are read-only there, which a snapshot would need to write. "
+                                           "Claude runs it unsandboxed by absolute path, which Codex has no counterpart for. A phase or "
+                                           "playbook that needs it is refused for Codex at launch; the probe `engctl-in-room` shows the "
+                                           "refusal and turns to PASS if it ever stops"),
     ("no-telemetry-switch", "WP6", "no telemetry switch: Claude's DISABLE_TELEMETRY has no verified Codex equivalent (a guessed key "
                                    "would fail `--strict-config`)"),
 )
@@ -161,11 +168,25 @@ DIFFERENCES = (
     "web is the hosted search tool only: no fetch tool, no domain allowlist, and a shell command has no network",
     "the lessons and the basket arrive once at launch in the per-session file, not on every prompt",
     "the `research` profile is not offered (no domain allowlist, no scripted use: O-3)",
+    "`engctl` cannot run in a Codex room, CRM or outreach session, so a phase or playbook that needs it (frame, options, price, draft) "
+    "is refused for Codex: use Claude for it",
     "the first prompt of a playbook is `$<skill> <room id>`, which only a real session can confirm (checklist step 9.3)",
 )
 _GAP_ALLOWLIST = ("no command allowlist: this profile lists the only commands that may run (Claude `bash_auto_allow = false`); "
                   "Codex runs any command inside the sandbox, so `commands` and `deny_commands` are not enforced")
 GAPS_BY_ID = {g[0]: g for g in KNOWN_GAPS}
+# room phases whose work needs `engctl` whatever their playbook says (the 07b playbooks for them are written by their own spec)
+ENGCTL_PHASES = ("options", "price")
+
+
+def tool_note(wall):
+    """What a Codex session is told about the commands its profile lists for Claude: `engctl` is among them and cannot run here."""
+    names = sorted({os.path.basename(p) for p in wall.allow_commands})
+    if "engctl" not in names:
+        return ""
+    return ("The `engctl` commands this profile lists for Claude (new-id, validate, digest, quote-hash, page) cannot run in a Codex "
+            "session: the profile grants no machinery and keeps the machine-written folders read-only, so they answer `Operation not "
+            "permitted`. Do not try them or work around it; say which id or validation you needed and the person runs it.")
 
 
 def check_profile(profile):
