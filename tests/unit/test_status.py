@@ -5,7 +5,7 @@ import os
 import unittest
 
 from tests import support, recfix
-from bwlib import clock, records, status
+from bwlib import clock, gates, records, status
 
 UTC = dt.timezone.utc
 D = dt.date
@@ -20,7 +20,9 @@ class StatusCase(support.TempCase):
 
     def facts(self, today="2026-11-17", **kw):
         y, m, d = map(int, today.split("-"))
-        return status.collect(self.r, today=D(y, m, d), people=kw.pop("people", PEOPLE), **kw)
+        # the board machinery is tested with the EXAMPLE gates (X1, X2); the real G0 to G2 are tested in test_roomgates
+        return status.collect(self.r, today=D(y, m, d), people=kw.pop("people", PEOPLE),
+                              gate_set=kw.pop("gate_set", gates.example_gates()), **kw)
 
     def text(self, today="2026-11-17", **kw):
         render_kw = {k: kw.pop(k) for k in ("person", "freshness", "digest", "review", "limit") if k in kw}
@@ -235,7 +237,8 @@ class RenderShapeTests(StatusCase):
             dst.parent.mkdir(parents=True, exist_ok=True)
             dst.write_bytes(src.read_bytes())
             os.utime(dst, (1, 1))
-        b = status.render(status.collect(other, today=D(2026, 11, 17), people=PEOPLE), freshness="f", digest=["d"],
+        b = status.render(status.collect(other, today=D(2026, 11, 17), people=PEOPLE, gate_set=gates.example_gates()),
+                          freshness="f", digest=["d"],
                           person="jacob")
         self.assertEqual(a, b)
 

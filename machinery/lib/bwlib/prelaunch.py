@@ -21,7 +21,56 @@ def _git_root(start):
         d = d.parent
 
 
-def _check_one(d, template_bytes):
+NEXT_ROOM = (" Next: restore it with `git checkout -- .claude`, or refresh the room's baseline with `eng admin "
+             "room-baseline` (an admin step); a room's `.claude/` is exactly the committed baseline and nothing else.")
+
+
+def _baseline_found(claude):
+    """({relative path: bytes}, problems) for everything under a room's `.claude/`: plain files and plain directories only."""
+    found, problems = {}, []
+
+    def walk(base, rel):
+        try:
+            names = sorted(os.listdir(base))
+        except OSError:
+            problems.append("a folder inside .claude cannot be read")
+            return
+        for n in names:
+            p = base / n
+            r = "%s/%s" % (rel, n) if rel else n
+            try:
+                st = os.lstat(p)
+            except OSError:
+                problems.append("an entry inside .claude cannot be inspected")
+                continue
+            if stat.S_ISLNK(st.st_mode):
+                problems.append("a symlink inside .claude")
+            elif stat.S_ISDIR(st.st_mode):
+                walk(p, r)
+            elif stat.S_ISREG(st.st_mode) and st.st_nlink == 1:
+                try:
+                    found[r] = p.read_bytes()
+                except OSError:
+                    problems.append("a file inside .claude cannot be read")
+            else:
+                problems.append("a special file or hardlink inside .claude")
+    walk(claude, "")
+    return found, problems
+
+
+def _check_baseline(d, claude, expected):
+    found, problems = _baseline_found(claude)
+    out = ["%s in %s.%s" % (p, d.name, NEXT_ROOM) for p in problems]
+    changed = sum(1 for k, v in expected.items() if k in found and found[k] != v)
+    missing = sum(1 for k in expected if k not in found)
+    extra = sum(1 for k in found if k not in expected)
+    if changed or missing or extra:
+        out.append(".claude in %s differs from the room baseline (%d changed, %d missing, %d unexpected).%s"
+                   % (d.name, changed, missing, extra, NEXT_ROOM))
+    return out
+
+
+def _check_one(d, template_bytes, expected=None):
     out = []
     for name in (".codex", ".mcp.json"):
         if os.path.lexists(d / name):
@@ -31,6 +80,8 @@ def _check_one(d, template_bytes):
         st = os.lstat(c)
         if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode):
             out.append(".claude in %s is a symlink or not a directory.%s" % (d.name, NEXT))
+        elif expected is not None:
+            out += _check_baseline(d, c, expected)
         else:
             names = sorted(os.listdir(c))
             if names != ["settings.json"]:
@@ -45,7 +96,10 @@ def _check_one(d, template_bytes):
     return out
 
 
-def check_dir(target, template_file):
+def check_dir(target, template_file, expected=None):
+    """Problems with the launch directory and its enclosing directories up to the git root. `expected` (a room's committed
+    baseline, `roomkit.baseline_files`) is the exact content the LAUNCH directory's `.claude/` must have; every enclosing
+    directory still holds at most the plain template."""
     target = Path(target)
     if not target.is_dir():
         return ["the launch directory does not exist. Next: create it or check the room id."]
@@ -56,8 +110,8 @@ def check_dir(target, template_file):
         d = d.parent
         dirs.append(d)
     problems = []
-    for x in dirs:
-        problems += _check_one(x, template_bytes)
+    for i, x in enumerate(dirs):
+        problems += _check_one(x, template_bytes, expected if i == 0 else None)
     return problems
 
 

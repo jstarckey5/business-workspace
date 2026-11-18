@@ -1,0 +1,94 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "room",
+  "description": "One client room's entry in the sealed repo's registry (registry/rooms/<id>.yaml, JSON content). The only place names live.",
+  "type": "object",
+  "required": [
+    "room",
+    "aliases",
+    "canaries",
+    "owner",
+    "partner",
+    "sensitivity",
+    "reuse_ceiling",
+    "raw_policy",
+    "storage",
+    "tags",
+    "referenceable",
+    "synthetic"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "room": {
+      "type": "string",
+      "pattern": "^rm_[0-9a-f]{4,8}$"
+    },
+    "aliases": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "domains": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "canaries": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "owner": {
+      "type": "string"
+    },
+    "partner": {
+      "type": "string"
+    },
+    "sensitivity": {
+      "enum": [
+        "normal",
+        "high"
+      ]
+    },
+    "reuse_ceiling": {
+      "enum": [
+        "none",
+        "L0",
+        "L1"
+      ]
+    },
+    "raw_policy": {
+      "enum": [
+        "summaries-only",
+        "raw-allowed"
+      ]
+    },
+    "storage": {
+      "enum": [
+        "in-repo",
+        "sibling-repo"
+      ]
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "referenceable": {
+      "type": "boolean"
+    },
+    "synthetic": {
+      "type": "boolean"
+    },
+    "contract_ref": {
+      "type": "string"
+    },
+    "letter_ref": {
+      "type": "string"
+    }
+  }
+}

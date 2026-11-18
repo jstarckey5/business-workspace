@@ -11,7 +11,7 @@ import secrets
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import claude_adapter, jsonio, pin, policy, prelaunch, sessions, tmpguard, tools
+from . import claude_adapter, jsonio, pin, policy, prelaunch, roomkit, sessions, tmpguard, tools
 
 ENV_ALLOW = ("PATH", "HOME", "USER", "LOGNAME", "SHELL", "TERM", "COLORTERM", "LANG", "TMPDIR")
 PROMPTS = {"free": "Free session at the workspace root.", "research": "Research session from a typed brief.",
@@ -131,7 +131,14 @@ def build_plan(root, profile, room, cfg, config_dir, state_dir, environ, proc_ta
         start = session_dir / "empty"
         dirs.append(start)
 
-    problems = [] if profile == "research" and cwd is None else prelaunch.check_dir(start, root / TEMPLATE)
+    if profile == "research" and cwd is None:
+        problems = []
+    else:
+        try:   # a room carries the committed baseline (07a): exactly that `.claude/`, nothing planted
+            expected = roomkit.baseline_files(root) if profile == "room" else None
+        except roomkit.KitError as e:
+            raise LaunchError(str(e)) from None
+        problems = prelaunch.check_dir(start, root / TEMPLATE, expected=expected)
     if problems:
         raise LaunchError(" ".join(problems))
     try:
