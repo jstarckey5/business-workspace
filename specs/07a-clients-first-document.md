@@ -36,7 +36,9 @@ Spike items 01a/01c. No real client data in this spec; the real-data gate is 07d
 The In scope and Tests above are already rewritten. What changes in what is **built** (PR 1, merged) is listed in the status block's last section. Open PRs: #35 (frame playbook) and #36 (renderer) are kept; #38 (review fixes) is reworked (keep the personal-data hash recomputation, the domain and commit-scope fixes; drop the G1 attestation-digest fix).
 
 ## Status block
-Stacked PRs: main repo `spec/07a-1-room` (this one), then intake and consent, lenses and the `frame` playbook, the renderer, the seal checks and the fence, then the owner checklist; `bw-clients` carries the skeleton and the practice room. Each PR adds its own section below.
+**Read first:** this block records PR 1 as built. The G0/G1/G2 gates, consent-before-capture, `meeting-prep` as a human-act record and `client-events` it describes are superseded (CR-3, CR-4, CR-8, CR-13); the last section lists the rework. **Recording consent (CR-4, IV-A11):** this spec READS the note (T18: a transcript with no note is filed with a warning); the note is written only by `eng approve --consent` (owner: 04b); its shape is an open item (`specs/NEXT.md` N-CR4-1).
+
+Stacked PRs: main repo `spec/07a-1-room` (this one), then light intake (CR-4), lenses and the `frame` playbook, the renderer, the seal checks and the fence, then the owner checklist; `bw-clients` carries the skeleton and the practice room. Each PR adds its own section below.
 
 ### PR 1 status: the room, its records, G0 to G2, default-phase routing (branch `spec/07a-1-room`)
 
@@ -54,7 +56,7 @@ Stacked PRs: main repo `spec/07a-1-room` (this one), then intake and consent, le
 
 **Changed existing tests, on purpose:** 04b's attest tests used `G1` as a generic gate bound to the requirements digest; G1 now has its own inputs, so they use `G5`; the board-machinery tests (`test_gates`, `test_status`, `test_status_git`) pass `gate_set=gates.example_gates()`; `test_open` no longer expects an unpassed-gate `options` phase to open; the human-act type list includes `meeting-prep`.
 
-**Not built yet (later 07a PRs):** intake forms and consent enforcement (`--meeting`, `--capture`, `--prep`, `--diagram`, PDF and image conversion, quarantine), the `frame` playbook and the lens declarations, the renderer and jargon scan, the fence hook, the `raw_policy` hook, the real identifier scan, the canary-room self-test, T8, T12, T23, T29, the owner checklist, the practice room in `bw-clients`.
+**Not built yet (later 07a PRs):** the light intake forms (`--meeting`, `--diagram`, PDF and image conversion; CR-4: no consent enforcement, no quarantine, no `--capture` or `--prep`), the `frame` playbook and the lens declarations, the renderer and jargon scan, the fence hook, the `raw_policy` hook, the real identifier scan, the canary-room self-test, T8, T12, T23, T29, the owner checklist, the practice room in `bw-clients`.
 
 **Not verified:** nothing here starts a real Claude session; `eng new` has not been run at a real terminal (the owner checklist covers it); the claim that a room whose `.claude/` equals the baseline launches with the playbook visible is for PR 3 and the agent tier.
 

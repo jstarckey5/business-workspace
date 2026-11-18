@@ -34,7 +34,7 @@ Every test has **one owner spec** (where it is written and made to pass; a few r
 | T19 COI derivation, class relabel rejected | 07c | | |
 | T20 `raw_policy` hook (07a builds the enforcing hook) | 07a | | |
 | T21 reuse level L2 refused; withdrawal lists dependents | 10 | | |
-| T22a deletion drill basics, CRM erasure drill with history purge | 07d | 11 | |
+| T22a deletion drill basics; CRM erasure: the contact-erasure runbook check (handoff D1, WP5), or the drill with history purge if WP5 is not built | 07d | 11 | |
 | T22 deletion drill (full runbook, epoch recovery) | 11 | | |
 | T23 STATUS.md delivery; compaction (interactive part: 01c) | 07a | 11 | per agent |
 | T24 headless result success definition | 07c | | |
@@ -70,22 +70,24 @@ Every test has **one owner spec** (where it is written and made to pass; a few r
 | W21 enforcement switch `enforce: rules or os` (rules emit no sandbox key; os equals its golden file; raise only) | 02a | 02c | Claude |
 | W22 web in every profile but `admin`; no concurrency refusal | 02a | 08a, 09a | Claude |
 | W23 room read scope: own room, open brain and open pieces readable; other rooms, registry and rates denied (CR-2) | 02a | 05a, 07a | Claude |
-| W24 command bridge: allowed verbs run; `approve`, `open`, `new`, `admin` refused with `Next:`; no path or environment input | 04b | 07a, 08a | Claude |
-| W25 launch for the VS Code extension: settings file, generated `CLAUDE.md`, prompt with only the opaque id and the phase word; the extension itself is owner-run (CR-6) | 02a | 04b | Claude |
+| W24 command bridge (the binary is deferred, specs/later.md; test the allowlist until it exists): allowed verbs run; `approve`, `open`, `new`, `admin` refused with `Next:`; no path or environment input | 04b | 07a, 08a | Claude |
+| W25 launch for the VS Code extension (the prefilled-prompt URL is deferred, specs/later.md): settings file, generated `CLAUDE.md`, prompt with only the opaque id and the phase word; the extension itself is owner-run (CR-6) | 02a | 04b | Claude |
 | W26a gate `severity` warn or block; the status line counts new inputs since the frame (CR-10, CR-7) | 04a | 07a | n/a |
 | W26b late information: options, cost lines and package go STALE; warn, then block before anything client-facing (CR-7) | 07b | 07c | n/a |
-| W27 raw mail (CR-4b): raw text only in a data-labelled file; a secret in a mail blocks the commit; erasure removes raw text | 08a | 08b, 07d | n/a |
+| W27 raw mail (CR-4b): raw text only in a data-labelled file; a secret in a mail blocks the commit; erasure (the runbook, handoff D1) removes raw text | 08a | 08b, 07d | n/a |
 | T30 frame gaps: every gap tagged; an unresolved gap becomes a labelled assumption with a default; `ask-client` gaps batched in one draft (CR-8) | 07a | | n/a |
 | T31a message draft at any step: typed fields; never marked sent by a session (CR-17) | 07a | | n/a |
 | T31b client message sent only by `eng approve --sent`; numbers from the cost lines; no second-person approval (CR-17) | 07c | 07g | n/a |
 | T32 package: one signature cannot pass, both complete it, a signature goes STALE on a changed requirement or option (CR-12) | 07c | 07f, 07g | n/a |
 | T33 no `client-event` or `--client-decision`; the client approval email is a plain file; Implement needs both signatures (CR-13) | 07c | 07f | n/a |
-| T34 rate band, hours low, likely and bad-day, anonymous pricing history, `relay-pricing` typed fields only (CR-11) | 07b | 10 | n/a |
+| T34 rate band, hours low, likely and bad-day, anonymous pricing history, `relay-pricing` typed fields only (CR-11; relay-pricing is deferred with 09b, specs/later.md) | 07b | 10 | n/a |
 | T35 Implement: start refused without both CURRENT signatures; warns without the approval file; `split-piece` keeps `build/` and prints the history note (CR-14) | 07f | | n/a |
 | T36 Support loop: `fix`, `change` and `question` route correctly; over-retainer warns; monthly numbers equal the items (CR-15) | 07g | | n/a |
 | T37 handover guide: same scan as the playbook; an image without a confirmed description is refused; optional (CR-19) | 07e | 07f | n/a |
 | T38 retro reads client feedback as ordinary inputs; G9 warns without it; actuals reach the pricing history anonymously (CR-16, CR-11) | 10 | | n/a |
 
 A test that cannot run in its owner's phase is a plan bug: report it in `specs/NEXT.md`. `specs/00-index.md` order decides "before" and "after".
+
+**Ids versus DESIGN section 12.** This table is the single source. DESIGN section 12 lists W26 as one test and stops at T29; here it is W26a (04a) and W26b (07b), plus W27 and T30 to T38. DESIGN draft 8 follows this table.
 
 **Rescoping by the owner's design changes (CR-1, CR-20).** With every profile held by deny rules, hooks and two-developer review, T1, W1-core, W2, W14, W16, W19 and W20 prove what the generated rules and hooks catch (the spellings we know, a planted accident), not what a kernel can; an unforeseen spelling is the recorded gap (DESIGN 2.4). Their kernel-sandbox versions stay in the code and run only under `enforce: os` (opt-in). W2, W2b and the seal conformance of 02c are re-scoped the same way. T6a and T6b lose G1, G4 and the client-decision gate; G8 is build-ready (both signatures current, with the client approval email as a warning).
