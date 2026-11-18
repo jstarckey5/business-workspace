@@ -7,7 +7,7 @@ import unittest
 from tests import support, recfix, crmfix
 from tests.crmfix import CrmWorld
 from tests.openfix import OpenWorld
-from bwlib import crm
+from bwlib import crm, status
 
 G = support.git
 ENG = [support.PYTHON, "-I", str(support.ROOT / "machinery" / "lib" / "eng.py")]
@@ -103,6 +103,63 @@ class RebuildAfterConsentTests(support.TempCase):
         rc, out, err = w.consent("jacob", ct, "unsubscribe")
         self.assertEqual(rc, 0, err)
         self.assertEqual(crm.build(b, people={"jacob", "jake"}).data["consent"]["suppressed"], [ct])
+
+
+class SessionAuthoredConsentTests(support.TempCase):
+    """The second layer for human-act records (DESIGN 2.6): a consent entry whose adding commit was authored by a model
+    session's identity is untrusted, so the board and STATUS agree with `eng close` that it grants nothing. It can still
+    suppress: honouring a suppression of doubtful origin is safe, honouring a basis of doubtful origin is not."""
+
+    def setUp(self):
+        super().setUp()
+        self.w = CrmWorld(self.tmp)
+        self.b = self.w.crm("jacob")
+        recfix.put(self.b, "organisation", 1)
+        recfix.put(self.b, "contact", 1)
+        self.ct = recfix.rid("contact", 1)
+        self.w.commit("jacob", "contact")
+
+    def commit_as_session(self, msg):
+        from bwlib import checks
+        G(self.b, "add", "-A", env=self.w.env)
+        G(self.b, "-c", "user.email=%s" % checks.session_email("jacob"), "-c", "user.name=jacob (agent session)", "commit",
+          "-q", "-m", msg, env=self.w.env)
+
+    def board(self):
+        return crm.build(self.b, people={"jacob", "jake"}).data
+
+    def test_a_basis_a_session_committed_grants_nothing_and_is_an_integrity_error(self):
+        crmfix.put_consent(self.b, 7, self.ct, kind="basis")
+        self.assertEqual(self.board()["consent"]["missing"], [])                      # before the commit: git knows no author
+        self.commit_as_session("forged by a session")
+        d = self.board()
+        self.assertEqual((d["consent"]["missing"], d["consent"]["ok"]), ([self.ct], 0))
+        self.assertEqual(d["validation"]["error"], 1)
+        text = status.render(status.collect(self.b, people={"jacob", "jake"}), person="jacob")
+        self.assertIn("no basis: %s" % self.ct, text)
+
+    def test_a_basis_a_person_committed_grants(self):
+        crmfix.put_consent(self.b, 7, self.ct, kind="basis")
+        self.w.commit("jacob", "recorded by a person")
+        self.assertEqual(self.board()["consent"]["missing"], [])
+        self.assertEqual(self.board()["consent"]["ok"], 1)
+
+    def test_an_unsubscribe_a_session_committed_still_suppresses(self):
+        crmfix.put_consent(self.b, 6, self.ct, kind="basis", at="2026-12-01T10:00:00Z")
+        self.w.commit("jacob", "basis by a person")
+        crmfix.put_consent(self.b, 7, self.ct, kind="unsubscribe", at="2026-12-02T10:00:00Z")
+        self.commit_as_session("unsubscribe by a session")
+        d = self.board()
+        self.assertEqual(d["consent"]["suppressed"], [self.ct])
+        self.assertEqual(d["validation"]["error"], 1)                                 # still reported as an integrity problem
+
+    def test_close_sends_such_a_commit_to_wip_never_main_and_the_board_it_writes_agrees(self):
+        crmfix.put_consent(self.b, 7, self.ct, kind="basis")
+        self.commit_as_session("forged by a session")
+        rc, out, err = self.w.close("jacob")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("wip/jacob/", out)
+        self.assertEqual(json.loads((self.b / ".derived" / "board.json").read_text())["consent"]["missing"], [self.ct])
 
 
 if __name__ == "__main__":

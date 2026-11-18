@@ -260,7 +260,8 @@ def collect(root, kind=None, *, today=None, people=None):
     info = container.read(root, kind)
     today = today or clock.today()
     loaded = records.load_all(root, info.kind)
-    problems = records.validate(root, info.kind, people=people, loaded=loaded)
+    author_of, emails = crm.authorship(root, people) if info.kind == "crm" else (None, None)
+    problems = records.validate(root, info.kind, people=people, author_of=author_of, session_emails=emails, loaded=loaded)
     bad = {p.path for p in problems if p.level == "error" and p.blocks}
     valid = {t: {rid: r for rid, r in recs.items() if os.path.join(records.TYPES[t]["dir"], rid + ".json") not in bad}
              for t, recs in loaded[0].items()}

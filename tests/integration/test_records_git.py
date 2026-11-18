@@ -102,6 +102,24 @@ class SessionAuthorTests(TwoClones):
         self.assertEqual([p for p in records.validate(self.a, "room", people={"jacob"}, author_of=author_of,
                                                       session_emails={"other@example.invalid"}) if p.level == "error"], [])
 
+    def test_a_forged_record_that_resembles_a_persons_cannot_borrow_their_authorship(self):
+        """Found by spec 08a: `git log --follow` attributed a NEW file to the author of a SIMILAR earlier one (rename and
+        copy detection), so a session could copy a person's approval, change a line, and be taken for that person."""
+        d = self.a / "records" / "approvals"
+        d.mkdir(parents=True)
+        body = {"kind": "attest", "subject": "G1", "text": "t", "inputs_digest": "sha256:" + "0" * 64,
+                "provenance": {"verb": "eng approve --attest", "person": "jacob", "at": "2026-11-01T10:00:00Z"}}
+        for n in (1, 2):
+            rec = dict(body, id="ap_0000000%d" % n, created="2026-11-01")
+            (d / ("ap_0000000%d.json" % n)).write_text(json.dumps(rec, indent=1, sort_keys=True) + "\n")
+            if n == 1:
+                self.commit(self.a, "a person's approval")
+                support.git(self.a, "config", "--local", "user.email", "model-session@example.invalid", env=self.env)
+        self.commit(self.a, "a near copy by a session")
+        author_of = records.git_author_of(self.a, env=self.env)
+        self.assertEqual(author_of(d / "ap_00000001.json"), "jacob@example.invalid")
+        self.assertEqual(author_of(d / "ap_00000002.json"), "model-session@example.invalid")
+
     def test_untracked_record_has_no_author_and_is_not_trusted_blindly(self):
         d = self.a / "records" / "approvals"
         d.mkdir(parents=True)

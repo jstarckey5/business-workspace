@@ -129,10 +129,21 @@ class Board:
         self.data, self.names = data, names
 
 
+def authorship(root, people):
+    """(author_of, session_emails) for the git-author check of human-act records (DESIGN 2.6 second layer), or (None, None)
+    when there is no registry of people to name a session identity from. Outside a git repository `author_of` answers None
+    for every file, so nothing is flagged (the OS write-deny of `consent/` stays the control; this is the second layer)."""
+    if not people:
+        return None, None
+    from . import checks, records
+    return records.git_author_of(root), checks.session_emails(people)
+
+
 def _valid(root, people):
     from . import records
     loaded = records.load_all(root, "crm")
-    problems = records.validate(root, "crm", people=people, loaded=loaded)
+    author_of, emails = authorship(root, people)
+    problems = records.validate(root, "crm", people=people, author_of=author_of, session_emails=emails, loaded=loaded)
     bad = {p.path for p in problems if p.level == "error" and p.blocks}
     valid = {t: {rid: r for rid, r in recs.items() if "%s/%s.json" % (records.TYPES[t]["dir"], rid) not in bad}
              for t, recs in loaded[0].items()}
