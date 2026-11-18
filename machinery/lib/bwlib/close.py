@@ -23,7 +23,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional, TextIO
 
-from . import checks, clock, container, crm, handoff, index, jsonio, paths, people, records, render, sessions, status, terminal, tools
+from . import (checks, clock, container, crm, handoff, index, jsonio, outreachboard, paths, people, records, render, sessions,
+               status, terminal, tools)
 
 EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_LEAK, EXIT_NO_TTY = 0, 1, 2, 3, 4
 GIT_FALLBACK = "/usr/bin/git"
@@ -270,11 +271,12 @@ def _run(o, deps):
         try:
             idx, _ = index.build_checked(target, people=ids)
             index.write_atomic(target, index.INDEX_NAME, index.serialize(idx))
-            tomb = crm.default_tomb(deps.root) if info.kind == "crm" else None
-            facts_now = status.collect(target, people=ids, author_check=checks.author_check(target, ids), tomb=tomb)
+            facts_now = status.collect(target, people=ids, author_check=checks.author_check(target, ids))
             status.write(target, status.render(facts_now, person=person))
             if info.kind == "crm":
-                crm.write_board(target, people=ids, tomb=tomb)
+                crm.write_board(target, people=ids)
+            elif info.kind == "outreach":
+                outreachboard.write_board(target, people=ids)
         except (OSError, ValueError, container.ContainerError, records.RecordError):
             deps.err.write("note: the derived index or STATUS.md could not be rebuilt (eng doctor shows why)\n")
         if info.kind == "room":      # the first client document, rendered offline from the records (spec 07a PR 4)

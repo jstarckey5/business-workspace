@@ -86,7 +86,8 @@ class WorldTests(support.TempCase):
             return approve.run(argv, d)
         self.assertEqual(go(["--to", str(world / "sealed" / "rm_0001"), "--attest", "G1", "ok"]), 0, w.err.getvalue())
         self.assertEqual(go(["--to", str(world / "sealed" / "rm_0001"), "--pack", "playback-1"]), 0, w.err.getvalue())
-        self.assertEqual(go(["--to", str(world / "business"), "--consent", contact, "unsubscribe"]), 0, w.err.getvalue())
+        self.assertEqual(go(["--to", str(world / "business"), "--consent", contact, "basis", "--basis", "legitimate-interest"]), 0,
+                         w.err.getvalue())
         self.assertEqual(go(["--to", str(world / "outreach"), "--sent", draft]), 0, w.err.getvalue())
         self.assertEqual(go(["--to", str(world / "jacob-clone"), "review/jake/x1"]), 0, w.err.getvalue())
 

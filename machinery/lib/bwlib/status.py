@@ -255,12 +255,11 @@ def _bucket(work, who):
     return work.setdefault(who, {"open": 0, "blocked": 0, "done": 0, "items": [], "overdue": []})
 
 
-def collect(root, kind=None, *, today=None, people=None, author_check=None, gate_set=None, tomb=None):
+def collect(root, kind=None, *, today=None, people=None, author_check=None, gate_set=None):
     """The facts for one container, recomputed from its validated records. Writes nothing. `author_check` is the optional
     `(author_of, session_emails)` of `checks.author_check` (spec 04b): the verbs a person runs pass it so a human-act record
     added by a model session's git identity is a blocking error; callers that do not pass it are unchanged. `gate_set` is
-    the room's gate list (default: the real G0 to G2 of `roomgates`); tests of the board machinery pass `gates.example_gates()`.
-    `tomb` (a CRM only) is the `tombstone.View` of this machine: contacts are checked against it (spec 08a); None skips it."""
+    the room's gate list (default: the real G0 to G2 of `roomgates`); tests of the board machinery pass `gates.example_gates()`."""
     info = container.read(root, kind)
     today = today or clock.today()
     loaded = records.load_all(root, info.kind)
@@ -338,13 +337,16 @@ def collect(root, kind=None, *, today=None, people=None, author_check=None, gate
         for f in facts["followups"]:
             f["owner"] = _label(f["owner"], people)
         # every schema-valid consent entry takes part; one whose stamp failed cannot grant a basis; a damaged suppression
-        # still suppresses; an unreadable consent file makes nobody ok; tombstones and unrecorded unsubscribes are flagged
-        facts["consent"] = crm.consent_report(root, loaded[0], valid["contact"], valid["interaction"], problems,
-                                              tomb)["overview"]
+        # still suppresses; an unreadable consent file makes nobody ok; unrecorded unsubscribes are flagged
+        facts["consent"] = crm.consent_report(root, loaded[0], valid["contact"], valid["interaction"], problems)["overview"]
     else:
-        for d in valid["draft"].values():
-            facts["drafts"][d["state"]] = facts["drafts"].get(d["state"], 0) + 1
+        from . import outreach    # the draft gate: ready, blocked or sent by the checks, never by the record's own state (09a)
+        gate = outreach.assess(root, valid, people=people, today=today)
+        facts["drafts"] = gate.counts() if gate.drafts else {}
         facts["send_log"] = len(valid["send-log"])
+        facts["blocked_rules"] = gate.blocked_rules()
+        facts["ready"] = sorted((i, d.owner) for i, d in gate.drafts.items() if d.status == "ready")
+        facts["volume"], facts["volume_limit"], facts["crm_error"] = gate.volume, gate.limit, gate.crm_error
     for b in facts["work"].values():
         b["items"].sort(key=lambda i: (i["due"] or "9999-99-99", i["id"]))
         b["overdue"].sort(key=lambda i: (i["due"], i["id"]))
@@ -369,13 +371,12 @@ def counts(facts):
         "open_questions": len(facts["open_questions"]),
         "validation_errors": facts["validation"]["error"],
         "stages": dict(sorted(facts["stages"].items())),
-        "drafts": dict(sorted(facts["drafts"].items())),
+        "drafts": dict(facts["drafts"]),
         "gates": {g["id"]: g["state"] for g in facts["gates"]},
         "approvals_stale": sum(1 for a in facts["approvals"] if a["state"] in ("STALE", "EXPIRED")),
         "followups_due": len(facts["followups"]),
-        "consent_flags": (sum(len(facts["consent"][k]) for k in ("missing", "suppressed", "relisted", "unknown",
-                                                                  "unsubscribe_seen", "readded"))
-                          + (1 if facts["consent"]["tombstones"]["foreign"] else 0)) if facts["consent"] else 0,
+        "consent_flags": sum(len(facts["consent"][k]) for k in ("missing", "suppressed", "relisted", "unknown",
+                                                                 "unsubscribe_seen")) if facts["consent"] else 0,
     }
 
 
@@ -437,8 +438,14 @@ def render(facts, *, person=None, freshness=None, digest=None, review=(), limit=
         L.append("## DRAFTS")
     if kind == "outreach":
         d = facts["drafts"]
-        L.append("  " + (", ".join("%s %d" % (k, v) for k, v in sorted(d.items())) or "no drafts")
-                 + "; send-log entries %d" % facts["send_log"])
+        L.append("  " + (", ".join("%s %d" % kv for kv in d.items()) or "no drafts") + "; send-log entries %d" % facts["send_log"])
+        if facts["crm_error"]:
+            L.append("  %s" % facts["crm_error"])
+        for did, rules in sorted(facts["blocked_rules"].items())[:MAX_ITEMS]:
+            L.append("  blocked %s: %s" % (did, ", ".join(rules)))
+        if facts["volume"]:
+            L.append("  drafts created today (limit %d per owner): %s" % (facts["volume_limit"], ", ".join(
+                "%s %d/%d" % (o, n, facts["volume_limit"]) for o, n in sorted(facts["volume"].items()))))
     elif not work:
         L.append("  none")
     for p, b in sorted(work.items()):
@@ -475,13 +482,6 @@ def render(facts, *, person=None, freshness=None, digest=None, review=(), limit=
         if c["unsubscribe_seen"]:
             L.append("  unsubscribe seen, nobody has recorded it: %s. Next: eng approve --consent %s unsubscribe"
                      % (" ".join(c["unsubscribe_seen"][:MAX_ITEMS]), c["unsubscribe_seen"][0]))
-        if c["readded"]:
-            L.append("  re-added after an erasure (matches an erased contact; suppressed when that one was): %s"
-                     % " ".join(c["readded"][:MAX_ITEMS]))
-        if c["tombstones"]["foreign"]:
-            L.append("  %d of %d tombstone(s) were made with another salt (or this machine has none): an erased contact that "
-                     "is re-added cannot be recognised here. Next: eng doctor"
-                     % (c["tombstones"]["foreign"], c["tombstones"]["total"]))
     if kind == "room":
         L.append("## PLAN")
         if not facts["stale_plan"] and not facts["cycles"]:
@@ -520,6 +520,11 @@ def render(facts, *, person=None, freshness=None, digest=None, review=(), limit=
             if facts["open_questions"]:
                 wait.append("%d open client question(s): %s" % (len(facts["open_questions"]),
                                                                 " ".join(facts["open_questions"][:MAX_ITEMS])))
+        if kind == "outreach":
+            mine_ready = [i for i, owner in facts["ready"] if owner in ("", person)]
+            if mine_ready:
+                wait.append("drafts ready to read and send: " + " ".join(mine_ready[:MAX_ITEMS])
+                            + (" ..." if len(mine_ready) > MAX_ITEMS else ""))
         theirs = []
         for name in review:
             m = REVIEW_BRANCH.fullmatch(name)

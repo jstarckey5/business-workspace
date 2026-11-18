@@ -100,7 +100,8 @@ class ContentTests(Case):
         self.assertNotIn("router (model-invocable", t)                # the root's model-invocable skills are not this piece's
 
     def test_with_no_piece_skill_it_says_so(self):
-        os.rename(self.root / "brain" / "skills" / "frame", self.tmp / "moved frame")
+        for name in ("frame", "draft"):                                # every piece-scope skill (the outreach playbook arrived in 09a)
+            os.rename(self.root / "brain" / "skills" / name, self.tmp / ("moved " + name))
         self.assertIn("No skill is installed in this piece", self.md("pc_outreach"))
 
     def test_only_opaque_piece_ids_appear_never_a_room_id_alias_or_domain(self):

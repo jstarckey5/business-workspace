@@ -28,14 +28,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional, TextIO
 
-from . import approvals, clock, container, crm, gates, paths, people, pieces, pin, procs, records, roomkit, sentinel, status, terminal
-from . import tools
+from . import approvals, clock, container, gates, paths, people, pieces, pin, procs, records, roomkit, sentinel, status, terminal
+from . import outreach, outreachsend, tools
 
 EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_AGENT, EXIT_NO_TTY, EXIT_NOT_CONFIRMED = 0, 1, 2, 3, 4, 5
 GIT_FALLBACK = "/usr/bin/git"
 CONTACT = re.compile(r"ct_[0-9a-f]{8}")
 DRAFT = re.compile(r"dr_[0-9a-f]{8}")
 ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+THREAD_POINTER = re.compile(r"[A-Za-z0-9<>@._+=$%~-]{1,120}")
 CONSENT_KINDS = ("basis", "unsubscribe", "do-not-contact")
 BASES = ("consent", "legitimate-interest", "existing-relationship")
 MAX_TEXT, MAX_REASON = 1000, 500
@@ -47,14 +48,18 @@ USAGE = """usage: eng approve [--to <folder>] [<review/person/id>]
        eng approve [--to <room>] --pack <slug>
        eng approve [--to <room>] --exception "<reason>" --for <absent person>
        eng approve [--to <crm>] --consent <contact id> <basis|unsubscribe|do-not-contact> [--basis <b>] [--date YYYY-MM-DD]
-       eng approve [--to <outreach>] --sent <draft id> [--date YYYY-MM-DD]
-       eng admin repin
-       eng admin erase-contact <ct id> [--to <crm>] [--with-org]"""
+       eng approve [--to <outreach>] --sent <draft id> [--date YYYY-MM-DD] [--thread <message id>] [--crm <bw-business folder>]
+       eng admin repin"""
 
 UNBUILT_ADMIN = {"convert-prospect": "08b", "new-piece": "06", "split-piece": "06", "retire-piece": "06",
                  "delete-room": "11", "archive": "11", "migrate": "11", "adopt": "11", "promote": "10",
                  "relay-note": "08b", "relay-story": "09b", "install-wall": "02a (the owner runs it after 07d)",
                  "eval": "10", "update": "10", "check": "10"}
+
+
+# verbs taken out on purpose (owner decision D1, WP5): erasure is a manual runbook until the first real contact
+REMOVED_ADMIN = {"erase-contact": "Contact erasure is a manual runbook now: a script cannot purge history or sweep other "
+                                  "pieces, and removing files is not erasure."}
 
 
 class UsageError(Exception):
@@ -152,7 +157,8 @@ class Form:
 
 
 FORM_ARITY = {"--attest": 2, "--pack": 1, "--exception": 1, "--consent": 2, "--sent": 1}
-FORM_OPTS = {"--exception": ("--for",), "--consent": ("--basis", "--date"), "--sent": ("--date",)}
+FORM_OPTS = {"--exception": ("--for",), "--consent": ("--basis", "--date"),
+             "--sent": ("--date", "--thread", "--crm")}
 
 
 def parse(argv):
@@ -173,7 +179,7 @@ def parse(argv):
                 raise UsageError("--to needs one folder")
             to = argv[i + 1]
             i += 2
-        elif a in ("--for", "--basis", "--date"):
+        elif a in ("--for", "--basis", "--date", "--thread", "--crm"):
             if a in opts or i + 1 >= len(argv):
                 raise UsageError("%s needs one value" % a)
             opts[a] = argv[i + 1]
@@ -373,38 +379,36 @@ def do_consent(form, deps):
         fields["basis"] = basis
     digest = approvals.text_digest("consent", contact, kind, basis or "", date)
     _confirm(deps, ["Record a consent entry for %s: %s%s, dated %s" % (contact, kind, " (%s)" % basis if basis else "", date),
-                    "Recorded by: %s" % person] + crm.erased_lines(deps.root, deps.cfg_dir(), target, contact), digest,
+                    "Recorded by: %s" % person], digest,
              "record this consent entry")
     p = _write(deps, target, "consent", fields, "eng approve --consent", person)
     print("recorded %s (%s for %s)" % (p.stem, kind, contact), file=deps.out)
 
 
-def _body_digest(root, draft):
-    rel = draft["body_file"]
-    if os.path.isabs(rel) or ".." in Path(rel).parts or not rel:
-        raise UsageError("the draft's body file path is not inside the outreach folder")
-    path = Path(root) / rel
-    try:
-        st = os.lstat(path)
-    except OSError:
-        raise UsageError("the draft's body file is missing. Next: restore it before recording the send") from None
-    try:
-        d, _ = approvals._hash_file(path, st)
-    except (approvals.ApprovalError, OSError):
-        raise UsageError("the draft's body file is not a plain file. Next: check drafts/") from None
-    return "sha256:" + d
-
-
 def do_sent(form, deps):
+    """A PERSON records that they sent a draft from their own mailbox. Nothing is sent from here (DESIGN 8.3). Before it asks
+    anything it runs the draft gate again (`outreachsend.gate`); then, bound to the body's digest, it writes the outgoing
+    interaction into the CRM working tree and the send record (taken back if the second write fails)."""
     (draft_id,) = form.args
     if not DRAFT.fullmatch(draft_id):
         raise UsageError("the draft id looks like dr_0123abcd")
     date = _date_opt(form)
+    thread = form.opts.get("--thread")
+    if thread is not None:
+        thread = _clean_text(thread, 200, "thread pointer")
+        if not THREAD_POINTER.fullmatch(thread):
+            raise UsageError("the thread pointer is the mail provider's message id: letters, digits and . _ - + = @ < > $ % ~ only, "
+                             "no spaces (it is stored in a record a session reads)")
     target = _target(form)
-    info = _container(target, "outreach")
+    _container(target, "outreach")
     person = _person(deps, target)
     try:
+        crm_root = outreachsend.crm_folder(form.opts.get("--crm"), target, deps.root)
+    except outreachsend.SendError as e:
+        raise UsageError(str(e)) from None
+    try:
         recs = records.load_all(target, "outreach")[0]
+        registered = set(people.ids(deps.root))
     except (OSError, ValueError):
         raise Refusal("the drafts could not be read. Next: run engctl validate in the outreach folder") from None
     if draft_id not in recs["draft"]:
@@ -412,12 +416,35 @@ def do_sent(form, deps):
     if any(s["draft"] == draft_id for s in recs["send-log"].values()):
         raise Refusal("a send record for this draft already exists, so this looks like a mistake. Next: write a new "
                       "draft for another message")
-    digest = _body_digest(target, recs["draft"][draft_id])
-    _confirm(deps, ["Record that %s sent draft %s on %s" % (person, draft_id, date),
+    blockers, digest = outreachsend.gate(target, draft_id, recs, people=registered, person=person, date=date, crm_root=crm_root)
+    if blockers or not digest:
+        raise Refusal(outreachsend.refusal(blockers or [("body-missing", "the body file could not be read")]))
+    draft = recs["draft"][draft_id]
+    _confirm(deps, ["Record that %s sent draft %s to %s on %s" % (person, draft_id, draft["contact"], date),
+                    "Checks passed: every claim sourced, unsubscribe line present, links allowed, consent basis, no suppression.",
+                    "This also adds an outgoing email interaction for that contact to the CRM working tree.",
                     "(this only records it: nothing is sent from here)"], digest, "record this send")
-    p = _write(deps, target, "send-log", {"draft": draft_id, "date": date, "inputs_digest": digest},
-               "eng approve --sent", person)
-    print("recorded %s (draft %s sent on %s)" % (p.stem, draft_id, date), file=deps.out)
+    try:
+        if outreach.body_digest(target, draft) != digest:
+            raise Refusal("the draft body changed while you were confirming, so nothing was recorded. Next: read it again, "
+                          "then run eng approve --sent again")
+        ix = outreachsend.interaction(crm_root, draft, person, date, thread)
+    except outreach.BodyError:
+        raise Refusal("the draft body could not be read again, so nothing was recorded. Next: check drafts/") from None
+    except (records.RecordError, OSError) as e:
+        raise Refusal("the CRM interaction could not be written (%s), so nothing was recorded. Next: check the CRM folder"
+                      % (e.strerror if isinstance(e, OSError) and e.strerror else "see engctl validate in the CRM folder")) from None
+    try:
+        p = _write(deps, target, "send-log", {"draft": draft_id, "date": date, "inputs_digest": digest},
+                   "eng approve --sent", person)
+    except Refusal:
+        try:
+            os.unlink(ix)           # all or nothing: no interaction for a send that has no record
+        except OSError:
+            pass
+        raise
+    print("recorded %s (draft %s sent on %s); interaction %s added to the CRM working tree. Nothing was sent from here. "
+          "Next: eng close in the CRM folder and in this folder to commit both" % (p.stem, draft_id, date, ix.stem), file=deps.out)
 
 
 # ------------------------------------------------------------------------------------------------ review branch
@@ -634,7 +661,7 @@ def _room_baseline(rest, deps):
 
 
 def run_admin(argv, deps):
-    """`eng admin <task>`: terminal-only platform tasks. `repin` (02a), `room-baseline` (07a) and `erase-contact` (08a) are built; the rest name their spec."""
+    """`eng admin <task>`: terminal-only platform tasks. `repin` (02a) and `room-baseline` (07a) are built; `erase-contact` was removed on purpose (WP5, D1); the rest name their spec."""
     code = _guard(deps)
     if code is not None:
         return code
@@ -646,12 +673,12 @@ def run_admin(argv, deps):
         return _run(lambda: _repin(deps), deps)
     if task == "room-baseline":
         return _run(lambda: _room_baseline(rest, deps), deps)
-    if task == "erase-contact":
-        from . import crmerase           # imported here: crmerase uses this module's guard, prompt and error classes
-        return _run(lambda: crmerase.erase(rest, deps), deps)
+    if task in REMOVED_ADMIN:
+        print("eng admin %s: removed. %s Next: read docs/runbooks/contact-erasure.md" % (task, REMOVED_ADMIN[task]), file=deps.err)
+        return EXIT_USAGE
     if task in UNBUILT_ADMIN:
         print("eng admin %s: not built yet (spec %s). Next: eng admin repin" % (task, UNBUILT_ADMIN[task]), file=deps.err)
         return EXIT_USAGE
-    print("usage: eng admin repin | eng admin room-baseline [--to <room folder>] | erase-contact <ct id>   (other tasks arrive with their specs)",
+    print("usage: eng admin repin | eng admin room-baseline [--to <room folder>]   (other tasks arrive with their specs)",
           file=deps.err)
     return EXIT_USAGE

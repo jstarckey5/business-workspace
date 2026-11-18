@@ -103,7 +103,8 @@ def default_pieces():
          "owner": o, "seal": False, "b_prime": ["**"], "pending": True},
         {"id": "pc_outreach", "kind": "open", "path": "pieces/outreach", "repo": "bw-outreach",
          "owner": o, "seal": False,
-         "b_prime": ["drafts/**", "prospect-research/**", "send-log/**", "context/cards/**", "board/**"],
+         "b_prime": ["drafts/**", "prospect-research/**", "send-log/**", "context/cards/**", "board/**", "inputs/**",
+                     ".derived/**"],
          "pending": True},
     ]
 

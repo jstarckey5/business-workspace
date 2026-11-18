@@ -26,10 +26,13 @@ See `docs/checklists/OWNER-TODO-01b.md` and the recording form `docs/checklists/
 See `docs/checklists/04b.md`: the positive path of each `eng approve` form at a real terminal, and `eng doctor --online`. The pre-push hook and the doctor are tested against fixtures only; a live Claude session running the two agent hooks (`systemMessage` display, Stop `decision: block`) was not run.
 
 ## Spec 08a (built and merged; owner-run)
-See `docs/checklists/08a.md`: the first `eng approve --consent` at a real terminal (item 2, world built by `spikes/owner/make_crm_world.py`). Item 6 leaves one untracked `brain/tombstones/ts_*.json` in the owner's checkout; the checklist says to delete it.
+See `docs/checklists/08a.md`: the first `eng approve --consent` at a real terminal (item 2, world built by `spikes/owner/make_crm_world.py`). The former items on imports and erasure were removed with the code (WP5); erasure is now `docs/runbooks/contact-erasure.md`, which counsel (O-4) must see before the first real contact (spec 07d).
 
 ## Spec 07a (PR1 merged; owner-run, nothing marked done)
 Run `eng new` at a real terminal once; the first `eng approve` that notes recording consent for a transcript is owner-run (the G1 attestation and `eng intake --prep` are dropped, CR-3 and CR-4). The checklist `docs/checklists/07a.md` arrives with PR6.
+
+## Spec 09a (built, awaiting owner verification; nothing marked done)
+See `docs/checklists/09a.md`: the first `eng approve --sent` at a real terminal (item 3), after the refusals in items 1 and 2 and before the unsubscribe in item 4. World built by `spikes/owner/make_approve_world.py` (its practice outreach folder now holds a draft that passes every send check; record a consent basis first, item 2). Nothing is sent by any step: no mail, no network, no real prospect.
 
 ## Spec 05a (context shop core; built, awaiting owner verification)
 See `docs/checklists/05a.md`. Four items in a FREE session (no client data): the `ctx` binary by absolute path, the first-guess basket in a live session, a REAL compaction resetting the context epoch (`SessionStart` with source `compact`: the one thing no headless test can do), and `/clear`. Run `./machinery/bin/eng admin repin` first: this spec added control-plane files. A failure of item 3 means the epoch never resets in a compacted session; spec 05b must not rely on it until it passes.

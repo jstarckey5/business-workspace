@@ -10,7 +10,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import (agentsmd, claude_adapter, clock, controlfiles, crm, maintenance, paths, pieces, policy, prepush, procs, runner,
+from . import (agentsmd, claude_adapter, clock, controlfiles, maintenance, paths, pieces, policy, prepush, procs, runner,
                sessions, tools, vendorsums)
 
 GIT_FALLBACK = "/usr/bin/git"
@@ -613,7 +613,6 @@ def run(root=None, skip_tests=False, online=False):
     check_agent_sessions(rep, state_dir)
     check_unclosed(rep, state_dir)
     check_maintenance(rep, state_dir)
-    crm.check_tombstones(rep, root, cfg_dir)
     check_enforcement(rep, root, cfg)
     wp = policy.check_docs(root)
     for p in wp:

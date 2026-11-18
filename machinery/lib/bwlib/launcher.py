@@ -30,8 +30,8 @@ from typing import Callable, Optional, TextIO
 
 import jsonload
 
-from . import (checks, claude_adapter, clock, container, crm, handoff, index, launch, paths, people, pieces, policy, records,
-               roomgates, sessions, status, terminal, tools)
+from . import (checks, claude_adapter, clock, container, crm, handoff, index, launch, outreachboard, paths, people, pieces,
+               policy, records, roomgates, sessions, status, terminal, tools)
 from . import ctxindex
 
 EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_LAUNCH, EXIT_NO_TTY = 0, 1, 2, 3, 4
@@ -383,8 +383,7 @@ def _run(o, deps):
         # STATUS first, then validation
         facts_now = None
         try:
-            tomb = crm.default_tomb(deps.root) if info.kind == "crm" else None
-            facts_now = status.collect(target, people=ids, author_check=checks.author_check(target, ids), tomb=tomb)
+            facts_now = status.collect(target, people=ids, author_check=checks.author_check(target, ids))
             seen = status.seen_get(deps.state(), target)
             text = status.render(facts_now, person=me, freshness=status.freshness_line(repo, git=deps.git_path(), fetch=None,
                                                                                       env=deps.env),
@@ -394,7 +393,9 @@ def _run(o, deps):
             index.write_atomic(target, index.INDEX_NAME, index.serialize(idx))
             status.write(target, text)
             if info.kind == "crm":
-                crm.write_board(target, people=ids, tomb=tomb)
+                crm.write_board(target, people=ids)
+            elif info.kind == "outreach":
+                outreachboard.write_board(target, people=ids)
             deps.out.write(text)
         except (OSError, ValueError, container.ContainerError, records.RecordError):
             deps.err.write("note: STATUS.md could not be built here. Next: eng doctor, then engctl validate in the folder\n")

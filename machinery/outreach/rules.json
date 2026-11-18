@@ -1,0 +1,11 @@
+{
+ "version": 1,
+ "volume_per_day": 20,
+ "max_body_bytes": 20000,
+ "max_path_chars": 80,
+ "unsubscribe_lines": [
+  "If you would rather not hear from me again, reply with the word unsubscribe and I will not write to you again."
+ ],
+ "own_domains": [],
+ "own_terms": []
+}

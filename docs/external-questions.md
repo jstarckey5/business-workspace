@@ -46,7 +46,7 @@ Related decisions: O-3 (scripted use on subscription plans) and O-4 (the counsel
 
 ### Q-C5 Counsel: retention and erasure
 - **Question:** What retention periods apply to client data, contacts and interaction records, and what must an erasure cover (git history, clones, GitHub, backups, cards, ledgers)? Is a history purge on the hosting platform sufficient?
-- **Gates:** the erasure drill and runbook (07d, 11), the CRM (08a, 08b).
+- **Gates:** the erasure runbook `docs/runbooks/contact-erasure.md` (07d: it exists and counsel has seen it; 11), the CRM (08a, 08b).
 - **Default if unanswered:** retention is one year after the engagement or contact ends, erasure follows the runbook of spec 11, and no real personal data enters the CRM before the owner confirms.
 - **Status:** drafted (not sent)
 
