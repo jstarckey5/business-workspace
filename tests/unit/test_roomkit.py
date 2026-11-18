@@ -57,7 +57,7 @@ class BaselineTests(Fixture):
         text = roomkit.baseline_files(self.root)["skills/sample-playbook/SKILL.md"].decode()
         self.assertIn("name: sample-playbook", text)
         self.assertIn("disable-model-invocation: true", text)
-        self.assertIn("description: A made-up playbook for the baseline test.", text)
+        self.assertIn('description: "A made-up playbook for the baseline test."', text)     # quoted: one renderer (skillsgen)
         self.assertIn("# Sample playbook", text)
         self.assertNotIn("cost_note", text)
         self.assertNotIn("\ninvocation:", text)

@@ -1,1 +1,48 @@
-{"allow": []}
+{
+ "allow": [
+  {
+   "path": ".agents/skills/index/SKILL.md",
+   "sha256": "25d142c6491c4921ebf01efd0faa61e16bef9c72551cad3d6918adb97b86a069"
+  },
+  {
+   "path": ".agents/skills/new-piece/SKILL.md",
+   "sha256": "e0622a75e44c55f652d9d84bd7bf691533672991a2bbd7d360ff714ecad0595f"
+  },
+  {
+   "path": ".agents/skills/new-piece/agents/openai.yaml",
+   "sha256": "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94"
+  },
+  {
+   "path": ".agents/skills/router/SKILL.md",
+   "sha256": "c6f86c51379ebc6de089a3b54eeff9c1c38041ffcd42f0809db6352711915475"
+  },
+  {
+   "path": ".claude/skills/index/SKILL.md",
+   "sha256": "25d142c6491c4921ebf01efd0faa61e16bef9c72551cad3d6918adb97b86a069"
+  },
+  {
+   "path": ".claude/skills/new-piece/SKILL.md",
+   "sha256": "5d2725ae412278577790325e959f642e8014313102b99ed5d49d88165058866c"
+  },
+  {
+   "path": ".claude/skills/router/SKILL.md",
+   "sha256": "c6f86c51379ebc6de089a3b54eeff9c1c38041ffcd42f0809db6352711915475"
+  },
+  {
+   "path": "AGENTS.md",
+   "sha256": "16065e3ce32ec7e7b460dd2cb951e48d44acc7f36dfd7bfe946dcc2f1159f7c5"
+  },
+  {
+   "path": "AGENTS.md",
+   "sha256": "4cdd18c1dcd680438f5fca0cd3e53eed448b36325547f2c4a428aa24408162d3"
+  },
+  {
+   "path": "AGENTS.md",
+   "sha256": "a2459ada72d955d9a2847a927010c78d3a60d0b516da20acc1823c765c0bf66a"
+  },
+  {
+   "path": "CLAUDE.md",
+   "sha256": "336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49"
+  }
+ ]
+}
