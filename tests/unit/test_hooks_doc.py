@@ -70,7 +70,7 @@ class InventoryTests(unittest.TestCase):
         text = DOC.read_text()
         flat = " ".join(text.split())
         self.assertIn("## What the commit, merge and push hooks scan, and what they do not", text)
-        for needle in ("secret patterns", "`GUARDED_DIRS` in `bwlib/scan.py`", "1,000,000 bytes",
+        for needle in ("secret patterns", "UTF-16", "in any directory", "1,000,000 bytes",
                        "The identifier check is a stub", "compares no client name, alias, domain or canary",
                        "fails closed only when the sealed repo is expected but is not readable",
                        "caught by no hook today"):

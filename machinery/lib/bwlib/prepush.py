@@ -2,7 +2,7 @@
 pushed refs on stdin (`<local ref> <local sha> <remote ref> <remote sha>` per line).
 
  - LEAK checks run over EVERY commit that would be sent, and block every ref, `wip/` and `review/` included. They are the
-   same scan as pre-commit (`bwlib/scan.py`): secret patterns, instruction-named files under the guarded folder names, files
+   same scan as pre-commit (`bwlib/scan.py`): secret patterns (latin-1 and UTF-16, a token split over lines), instruction-named files in any directory, files
    over the size budget. The identifier check is a stub (`scan.identifier_scan_stub`, spec 07a): it compares no client name,
    alias, domain or canary with anything, and fails closed only when the sealed repo is expected but not readable. A client
    name in an open piece's file is therefore caught by no hook today (docs/hooks.md says so too).
