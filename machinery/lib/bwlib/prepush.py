@@ -70,7 +70,9 @@ def parse_refs(text):
 def new_commits(deps, remote, tip, base):
     """Commits that would be sent, oldest first. A new ref: everything not on any ref of that remote."""
     if base and base != ZERO and _git(deps, "cat-file", "-e", base + "^{commit}").returncode == 0:
-        args = ["rev-list", "--reverse", "%s..%s" % (base, tip)]
+        # an update sends `old..new`, minus whatever the remote already holds under any other ref (a merge of main brings in
+        # main's commits, which are on the remote and are not sent again)
+        args = ["rev-list", "--reverse", tip, "--not", base, "--remotes=%s" % remote]
     else:
         args = ["rev-list", "--reverse", tip, "--not", "--remotes=%s" % remote]
     r = _git(deps, *args)
@@ -87,6 +89,10 @@ def commit_entries(deps, commits):
     """Scan entries for every blob a commit adds or changes (a secret added and removed again is still in history)."""
     seen, entries = set(), []
     for c in commits:
+        # a MERGE carries content from its other parents: that content is either a commit of this push (scanned there) or
+        # already on the remote, so only a blob that no parent holds (a conflict resolution, an evil merge) is the merge's own
+        pr = _git(deps, "rev-list", "--parents", "-n", "1", c)
+        parents = pr.stdout.decode().split()[1:] if pr.returncode == 0 else []
         r = _git(deps, "diff-tree", "-r", "--raw", "-z", "--no-abbrev", "--no-renames", "--no-commit-id", "--root", "-m",
                  "--first-parent", "--diff-filter=ACMT", c)
         if r.returncode != 0:
@@ -104,6 +110,9 @@ def commit_entries(deps, commits):
             sha = fields[3].decode()
             path = raw_path.decode("utf-8", "surrogateescape")
             if (path, sha) in seen:
+                continue
+            if len(parents) > 1 and any(_text(deps, "rev-parse", "-q", "--verify", "%s:%s" % (q, path)) == sha + "\n"
+                                        for q in parents[1:]):
                 continue
             seen.add((path, sha))
             size = _text(deps, "cat-file", "-s", sha)

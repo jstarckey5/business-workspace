@@ -199,6 +199,56 @@ class PushPolicyTests(PushWorld):
         self.assertNotEqual(self.push(to="wip/jacob/other").returncode, 0)
 
 
+class MergeInheritedContentTests(PushWorld):
+    """A merge of main into a branch carries content that is ALREADY on the remote: it must not be scanned again as if the
+    branch added it (a once-published false positive would block every later branch), but a blob that appears in no parent
+    (an evil merge) is the merge's own and is still scanned."""
+
+    def publish_leaky_file_to_main_from_a_second_clone(self):
+        self.assertEqual(self.push().returncode, 0)
+        other = self.clone("jake clone", "jake", fx.OTHER)
+        G(other, "pull", "-q", "origin", "main", env=self.env)
+        (other / "notes").mkdir()
+        (other / "notes" / "n.md").write_text("key = %s\n" % SECRET)
+        G(other, "add", "-A", env=self.env)
+        support.run([support.GIT, "commit", "-q", "-m", "already public", "--no-verify"], cwd=other, env=self.env)
+        r = support.run([support.GIT, "push", "-q", "--no-verify", "origin", "HEAD:refs/heads/main"], cwd=other, env=self.env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_a_merge_that_only_brings_in_what_the_remote_already_has_is_not_scanned_again(self):
+        self.publish_leaky_file_to_main_from_a_second_clone()
+        G(self.repo, "checkout", "-q", "-b", "feat", env=self.env)
+        self.commit("branch work", files={"rm_0001/records/note.txt": "plain\n"})
+        G(self.repo, "fetch", "-q", "origin", env=self.env)
+        # --no-verify: the pre-merge-commit hook still scans what a merge stages; this test is about what the PUSH rescans
+        r = support.run([support.GIT, "merge", "-q", "--no-edit", "--no-verify", "origin/main"], cwd=self.repo, env=self.env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.push(to="feat").returncode, 0)
+
+    def test_updating_an_existing_remote_branch_does_not_rescan_commits_main_already_has(self):
+        """The range of an UPDATE is `old..new`: after a merge of main it also holds every commit of main since `old`, which are
+        already on the remote under another ref and are not sent again."""
+        G(self.repo, "checkout", "-q", "-b", "feat", env=self.env)
+        self.commit("branch work", files={"rm_0001/records/note.txt": "plain\n"})
+        self.assertEqual(self.push(to="feat").returncode, 0)
+        self.publish_leaky_file_to_main_from_a_second_clone()
+        G(self.repo, "fetch", "-q", "origin", env=self.env)
+        r = support.run([support.GIT, "merge", "-q", "--no-edit", "--no-verify", "origin/main"], cwd=self.repo, env=self.env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.push(to="feat").returncode, 0)
+
+    def test_an_evil_merge_that_adds_its_own_secret_is_still_blocked(self):
+        self.publish_leaky_file_to_main_from_a_second_clone()
+        G(self.repo, "checkout", "-q", "-b", "feat", env=self.env)
+        self.commit("branch work", files={"rm_0001/records/note.txt": "plain\n"})
+        G(self.repo, "fetch", "-q", "origin", env=self.env)
+        support.run([support.GIT, "merge", "-q", "--no-commit", "--no-ff", "origin/main"], cwd=self.repo, env=self.env)
+        (self.repo / "evil.md").write_text("key = %s\n" % SECRET.replace("aB3", "xY7"))
+        G(self.repo, "add", "-A", env=self.env)
+        support.run([support.GIT, "commit", "-q", "-m", "evil merge", "--no-verify"], cwd=self.repo, env=self.env)
+        self.assertNotEqual(self.push(to="feat").returncode, 0)
+
+
 class ApprovedByTests(PushWorld):
     """Once two collaborators are expected, a control-plane change on main needs a non-author Approved-by (DESIGN 2.5)."""
 
