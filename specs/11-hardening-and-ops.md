@@ -10,7 +10,7 @@ Blueprint 3.7, 14 (all), 15 (T14b, T22); analysis 11.3, 11.5.
 ## In scope
 - Deletion runbook as `eng admin delete-room` (and for CRM erasure at scale): epoch, tombstones, fresh clones, attestations; a drill on a clone pair must show zero hits; the freeze exception to `Approved-by`.
 - Encrypted bundles to a second location with a restore drill; `status` shows last verified.
-- Version pinning (absolute paths and sha256 per machine; tested range; the update runbook); the editor-extension unsupported notice in sealed rooms.
+- Version pinning (absolute paths and sha256 per machine; tested range; the update runbook); a short note in the week-one guide on running rooms in the VS Code extension (a supported front end since CR-6; the extension test is owner-run, `docs/checklists/CR-6.md`).
 - Export copy and the VM or devcontainer tier for sensitive rooms; local-data purge per agent.
 - Onboarding drill for a new person; quarterly drills reminded in `status`; weekly doctor.
 - `eng admin archive`, `migrate`, `adopt`; `EPOCH` and tombstone checks; history purge for CRM erasure (an epoch, a fresh clone and the cross-piece sweep); the weekly and quarterly reminders in `status`.
