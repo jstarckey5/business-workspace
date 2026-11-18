@@ -91,7 +91,7 @@ class SchemaFilesTests(unittest.TestCase):
     def test_human_act_types_are_exactly_the_documented_ones(self):
         # PR2 adds `run` (DESIGN 2.6: runs/ is a terminal-created, runner-written path)
         self.assertEqual({n for n, s in records.TYPES.items() if s["human_act"]},
-                         {"approval", "consent", "send-log", "run"})   # CR-4: meeting-prep lost its consent role
+                         {"approval", "consent", "send-log", "run", "fetch-allowlist"})   # CR-4: meeting-prep lost its consent role; 07b: the domains a person confirms for a research fetch
 
 
 class ValidateBasicsTests(support.TempCase):
