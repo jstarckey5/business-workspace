@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional, TextIO
 
-from . import checks, clock, container, crm, handoff, index, jsonio, paths, people, records, sessions, status, terminal, tools
+from . import checks, clock, container, crm, handoff, index, jsonio, paths, people, records, render, sessions, status, terminal, tools
 
 EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_LEAK, EXIT_NO_TTY = 0, 1, 2, 3, 4
 GIT_FALLBACK = "/usr/bin/git"
@@ -277,6 +277,9 @@ def _run(o, deps):
                 crm.write_board(target, people=ids, tomb=tomb)
         except (OSError, ValueError, container.ContainerError, records.RecordError):
             deps.err.write("note: the derived index or STATUS.md could not be rebuilt (eng doctor shows why)\n")
+        if info.kind == "room":      # the first client document, rendered offline from the records (spec 07a PR 4)
+            for n in render.close_step(target):
+                deps.err.write("note: %s\n" % n)
 
         # stage, then the LEAK check: it blocks everything, wip included
         rel = os.path.relpath(os.path.realpath(target), os.path.realpath(repo))

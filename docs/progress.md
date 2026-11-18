@@ -2,7 +2,7 @@
 
 Read order: this file, `docs/decisions.md` (sections 1, 6, 7, 8), `specs/00-index.md`, `docs/checklists/OWNER-TODO.md`, `specs/NEXT.md` (RP-1 re-plan, RP-2 open questions), `docs/spikes-summary.md`, `docs/reviews/`, `docs/build/README.md`.
 
-## PAUSED by the owner on 2026-11-18: everything is stopped, resume from here
+## RESUMED 2026-11-18 (the pause notes below are kept for history; the live plan is the handoff `docs/handoff-lighten-workspace.md`, decisions.md section 9)
 No agent, test run, monitor or limiter is running. The owner said: stop everything and be ready to resume tomorrow. `origin/main` = after #41 (docs rewrite) and #42 (invariants). Nothing was merged after the pause request.
 
 **Mode:** owner override of 2026-11-17 (builder merges each PR with a merge commit after tests pass; cold review per slice; ONE final report at the end). Caps set by the owner: up to 6 parallel subagents (the CPU limit makes 3 to 4 the useful number), headless `claude -p` cap 225 (145 used at the pause). **CPU requirement: the Mac stays under 60%**: every test run goes through `docs/build/limit-run.sh` (copy it to a scratchpad and fix its `D=` path; 2 slots, lower to 1 if CPU passes 60%; a `-k` subset skips the queue). Short subsets while developing; full unit and integration tiers once before a push and once after merging main. Owner waivers (decisions.md section 8): Jake's approval is not needed for the `AGENTS.md` pre-commit wording and the test-runner changes; the owner relayed Jake's approval of the design brief. The owner's two answers: no profile keeps the OS sandbox (every profile is deny rules plus hooks, with the OS generator kept behind a switch); the VS Code extension test (CR-6) is done at the end of the implementation and during real use.
@@ -38,3 +38,7 @@ Estimated remaining: 12 to 16 hours, mostly test-queue time.
 - A merged branch was deleted with a plain `git push --delete` once (decisions.md 7); fixed procedure.
 - A wall-fix agent ran `eng brain skills --write` with the builder config and wrote two generated files into the real sealed checkout, then deleted exactly those; checked on 2026-11-18: `pieces/clients` holds only `README.md` and `.git`.
 - Nothing was run against a real client, contact, mailbox or credential folder; all data is synthetic. No mail or message was sent. No collaborator was added or changed.
+
+## Live state after the resume (2026-11-18, later)
+Merged since the pause: #43 wall and scan fixes, #38 07a stack (with #35, #36), #46 WP0 (deferred list). Open: #45 04b review fixes (tests running on the merged tree). Authors running: rooms and profiles = WP1 and WP2 (agent `a612c7431a2278d9a`), WP3 (`a2e62cb6a9cd6ffa3`), WP5 (`ab6259439b56368ac`), 09a (`adaf789d0c95a0486`); the other window (`business-workspace-9a`) has the test-runner speed-up and a read-only consistency review. Stopped and superseded: the 08a CR-4b rework (WP5 removes that tooling), 02c (rescoped by WP6). Queued: WP4 after WP1; WP6 after WP1; WP7 optional. D5 (Jake) approved by the owner's word. Limiter: 2 slots, copy in `docs/build/limit-run.sh` (recreate the scratchpad copy and fix its `D=` path).
+

@@ -4,7 +4,7 @@ import sys
 import unittest
 from pathlib import Path
 
-from tests import support
+from tests import support, recfix, roomfix
 from bwlib import wrapper
 
 ENG = support.ROOT / "machinery" / "lib" / "eng.py"
@@ -119,3 +119,50 @@ class WrapperVerbTests(support.TempCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class QuoteHashTests(EngctlCase):
+    """`engctl quote-hash <input id> <first line> <last line>`: the hash a personal-data requirement stores (a session cannot
+    compute a sha256 itself; the gate recomputes the same value from the verified input)."""
+    TEXT = "First line of the notes.\nCall the finance lead on her direct line.\nThird line.\n"
+
+    def setUp(self):
+        super().setUp()
+        self.rid = roomfix.put_input(self.room, 1, self.TEXT, capture="notes", source="typed", consent_line="ok")
+
+    def expect(self, *folded):
+        import hashlib
+        return "sha256:" + hashlib.sha256(" ".join(folded).encode()).hexdigest()
+
+    def test_it_prints_the_hash_of_the_folded_span_and_nothing_else(self):
+        r = self.run_engctl("quote-hash", self.rid, "2", "2")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.strip(), self.expect("call the finance lead on her direct line"))
+        self.assertEqual(r.stderr, "")
+
+    def test_a_span_of_several_lines(self):
+        r = self.run_engctl("quote-hash", self.rid, "1", "2")
+        self.assertEqual(r.stdout.strip(), self.expect("first line of the notes. call the finance lead on her direct line"))
+
+    def test_it_never_prints_the_text_even_when_it_refuses(self):
+        for args in (("2", "99"), ("0", "1"), ("3", "2")):
+            r = self.run_engctl("quote-hash", self.rid, *args)
+            self.assertEqual(r.returncode, 2, args)
+            self.assertNotIn("finance lead", r.stdout + r.stderr)
+
+    def test_bad_arguments_unknown_inputs_and_other_containers_are_refused(self):
+        for args in ((), (self.rid,), (self.rid, "2"), ("in_deadbeef", "1", "1"), (self.rid, "a", "2"), (self.rid, "1", "2", "3"),
+                     ("../x", "1", "1"), (self.rid, "-1", "2"), (self.rid, "\u00b2", "2")):
+            r = self.run_engctl("quote-hash", *args)
+            self.assertEqual(r.returncode, 2, args)
+        crm = self.tmp / "a crm"
+        crm.mkdir()
+        (crm / ".bw-container.json").write_text(json.dumps({"kind": "crm"}))
+        self.assertEqual(self.run_engctl("quote-hash", self.rid, "1", "1", cwd=crm).returncode, 2)
+
+    def test_a_changed_input_is_refused_not_hashed(self):
+        path = self.room / "inputs" / (self.rid + ".md")
+        path.write_text(path.read_text() + "More.\n")
+        r = self.run_engctl("quote-hash", self.rid, "1", "1")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("changed", r.stderr)

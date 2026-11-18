@@ -129,12 +129,16 @@ def _abs(label, p):
     return p
 
 
+# an explicit-only playbook is started by its slash command (spec 07a): one leading `/<name>`, then plain words
+SLASH_COMMAND = re.compile(r"/[a-z][a-z0-9-]{0,39}(?: [^/@\x00-\x1f\x7f]*)?")
+
+
 def check_prompt(prompt):
     if not isinstance(prompt, str) or not prompt.strip():
         raise AdapterError("the first prompt is empty")
-    if len(prompt) > MAX_PROMPT or "\n" in prompt or "/" in prompt or "@" in prompt:
-        raise AdapterError("the first prompt must be one short line with no paths: it reaches argv, "
-                           "which other processes can read (DESIGN 2.3)")
+    if len(prompt) > MAX_PROMPT or "\n" in prompt or "@" in prompt or ("/" in prompt and not SLASH_COMMAND.fullmatch(prompt)):
+        raise AdapterError("the first prompt must be one short line with no paths (a leading /<playbook> is the one "
+                           "exception): it reaches argv, which other processes can read (DESIGN 2.3)")
     return prompt
 
 

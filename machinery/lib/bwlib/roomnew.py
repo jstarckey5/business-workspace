@@ -120,7 +120,15 @@ def create(root, sealed, answers, *, person, git=GIT_FALLBACK, env=None, hexgen=
         vals = answers.get(key, [])
         if not isinstance(vals, (list, tuple)) or not all(isinstance(v, str) for v in vals):
             raise _refuse("%s must be a list of text values" % key, "run eng new again and type plain text")
-    ans = dict(answers, owner=person)
+    try:     # a domain the client check could never match would silently turn that check off for this room
+        doms = []
+        for d in answers.get("domains", []):
+            nd = rooms.normalise_domain(d)
+            if nd not in doms:
+                doms.append(nd)
+    except rooms.RoomError as e:
+        raise _refuse(str(e), "run eng new again and type each domain as example.org (a leading @, *. or https:// is fine)") from None
+    ans = dict(answers, owner=person, domains=doms)
     if not ans.get("partner"):
         others = sorted(registered - {person})
         ans["partner"] = others[0] if len(others) == 1 else None
@@ -169,14 +177,15 @@ def create(root, sealed, answers, *, person, git=GIT_FALLBACK, env=None, hexgen=
         if add.returncode != 0:
             raise _refuse("git add failed", "eng doctor")
         try:
-            findings, _notices = leak(sealed, root, git=git)
+            findings, _notices = leak(sealed, root, git=git, pathspec=list(rel))
         except Exception as e:   # fail closed: a scanner that cannot run is a block
             raise _refuse("the leak check could not run (%s), so nothing was committed" % type(e).__name__,
                           "./machinery/bin/eng doctor") from None
         if findings:
             raise _refuse("%d leak finding(s) in the new room (%s)" % (len(findings), scan.format_findings(findings)),
                           "fix the cause, then run eng new again")
-        c = _git(git, sealed, env, "commit", "-q", "-m", "new room %s" % rid)
+        # only this room's own paths: anything else staged in the sealed repo stays staged and is not swept into the commit
+        c = _git(git, sealed, env, "commit", "-q", "-m", "new room %s" % rid, "--", *rel)
         if c.returncode != 0:
             raise _refuse("the commit was refused (a commit hook, usually)", "read the message above and run eng new again")
     except BaseException as e:
