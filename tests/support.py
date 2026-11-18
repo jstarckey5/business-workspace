@@ -9,6 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.dont_write_bytecode = True  # never leave __pycache__ in the control plane (the pin refuses it)
+os.environ.setdefault("PYTHONDONTWRITEBYTECODE", "1")  # ... and neither may a child process of a test (tests/ and spikes/ are pinned now)
 for _p in (ROOT / "machinery" / "lib", ROOT / "machinery" / "vendor"):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
@@ -30,6 +31,7 @@ def clean_env(tmp, extra=None):
         "BW_CONFIG_DIR": str(tmp / "bw config"),
         "BW_STATE_DIR": str(tmp / "bw state"),
         "LC_ALL": "C",
+        "PYTHONDONTWRITEBYTECODE": "1",
     }
     if extra:
         env.update(extra)

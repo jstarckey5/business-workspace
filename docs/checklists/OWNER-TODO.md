@@ -42,3 +42,6 @@ AGENTS.md changed (IV-A1, IV-A11, IV-N1, IV-N2, IV-N5, IV-N10), so the control-p
 ## CR-6 VS Code extension test (deferred by the owner: do it at the end of the implementation and during real use)
 With decoy data only: (1) project deny rules block a read of a decoy file in the extension; (2) the safety hooks fire after you click "Trust this folder"; (3) the prefilled first prompt appears in the tab. If (1) fails, rooms have no protection in VS Code and the launch rebuild is reworked.
 
+
+## Wall and scan fixes after the second cold review (owner-run, one terminal step)
+`tests/`, `spikes/`, `docs/`, `design/` and `CONTEXT.md` are now part of the pinned control plane (`specs/NEXT.md` N-11). Before the next `./machinery/bin/eng repin`, remove compiled caches the earlier test runs left in your checkout (the pin refuses a `__pycache__` in a pinned folder, as it already does under `machinery/`): `find tests spikes machinery -name __pycache__ -type d -prune -exec rm -rf {} +`. After any later edit to a doc, a test or a spike, `eng repin` is needed before the next sealed launch.

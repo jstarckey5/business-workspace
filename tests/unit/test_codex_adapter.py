@@ -147,9 +147,11 @@ class PermissionTests(Case):
         e = self.entries("free")                                           # cwd = the root: the whole tree is writable
         for rel in ("machinery", "brain/policy", "AGENTS.md", ".githooks", "registry", "specs"):
             self.assertEqual(self.mode_of(e, self.c.root / rel), "read", rel)
+        # the CRM piece is `none` for a free session: a `read` entry under it would REOPEN the folder (a deeper entry wins in
+        # Codex), which is how the consent records became readable (tests/unit/test_codex_wall_secmech.py)
         for rel in ("approvals", "consent", "send-log", "AGENTS.md", "CLAUDE.md", ".git/refs", ".git/objects"):
-            self.assertEqual(self.mode_of(e, self.c.business / rel), "read" if rel != "send-log" else "read", rel)
-        crm = self.entries("crm")                                          # cwd = the CRM piece
+            self.assertNotEqual(self.mode_of(e, self.c.business / rel), "read", rel)
+        crm = self.entries("crm")                                        # cwd = the CRM piece
         for rel in ("approvals", "client-events", "runs", "consent", "send-log", "AGENTS.md", "CLAUDE.md", ".git/refs", ".git/objects"):
             self.assertEqual(self.mode_of(crm, self.c.business / rel), "read", rel)
 

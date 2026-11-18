@@ -105,10 +105,13 @@ class DerivedBoardTests(ProfileCase):
                     self.assertIn(path, w.deny_write, (name, piece, f))
                     self.assertIn("Edit(/%s)" % path, policy.permission_denies(w), (name, piece, f))
 
-    def test_the_other_derived_views_stay_writable_by_their_builders_and_unpinned(self):
+    def test_the_index_and_status_are_denied_too_the_folder_stays_buildable_and_unpinned(self):
+        """Cold review minor 11, decided in tests/unit/test_wall_secmech.py: the index and STATUS.md are rebuilt by unsandboxed
+        verbs and no session writes them, so a session-writable copy would only be an instruction channel."""
         w, e = self.wall("crm")
         self.assertNotIn(str(e.root / "pieces" / "business" / ".derived"), w.deny_write)
-        self.assertNotIn(str(e.root / "pieces" / "business" / ".derived" / "index.json"), w.deny_write)
+        for f in ("index.json", "STATUS.md"):
+            self.assertIn(str(e.root / "pieces" / "business" / ".derived" / f), w.deny_write)
 
     def test_the_denied_paths_are_documented_with_an_existing_category(self):
         w, e = self.wall("crm")

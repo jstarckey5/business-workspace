@@ -122,17 +122,18 @@ class ForbiddenNameTests(unittest.TestCase):
     def names(self, path, data=b"x", allow=()):
         return [f.rule for f in scan.check_forbidden_name(path, data, allow)]
 
-    def test_blocked_in_guarded_directories(self):
+    def test_blocked_in_the_formerly_guarded_directories(self):
         for p in ("inputs/AGENTS.md", "prospect-research/p1/CLAUDE.md",
                   "tests/fixtures/.claude/settings.json", "research/.codex/config.toml",
                   "a/imported/.agents/skills/x.md", "inputs/agents.md",
                   "a/inputs/b/CLAUDE.MD"):
             self.assertEqual(self.names(p), ["forbidden-filename"], p)
 
-    def test_allowed_outside_guarded_directories(self):
-        for p in ("AGENTS.md", "CLAUDE.md", ".claude/settings.json", "docs/notes.md",
-                  "pieces/clients/rm_1/notes.md", "tests/unit/test_x.py"):
+    def test_only_the_repo_root_control_files_pass_without_a_hash(self):
+        """Since the cold review (M5) the rule holds in every directory: see tests/unit/test_scan_secmech.py."""
+        for p in ("AGENTS.md", "CLAUDE.md", "docs/notes.md", "pieces/clients/rm_1/notes.md", "tests/unit/test_x.py"):
             self.assertEqual(self.names(p), [], p)
+        self.assertEqual(self.names(".claude/settings.json"), ["forbidden-filename"])
 
     def test_ordinary_files_in_guarded_directories_pass(self):
         self.assertEqual(self.names("inputs/notes.txt"), [])
