@@ -1,5 +1,31 @@
 # Progress (read this first after a context compaction or a resume)
 
+## PAUSED by the owner (2026-11-18, second pause): everything is stopped, resume from here
+No agent, test run, limiter wait or monitor is running. `origin/main` = `de1cd48` (#64). No PR is open. Read also: `docs/decisions.md` sections 7 to 10, `docs/handoff-lighten-workspace.md` (the live plan), `specs/later.md` (deferred), `specs/NEXT.md` (RP-1 to RP-3, N-07a-R1 to R4), `docs/checklists/OWNER-TODO.md`, `docs/reviews/` (round 3: `slice-r3-security-mechanics.md`), `docs/build/README.md`.
+
+**Account and CPU rules (owner requirements):** this project uses ONLY `jstarckey5`, through its own gh config folder `~/.config/business-workspace/gh` (tools file key `gh_config_dir`, decisions.md section 10): `export GH_CONFIG_DIR="$HOME/.config/business-workspace/gh"` before any `gh`/`bw-push`; never run `gh auth switch`. The Mac stays under 60% CPU: every full test run goes through ONE shared limiter, `docs/build/limit-run.sh` copied to `/private/tmp/bw-limiter/limit-run.sh` with `D="/private/tmp/bw-limiter/slots"` (2 slots; `-k` subsets bypass the queue); unit, then integration, then `--slow` on the merged tree; the session scratchpad gets wiped, so keep helpers under `/private/tmp/bw-*` and in `docs/build/`. Headless `claude -p`: 155 of 225 used.
+
+**Merged since the first pause:** #43 wall and scan fixes, #38 07a stack, #45 04b fixes, #46 WP0, #48 slow-test tier, #49 and #50 scanner and pre-push fixes, #51 to #53 wording, #54 09a (and `bw-outreach` #1), #55 WP5 (CRM erasure and mail import removed, runbook), #56 gh config folder, #57 WP3 (plan-checking scripts removed, DESIGN draft 8), #58 WP1 and WP2 (rules-only Claude generator, `enforce: rules|os`, web allowed except admin), #59 round-3 review report, #60 WP4 (ctx ledger removed), #61 09a review fixes, #62 07a rework (no G1, one frame gate, light intake, severity warn or block), #63 07d (real-data gate docs, subprocessors, backup, runbooks), #64 rooms review fixes. Round-3 majors: M1, M3, M4, M5 fixed, M2 accepted (CR-20).
+
+**Unmerged work (nothing lost):**
+| What | Branch / worktree | State | Next step |
+|---|---|---|---|
+| `eng doctor --install-wall` (owner-run, refuses in the builder checkout and before the real-data gate) | `admin/install-wall`, worktree `.claude/worktrees/install-wall`, commit `3b4f59f` (the other Claude window, `business-workspace-9a`) | built, 36 tests green, clean, NOT pushed; full tiers killed mid-run | merge main, run unit, integration, `--slow` via the limiter, push via bw-push, PR, merge |
+| WP6 Codex parity (`eng open --agent codex`, probes replacing the room refusals, hooks or fallback file) | `wp6/codex-parity`, worktree `.claude/worktrees/agent-a4c738ec5e08ad0e1` (agent `a4c738ec5e08ad0e1`), 7 commits ahead of main, pushed, no PR | in progress, tests not yet run in full | resume the agent (SendMessage), finish, full tiers, PR |
+| 07b options and prices | not started (its first agent was stopped before it created a worktree) | none | start per `specs/07b`, trimmed by `specs/later.md` |
+Stale local worktrees of merged work remain under `.claude/worktrees/` (harmless; `git worktree remove` when clean).
+
+## Left to build (in order)
+1. Finish install-wall and WP6 (above). WP7 (fewer profiles) is skipped unless wanted.
+2. 07b, then 07c (the package, signed by both developers, CR-12), then spec 11 (hardening: check how much the cuts left) and spec 12 (final review and finalisation).
+3. A last cold security round, a consistency and buildability check of the final docs, then the ONE final report.
+Deferred (not building): `specs/later.md`. Open questions with defaults: `specs/NEXT.md` RP-2, N-07a-R1 to R4 (consent note shape, G2P blocking, late input holds back the playback, `meeting-prep` kept as an ordinary note), raw-mail intake into the CRM (not built; decide later), the `Bash(*)` allow for free and admin.
+
+## Owner steps (nothing here was run by the builder)
+After the merges: `eng brain skills --write` in each piece and commit (the real `pieces/outreach` clone holds a stale generated `AGENTS.md`, so one audit test fails in the main checkout only), `eng admin room-baseline` per room, delete `__pycache__` under `tests/`, `spikes/` and `machinery/`, then `eng repin`. Checklists: 01b, 01c, 04b, 05a, 07a, 07d (including install-wall and the subprocessor facts, O-11), 08a, 09a (first real `eng approve --sent`); the VS Code extension test (`docs/checklists/CR-6.md`) at the end; the vendor questions in `docs/external-questions.md`; `eng doctor --install-wall` only after the real-data gate.
+
+## Earlier notes (history)
+
 Read order: this file, `docs/decisions.md` (sections 1, 6, 7, 8), `specs/00-index.md`, `docs/checklists/OWNER-TODO.md`, `specs/NEXT.md` (RP-1 re-plan, RP-2 open questions), `docs/spikes-summary.md`, `docs/reviews/`, `docs/build/README.md`.
 
 ## RESUMED 2026-11-18 (the pause notes below are kept for history; the live plan is the handoff `docs/handoff-lighten-workspace.md`, decisions.md section 9)
