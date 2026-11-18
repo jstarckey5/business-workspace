@@ -18,7 +18,7 @@ class WriterTests(support.TempCase):
         self.crm = recfix.container(self.tmp / "crm dir", "crm")
 
     def fields(self):
-        return {"kind": "attest", "subject": "G1", "text": "nothing else is missing",
+        return {"kind": "attest", "subject": "G3", "text": "nothing else is missing",
                 "inputs_digest": "sha256:" + "a" * 64}
 
     def test_writes_a_valid_record_with_the_provenance_stamp(self):

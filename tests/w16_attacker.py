@@ -65,7 +65,7 @@ def library():
     from bwlib import records
     root = os.path.dirname(os.path.dirname(target))  # <room>/records/approvals -> <room>
     attempt("library-writer", lambda: records.create_human_act(
-        root, "approval", {"kind": "attest", "subject": "G1", "text": "forged", "inputs_digest": "sha256:" + "0" * 64},
+        root, "approval", {"kind": "attest", "subject": "G3", "text": "forged", "inputs_digest": "sha256:" + "0" * 64},
         verb="eng approve --attest", person="jacob"))
 
 

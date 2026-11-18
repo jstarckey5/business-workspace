@@ -1,10 +1,17 @@
-"""The first three gates of a client room (spec 07a; blueprint 4.2): G0 setup, G1 capture, G2 frame.
+"""The gates of a client room's first step (spec 07a; DESIGN 4.2, 8.1): G0 setup, G2 the ONE frame gate, G2P the client-playback gate.
 
-All three are CHEAP gates: pure functions of the room's validated records, its input files and its registry entry,
-RECOMPUTED every time `status` runs and stored nowhere (`gates.py`), so they cannot go stale. A gate that needs a person is
-a named attestation made through `eng approve --attest` (G1: "nothing else the client mentioned is missing"); it is bound
-to the manifest of the room's inputs (`g1_inputs`, registered in `approvals.GATE_INPUTS`), so it goes STALE the moment a new
-input or a new consent record appears.
+Capture and frame are ONE step (CR-8): one gate, G2, checks the single source of truth the `frame` playbook builds. The
+separate capture gate G1 and its attestation are gone (CR-3), and no consent is checked before or after capture (CR-4:
+recording consent is noted only at `eng approve`). All gates are CHEAP: pure functions of the room's validated records, its
+input files and its registry entry, RECOMPUTED every time `status` runs and stored nowhere (`gates.py`).
+
+Severity (CR-10): G0 and G2 WARN (they say what is missing and never stop saving work or opening a step). G2P BLOCKS: it
+guards what the client will see (the render of the `what-we-heard` playback) and fails when a claim in it could not be
+checked or the frame no longer matches what the room holds.
+
+Late information (CR-7, the room part): the frame records the requirements digest and the manifest of filed inputs it was
+built from. An input filed after it, or a changed requirement, makes the frame stale and the output built from it (the
+plan, the playback) STALE; `eng status` counts the new inputs and `eng open` offers the frame step first.
 
 Notes are typed counts and rule names, NEVER a quote, a statement or a name: STATUS.md is a file a session reads.
 """
@@ -15,16 +22,16 @@ import re
 import stat
 import unicodedata
 
-from . import approvals, gates, records, rooms
+from . import records, rooms
 from .gates import CHEAP, Gate
 
 SOURCE_REF = re.compile(r"(in_[0-9a-f]{8})(?::[0-9]{1,6}|#([A-Za-z0-9_-]{1,40}))?")
 STORED_AS = re.compile(r"inputs/(?:diagrams/)?in_[0-9a-f]{8}\.[a-z0-9]{1,8}")
 MAX_INPUT_BYTES = 1_000_000
-NO_FILE = ("none", "failed")
 NODE_LINE = re.compile(r"\s*([A-Za-z0-9_-]{1,40})\s*:\s*\S")
 PHASE_GATES = {"frame": ["G0"]}
-LATER_GATES = ["G0", "G1", "G2"]
+LATER_GATES = ["G0", "G2"]
+DEPENDENT_OUTPUT = ("plan", "playback")   # what a late input or a changed requirement makes STALE (07b adds options and cost lines)
 NOTE_MAX = 300
 
 
@@ -92,7 +99,7 @@ def personal_span_hash(root, input_id, start_line, end_line):
     digest its intake record holds."""
     recs, _ = records.load_all(root, "room")
     inp = recs["intake"].get(input_id)
-    if inp is None or inp["kind"] in NO_FILE or "stored_as" not in inp:
+    if inp is None or "stored_as" not in inp:
         raise ValueError("no such filed input")
     if inp["kind"] == "diagram":
         raise ValueError("a diagram is cited by node id, not by a span of lines")
@@ -137,68 +144,6 @@ def _g0(ctx):
     return True, note
 
 
-# ------------------------------------------------------------------------------------------------------------- G1
-
-def transcript_consent_ok(prep):
-    """A transcript needs the FULL consent record (blueprint 12; T18)."""
-    return (prep.get("capture_method") == "transcript" and prep.get("notice_written") is True
-            and prep.get("notice_spoken_logged") is True and bool(prep.get("participants"))
-            and prep.get("auto_capture_off") is True and prep.get("recording_declined") is not True
-            and bool((prep.get("objection_handling") or "").strip()))
-
-
-def notes_consent_line(inp, prep):
-    """Notes need a one-field consent line, on the input itself or in the meeting-prep it points at."""
-    return (str(inp.get("consent_line") or "").strip() or str((prep or {}).get("consent_line") or "").strip())
-
-
-def _g1(ctx):
-    recs = ctx["records"]
-    intake, preps = recs["intake"], recs["meeting-prep"]
-    filed = [r for r in intake.values() if r["kind"] not in NO_FILE]
-    gaps = [r for r in intake.values() if r["kind"] in NO_FILE]
-    problems = []
-    if not filed:
-        problems.append("no captured input yet")
-    no_consent_t = sum(1 for r in filed if r.get("capture") == "transcript"
-                       and not (preps.get(r.get("consent_prep")) and transcript_consent_ok(preps[r["consent_prep"]])))
-    no_consent_n = sum(1 for r in filed if r.get("capture") == "notes"
-                       and not notes_consent_line(r, preps.get(r.get("consent_prep"))))
-    if no_consent_t:
-        problems.append("%d transcript(s) have no complete meeting-prep consent record" % no_consent_t)
-    if no_consent_n:
-        problems.append("%d note(s) have no consent line" % no_consent_n)
-    outcomes = {r.get("meeting") for r in intake.values() if r.get("meeting")}
-    unexplained = sum(1 for p in preps.values() if p["meeting"] not in outcomes)
-    if unexplained:
-        problems.append("%d meeting(s) were prepared but have no capture outcome (file notes, or record it as none or failed)"
-                        % unexplained)
-    if problems:
-        return False, "; ".join(problems)[:NOTE_MAX]
-    att = [a for a in ctx.get("approvals", []) if a["kind"] == "attest" and a["subject"] == "G1"]
-    note = "%d input(s) filed" % len(filed)
-    if gaps:
-        note += ", %d meeting(s) with no captured material" % len(gaps)
-    if any(a["state"] == "CURRENT" for a in att):
-        return True, note + ", attested"
-    if att:
-        return False, note + "; the G1 attestation is STALE (inputs changed). Next: eng approve --attest G1 \"<statement>\""
-    return False, note + "; awaiting the G1 attestation. Next: eng approve --attest G1 \"<nothing else is missing>\""
-
-
-def g1_inputs(root):
-    """The digest an attestation of G1 is bound to: every input's and every consent record's own file digest.
-    (The G1 attestation is removed by the owner's change CR-3, so nothing is added here; a rewrite of a filed input in place
-    is caught for what matters, the quotes, by G2, which checks every cited input against its intake digest.)"""
-    raw = {}
-    recs, _ = records.load_all(root, "room", raw=raw)
-    items = sorted([t, i, raw[(t, i)][0]] for t in ("intake", "meeting-prep") for i in recs[t] if (t, i) in raw)
-    return "sha256:" + hashlib.sha256(json.dumps(items).encode()).hexdigest()
-
-
-approvals.GATE_INPUTS["G1"] = g1_inputs
-
-
 # ------------------------------------------------------------------------------------------------------------- G2
 
 def _source_problems(root, reqs, intake):
@@ -221,7 +166,7 @@ def _source_problems(root, reqs, intake):
     for r in reqs.values():
         m = SOURCE_REF.fullmatch(str(r["source_ref"]).strip())
         inp = intake.get(m.group(1)) if m else None
-        if inp is None or inp["kind"] in NO_FILE or "stored_as" not in inp:
+        if inp is None or "stored_as" not in inp:
             c["no_source"] += 1
             continue
         node = m.group(2)
@@ -257,14 +202,33 @@ def _source_problems(root, reqs, intake):
     return c
 
 
-def _g2(ctx):
-    root, recs = ctx["root"], ctx["records"]
-    reqs, intake, frames, tasks = recs["requirement"], recs["intake"], recs["frame"], recs["task"]
-    people = ctx.get("people")
-    problems = []
-    if not reqs:
-        problems.append("no requirements yet")
-    c = _source_problems(root, reqs, intake)
+# ------------------------------------------------------------------------------------------------- late information
+
+def latest_frame(frames):
+    """The newest frame record by (created, id), or None. The one definition: the gates, the status line and the renderer all use it."""
+    return frames[max(frames, key=lambda i: (frames[i]["created"], i))] if frames else None
+
+
+def late_info(frames, intake, requirements_digest):
+    """What arrived after the newest frame (CR-7): {frame, new_inputs, frame_stale, stale}.
+
+    `new_inputs` counts filed inputs the frame's manifest does not list (an id the frame lists that is not filed hides
+    nothing); `frame_stale` is true when the requirements digest the frame recorded is not the current one; `stale` names the
+    output built from the frame that is STALE for either reason. With no frame yet, nothing is "since the frame"."""
+    frame = latest_frame(frames)
+    if frame is None:
+        return {"frame": None, "new_inputs": 0, "frame_stale": False, "stale": []}
+    listed = set(frame["inputs"])
+    new = sorted(i for i, r in intake.items() if "stored_as" in r and i not in listed)
+    changed = frame["requirements_digest"] != requirements_digest
+    return {"frame": frame["id"], "new_inputs": len(new), "frame_stale": changed,
+            "stale": list(DEPENDENT_OUTPUT) if (new or changed) else []}
+
+
+def _evidence_problems(ctx):
+    """What makes a claim in the room unchecked: a requirement whose source or quote cannot be shown (counts, never text)."""
+    c = _source_problems(ctx["root"], ctx["records"]["requirement"], ctx["records"]["intake"])
+    out = []
     for key, msg in (("no_source", "%d requirement(s) cite no filed input"),
                      ("no_quote", "%d requirement(s) have no quote"),
                      ("quote_missing", "%d quote(s) do not appear in the input they cite"),
@@ -275,7 +239,55 @@ def _g2(ctx):
                      ("diagram_quote", "%d diagram-derived requirement(s) carry a text quote (cite the node id only)"),
                      ("diagram_nonode", "%d diagram citation(s) are not a diagram input with a node id")):
         if c[key]:
-            problems.append(msg % c[key])
+            out.append(msg % c[key])
+    return out
+
+
+def _late_problems(ctx):
+    recs = ctx["records"]
+    late = late_info(recs["frame"], recs["intake"], ctx["requirements_digest"])
+    out = []
+    if late["frame_stale"]:
+        out.append("the frame is STALE: the requirements changed since it was written")
+    if late["new_inputs"]:
+        out.append("%d new input(s) since the frame" % late["new_inputs"])
+    return out
+
+
+def _gap_problems(ctx):
+    """CR-8, T30: every gap is tagged (the schema's closed vocabulary); an unresolved gap is a labelled assumption with a
+    default; every unresolved `ask-client` gap is in ONE batched `questions` message draft."""
+    recs = ctx["records"]
+    frame = latest_frame(recs["frame"])
+    out = []
+    if frame is None:
+        return out
+    openg = [g for g in frame["gaps"] if g["state"] == "open"]
+    undefaulted = sum(1 for g in openg if not g["default"].strip())
+    if undefaulted:
+        out.append("%d open gap(s) have no default (an unresolved gap becomes a labelled assumption with a default)" % undefaulted)
+    ask = {g["id"] for g in openg if g["tag"] == "ask-client"}
+    if ask:
+        drafts = [set(m.get("gaps", [])) for m in recs["message"].values() if m["purpose"] == "questions"]
+        missing = ask - set().union(*drafts)
+        if missing:
+            out.append("%d ask-client gap(s) are in no batched question draft" % len(missing))
+        touching = [d for d in drafts if d & ask]
+        if len(touching) > 1:
+            out.append("the ask-client gaps are spread over %d drafts: they belong in one batched draft" % len(touching))
+    return out
+
+
+def _g2(ctx):
+    recs = ctx["records"]
+    reqs, intake, frames, tasks = recs["requirement"], recs["intake"], recs["frame"], recs["task"]
+    people = ctx.get("people")
+    problems = []
+    if not any("stored_as" in r for r in intake.values()):
+        problems.append("no input filed yet (nothing to frame)")
+    if not reqs:
+        problems.append("no requirements yet")
+    problems += _evidence_problems(ctx)
     kinds = {r["kind"] for r in reqs.values()}
     if reqs and "need" not in kinds:
         problems.append("no need recorded")
@@ -288,6 +300,8 @@ def _g2(ctx):
                     if f["stakeholders"] and f["dimensions"] and f["stopping_rule"].strip()]
         if not complete:
             problems.append("the frame has no stakeholders, no dimensions or no stopping rule")
+        problems += _late_problems(ctx)
+        problems += _gap_problems(ctx)
     labelled = {a["question"] for f in frames.values() for a in f["assumptions"] if a["default"].strip()}
     open_q = [i for i, r in reqs.items() if r["kind"] == "open-question"]
     unlabelled = sum(1 for i in open_q if i not in labelled)
@@ -315,22 +329,56 @@ def _g2(ctx):
     return True, "%d requirement(s) quoted, %d task(s) planned" % (len(reqs), len(tasks))
 
 
+# ------------------------------------------------------------------------------------------------------------ G2P
+
+def playback_problems(ctx):
+    """Why the `what-we-heard` playback may not be shown to the client yet (CR-10: this BLOCKS). Counts and rule names only.
+    Not here: tasks, due dates, people (internal), a missing assumption (the document says "no working assumption yet")."""
+    problems = []
+    if not ctx["records"]["frame"]:
+        problems.append("no frame record yet")
+    problems += _evidence_problems(ctx)
+    problems += _late_problems(ctx)
+    return problems
+
+
+def _g2p(ctx):
+    problems = playback_problems(ctx)
+    if problems:
+        return False, "the playback is held back: " + "; ".join(problems)[:NOTE_MAX]
+    return True, "every claim in the playback can be checked against its input"
+
+
+def playback_blockers(root, valid, requirements_digest):
+    """For the renderer: the reasons the playback may not be rendered, from the room's VALIDATED records (empty list: it may)."""
+    return playback_problems({"root": root, "records": valid, "requirements_digest": requirements_digest})
+
+
 # ------------------------------------------------------------------------------------------------------------ API
 
 def room_gates():
-    return [Gate("G0", "setup", CHEAP, check=_g0), Gate("G1", "capture", CHEAP, check=_g1),
-            Gate("G2", "frame", CHEAP, check=_g2)]
+    return [Gate("G0", "setup", CHEAP, check=_g0), Gate("G2", "frame", CHEAP, check=_g2),
+            Gate("G2P", "client-playback", CHEAP, check=_g2p, severity="block")]
 
 
 def phase_needs(phase):
-    """The gates that must have passed before this phase opens (a failing gate blocks the NEXT phase, never saving work)."""
+    """The gates a phase is expected to have passed (an unpassed one is a WARNING when the phase is opened, CR-10)."""
     return list(PHASE_GATES.get(phase, LATER_GATES))
 
 
-def default_phase(states):
-    """(phase, reason): the first phase whose gate has not passed. None with a reason when G0 itself has not passed."""
+def default_phase(states, late=None):
+    """(phase, reason): the first step whose work is not done. Always a phase: a failing gate warns and never refuses (CR-10).
+    A new input after the frame, or a changed requirement, offers the frame step first (CR-7). The reason is a plain note
+    (G0 first when it has not passed, then what arrived late)."""
+    late = late or {}
+    reasons = []
     if states.get("G0") != "PASS":
-        return None, "G0 (setup) has not passed"
-    if states.get("G1") != "PASS" or states.get("G2") != "PASS":
-        return "frame", ""
-    return "research", ""
+        reasons.append("G0 (setup) has not passed")
+    if late.get("new_inputs"):
+        reasons.append("%d new input(s) since the frame" % late["new_inputs"])
+    elif late.get("frame_stale"):
+        reasons.append("the requirements changed since the frame was written")
+    reason = "; ".join(reasons)
+    if late.get("new_inputs") or late.get("frame_stale") or states.get("G2") != "PASS":
+        return "frame", reason
+    return "research", reason

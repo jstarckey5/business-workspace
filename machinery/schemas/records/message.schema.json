@@ -1,0 +1,63 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "message",
+  "description": "A draft client message (CR-17), typed fields only: the body is a Markdown file under messages/. A person reviews and sends it from their own mailbox; a session never marks it sent (the sent act is a human-act record, spec 07c).",
+  "type": "object",
+  "required": [
+    "id",
+    "created",
+    "step",
+    "purpose",
+    "body_file",
+    "state"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^ms_[0-9a-f]{8}$"
+    },
+    "created": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "step": {
+      "enum": [
+        "frame",
+        "research",
+        "options",
+        "price",
+        "attack",
+        "package",
+        "implement",
+        "support",
+        "retro"
+      ]
+    },
+    "purpose": {
+      "enum": [
+        "questions",
+        "update",
+        "logistics",
+        "other"
+      ]
+    },
+    "body_file": {
+      "type": "string",
+      "pattern": "^messages/ms_[0-9a-f]{8}\\.md\\Z"
+    },
+    "state": {
+      "enum": [
+        "draft",
+        "reviewed"
+      ]
+    },
+    "gaps": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^gp_[0-9a-f]{8}$"
+      }
+    }
+  }
+}

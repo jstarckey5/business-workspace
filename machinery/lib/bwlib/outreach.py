@@ -36,7 +36,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import clock, container, crm, outreachrules, outreachtext, paths, pieces, records
-from .roomgates import NO_FILE, fold, read_input_bytes
+from .roomgates import fold, read_input_bytes
 
 RULE_NAMES = ("contact-unresolved", "consent-none", "consent-unreadable", "do-not-contact", "unsubscribe-line", "unmarked-personal-claim",
               "unsupported-claim-sentence", "unsourced-claim", "claim-not-listed", "claim-unused", "claim-unverified",
@@ -263,7 +263,7 @@ def verify_claim(root, claim, intake, iso, cache):
         bad.append("the retrieval date is in the future")
     src = claim.get("source_input")
     inp = intake.get(src) if src else None
-    if inp is None or inp.get("kind") in NO_FILE or "stored_as" not in inp:
+    if inp is None or "stored_as" not in inp:
         bad.append("the claim cites no filed source page (file the page with eng intake, then cite its id)")
     else:
         text = page_text(root, inp, cache)

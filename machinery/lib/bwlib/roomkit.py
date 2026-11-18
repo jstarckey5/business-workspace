@@ -18,7 +18,7 @@ TEMPLATE = Path("machinery") / "templates" / "claude-project-settings.json"
 ROOM_TEMPLATE = Path("machinery") / "templates" / "room"
 ROOM_FILES = {"README.md": "README.md", ".gitignore": "gitignore"}
 CLIENTS_TAG = "clients"
-EXTRA_DIRS = ("records/client-events", "inputs/diagrams", "inputs/summaries", "deliverables", "options")
+EXTRA_DIRS = ("inputs/diagrams", "inputs/summaries", "deliverables", "options")
 
 
 class KitError(ValueError):

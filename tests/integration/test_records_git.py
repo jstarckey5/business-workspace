@@ -86,7 +86,7 @@ class ConcurrentTests(TwoClones):
 
 class SessionAuthorTests(TwoClones):
     def test_forged_attestation_committed_by_a_session_identity_is_rejected(self):
-        rec = {"id": "ap_00000001", "created": "2026-11-01", "kind": "attest", "subject": "G1", "text": "t",
+        rec = {"id": "ap_00000001", "created": "2026-11-01", "kind": "attest", "subject": "G3", "text": "t",
                "inputs_digest": "sha256:" + "0" * 64,
                "provenance": {"verb": "eng approve --attest", "person": "jacob", "at": "2026-11-01T10:00:00Z"}}
         d = self.a / "records" / "approvals"
@@ -107,7 +107,7 @@ class SessionAuthorTests(TwoClones):
         copy detection), so a session could copy a person's approval, change a line, and be taken for that person."""
         d = self.a / "records" / "approvals"
         d.mkdir(parents=True)
-        body = {"kind": "attest", "subject": "G1", "text": "t", "inputs_digest": "sha256:" + "0" * 64,
+        body = {"kind": "attest", "subject": "G3", "text": "t", "inputs_digest": "sha256:" + "0" * 64,
                 "provenance": {"verb": "eng approve --attest", "person": "jacob", "at": "2026-11-01T10:00:00Z"}}
         for n in (1, 2):
             rec = dict(body, id="ap_0000000%d" % n, created="2026-11-01")

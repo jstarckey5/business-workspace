@@ -403,7 +403,7 @@ def _run(o, deps):
         except (OSError, ValueError, container.ContainerError, records.RecordError):
             deps.err.write("note: STATUS.md could not be built here. Next: eng doctor, then engctl validate in the folder\n")
         if profile == "room":
-            phase = _phase_for(phase, facts_now)
+            phase = _phase_for(phase, facts_now, warn=lambda line: deps.err.write("warning: %s\n" % line))
         problems = checks.integrity_problems(target, info.kind, ids, git=deps.git_path())
         if problems:
             deps.err.write("validation: %d error(s) in the records (they are left out of the index). Next: engctl validate "
@@ -450,30 +450,38 @@ def _run(o, deps):
     return EXIT_OK
 
 
-def _phase_for(explicit, facts):
-    """The phase to open (T25): the one asked for, if the gates it needs have passed; else the first phase whose gate has
-    not passed. A failing gate blocks opening the NEXT phase; it never blocks saving work (blueprint 4.2). Notes name
-    fields and counts, never a value."""
+def _phase_for(explicit, facts, warn=None):
+    """The phase to open (T25), chosen by WARNINGS, never refusals (CR-10): the one asked for, or by default the first step whose
+    work is not done. A failing gate says so (`warn` is called with one line each, ending with `Next:`) and never stops the
+    open. Information filed after the frame, or a changed requirement, offers the frame step first (CR-7). Notes name fields
+    and counts, never a value. The one refusal left: no gate could be computed at all."""
+    warn = warn or (lambda line: None)
     if facts is None:
         raise Refusal("the room's gates could not be computed here, so no phase can be chosen. Next: eng doctor, then "
                       "engctl validate in the room folder")
     gate = {g["id"]: g for g in facts["gates"]}
     states = {k: v["state"] for k, v in gate.items()}
+    late = facts.get("late") or {}
     if explicit is None:
-        phase, why = roomgates.default_phase(states)
-        if phase is None:
-            raise Refusal("%s: %s. Next: fix the room's registry entry in the sealed repo (registry/rooms; the field is "
-                          "named above), then run eng open again" % (why, gate["G0"]["note"] if "G0" in gate else "no G0 result"))
+        phase, why = roomgates.default_phase(states, late)
+        if late.get("new_inputs") or late.get("frame_stale"):
+            warn("%s, so the frame step is offered first. Next: eng open <alias> frame"
+                 % ("%d new input(s) since the frame" % late["new_inputs"] if late.get("new_inputs")
+                    else "the requirements changed since the frame was written"))
+        if states.get("G0") != "PASS" and "G0" in gate:
+            warn("G0 (setup) has not passed: %s. Next: fix the room's registry entry in the sealed repo (registry/rooms; the "
+                 "field is named above), then run eng open again" % gate["G0"]["note"])
         if phase in LATER_PHASES:
-            raise UsageError("G0 to G2 have passed, so the next phase is %s, which is built in spec %s. Next: eng open "
+            raise UsageError("G0 and G2 have passed, so the next phase is %s, which is built in spec %s. Next: eng open "
                              "<alias> frame to open the frame phase again" % (phase, LATER_PHASES[phase]))
         return phase
-    unpassed = [g for g in roomgates.phase_needs(explicit) if states.get(g) != "PASS"]
-    if unpassed:
-        g = unpassed[0]
-        raise Refusal("the %s phase needs %s to pass first, and %s has not: %s. Next: eng open <alias> frame, finish "
-                      "that gate, then try again" % (explicit, ", ".join(roomgates.phase_needs(explicit)), g,
-                                                       gate[g]["note"] if g in gate else "no result"))
+    for g in roomgates.phase_needs(explicit):
+        if states.get(g) != "PASS":
+            warn("%s has not passed before the %s phase: %s. Next: eng open <alias> frame, finish that gate, then open %s "
+                 "again" % (g, explicit, gate[g]["note"] if g in gate else "no result", explicit))
+    if explicit != "frame" and late.get("new_inputs"):
+        warn("%d new input(s) since the frame, so what the %s phase builds on may be stale. Next: eng open <alias> frame"
+             % (late["new_inputs"], explicit))
     return explicit
 
 
