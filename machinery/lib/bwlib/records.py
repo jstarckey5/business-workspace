@@ -19,7 +19,7 @@ import schemacheck
 from . import clock, container, crm
 
 MAX_RECORD_BYTES = 256 * 1024
-DATE_FIELDS = ("created", "due", "date", "retrieved")
+DATE_FIELDS = ("created", "due", "date", "retrieved", "as_of")
 QUOTE_WORD_CAP = 60
 QUOTE_SPAN_MAX_LINES = 20   # a personal-data requirement points at 1 to 20 lines of its input
 

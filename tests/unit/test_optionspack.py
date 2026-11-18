@@ -206,6 +206,21 @@ class ClassesAndSourcesTests(PackCase):
         for words in ("stated by the vendor", "second-hand", "recalled, not checked", "checked against the page itself"):
             self.assertIn(words, md)
 
+    def test_a_claim_behind_a_price_or_a_rate_reaches_the_client_with_its_class(self):
+        """IV-N15, found in review: the claim a price rests on is shown with its class like any other."""
+        recfix.put(self.room, "source-claim", 6, rec={"id": recfix.rid("source-claim", 6), "created": "2026-11-01",
+                                                      "statement": "The vendor lists a seat at 20", "source_type": "vendor-statement",
+                                                      "source_url": "https://vendor.invalid/seats"})
+        n = int(self.pack.cost_ids["custom-build"]["licences"].split("_")[1], 16)
+        x = self.pack.rec("cost-line", n)
+        x.pop("reference_class")
+        x.update(kind="claim", claim=recfix.rid("source-claim", 6), as_of="2026-11-15")
+        self.pack.write("cost-line", n, x)
+        self.pack.restamp_costs()
+        self.assertEqual(self.render().held_back, [])
+        md = self.out()
+        self.assertIn("The vendor lists a seat at 20 (stated by the vendor; source: https://vendor.invalid/seats)", md)
+
     def test_how_sure_we_are_is_always_present_and_counts_the_classes(self):
         self.render()
         md = self.out()

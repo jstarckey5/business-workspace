@@ -166,6 +166,15 @@ class RunPagesTests(VerifierCase):
         self.assertEqual(row["state"], "blocked")
         self.assertEqual(model.texts, [])
 
+    def test_a_rewritten_statement_runs_the_verifier_again(self):
+        self.run_pages(FakeModel())
+        c = self.pack.rec("source-claim", 1)
+        c["statement"] = "A different statement the verifier has not judged"
+        self.pack.write("source-claim", 1, c)
+        model = FakeModel()
+        self.assertEqual(self.run_pages(model)[0]["state"], "verified")
+        self.assertEqual(len(model.texts), 1)
+
     def test_a_claim_whose_url_differs_from_its_snapshots_is_not_sent_to_the_model(self):
         c = self.pack.rec("source-claim", 1)
         c["source_url"] = "https://other.invalid/pricing"

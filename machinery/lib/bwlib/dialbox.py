@@ -107,6 +107,11 @@ def validate(box):
         settings[d["name"]] = set(s)
     if bad:
         return bad, warn
+    for name in ("inconsistent", "context_needs", "declared_lenses", "lens_answers", "falsification"):
+        if name in box and not isinstance(box[name], list):
+            return bad + ["%s must be a list" % name], warn
+    if "kept" in box and not isinstance(box["kept"], list):
+        return bad + ["kept must be a list"], warn
     pairs = []
     for pr in box.get("inconsistent", []):
         ok = (isinstance(pr, list) and len(pr) == 2 and all(

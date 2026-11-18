@@ -136,7 +136,9 @@ def build(root, today=None):
             if t:
                 rows.append((PAYEE_PLAIN[payee], t["once"], t["month"], t["hours"]))
         reliance = []
-        for cid in o.get("claims", []) + [c for lp in o.get("linchpins", []) for c in lp["supports"]]:
+        behind = [ref for x in costs.values() if x["option"] == oid for ref in (x.get("claim"), x.get("rate_source"))
+                  if isinstance(ref, str) and ref.startswith("sc_")]
+        for cid in o.get("claims", []) + [c for lp in o.get("linchpins", []) for c in lp["supports"]] + behind:
             if cid in claims and cid not in [r[3] for r in reliance]:
                 c = claims[cid]
                 reliance.append((render.plain(c["statement"]), M.CLASS_LABELS[facts.by_id[cid]["class"]],
@@ -340,7 +342,14 @@ def render_room(root, today=None):
     """Render both files. Returns a Result: `written`, `problems` (nothing was written), `notes`, `skipped`, `held_back`."""
     res = Result()
     root = Path(root)
-    doc = build(root, today)
+    try:
+        doc = build(root, today)
+    except PackError:
+        raise
+    except Exception as e:   # noqa: BLE001 (an odd record must not leave an earlier pack looking current)
+        _remove_outputs(root)
+        res.problems = ["the options could not be read into a document (%s)" % type(e).__name__]
+        return res
     if not doc.options:
         res.skipped = "no options yet, so there is no options pack"
         return res

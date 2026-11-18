@@ -115,6 +115,12 @@ class CostLineTests(RoomRecordCase):
         self.put("cost-line", 3, rate=-40)
         self.assertEqual(len({p.path for p in self.problems()}), 3)
 
+    def test_a_date_that_does_not_exist_is_an_error_not_a_crash_in_the_price_gate(self):
+        """Found in review: 2026-02-30 matches the schema pattern; `as_of` is now checked as a real calendar date."""
+        for bad in ("2026-02-30", "2026-13-01", "2026-00-10"):
+            self.put("cost-line", 1, as_of=bad)
+            self.assertTrue(any("not a real calendar date" in p.message for p in self.problems()), bad)
+
     def test_the_blanks_the_price_gate_names_do_not_make_the_record_vanish(self):
         """A cost line with no kind label and no numbers is a valid RECORD (the gate fails it by name), so it stays on the board."""
         self.put("cost-line", 1, rec={"id": recfix.rid("cost-line", 1), "created": "2026-11-01",
@@ -223,6 +229,14 @@ class PricingEntryTests(support.TempCase):
         recfix.put(self.crm, "pricing", 2, hours={"low": -1, "likely": 2, "bad_day": 3})
         recfix.put(self.crm, "pricing", 3, actual_hours=-4)
         self.assertEqual(len({p.path for p in self.problems()}), 3)
+
+    def test_hours_are_quarter_hours_so_the_numbers_cannot_carry_an_identifying_mark(self):
+        """Found in review: a long fraction is a covert channel for a client's identity into the shared pricing history."""
+        recfix.put(self.crm, "pricing", 1, hours={"low": 8.0, "likely": 14.25, "bad_day": 26.5})
+        recfix.put(self.crm, "pricing", 2, hours={"low": 8.123456, "likely": 14, "bad_day": 26})
+        recfix.put(self.crm, "pricing", 3, actual_hours=17.33)
+        recfix.put(self.crm, "pricing", 4, hours={"low": 8, "likely": 14, "bad_day": 10001})
+        self.assertEqual({p.path for p in self.problems()}, {recfix.path_of("pricing", n) for n in (2, 3, 4)})
 
     def test_a_pricing_entry_does_not_belong_in_a_room(self):
         room = recfix.container(self.tmp / "room2", "room", scope="rm_00000002")

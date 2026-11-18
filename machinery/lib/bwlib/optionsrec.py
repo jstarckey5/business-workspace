@@ -110,8 +110,10 @@ def pricing_problems(recs, rel):
         where = rel("pricing", pid)
         h = p["hours"]
         vals = [h["low"], h["likely"], h["bad_day"]] + ([p["actual_hours"]] if "actual_hours" in p else [])
-        if not all(_num_ok(v) and v >= 0 for v in vals):
-            out.append(P("error", where, "hours must be numbers that are not negative"))
+        if not all(_num_ok(v) and 0 <= v <= 10000 for v in vals):
+            out.append(P("error", where, "hours must be numbers from 0 to 10000"))
+        elif any(v * 4 != int(v * 4) for v in vals):
+            out.append(P("error", where, "hours are in quarter hours (a longer fraction could carry an identifying mark)"))
         elif not h["low"] <= h["likely"] <= h["bad_day"]:
             out.append(P("error", where, "hours must run low, likely, bad-day (low at most likely at most bad-day)"))
     return out

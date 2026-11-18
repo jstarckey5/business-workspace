@@ -394,6 +394,11 @@ def cmd_intake(argv):
             raise intake.IntakeError("no sealed clients piece is registered. Next: check registry/pieces.yaml")
         provider = lambda: intake.registry_aliases(sealed)  # noqa: E731 (read lazily, only when a guard needs it)
         if form == "--snapshot":
+            # a page a PERSON saved from a browser: a session could write a page file that "contains" any quote and file it as
+            # human-captured, so this form is terminal-only (sentinel and agent ancestry, as `eng approve`)
+            code = approve._guard(approve.default_deps())
+            if code is not None:
+                return code
             res = snapshot.file_human(target, rest[0], rest[1], person=who, aliases_provider=provider)
             print("filed snapshot %s of the page you saved (%d bytes) at %s. Next: write a claim that names it as its snapshot"
                   % (res["id"], res["size"], res["stored_as"]))

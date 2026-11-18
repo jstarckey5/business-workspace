@@ -167,6 +167,29 @@ class DialBoxTests(PackCase):
         self.assertIn("warning", g["note"])
         self.assertIn("falsification", g["note"])
 
+    def test_a_dial_box_field_of_the_wrong_type_is_a_named_failure_never_a_crash(self):
+        """Found by fuzzing the records: a list field holding a number or null crashed `eng status` for the whole room."""
+        p = self.room / "options" / "dialbox.yaml"
+        good = json.loads(p.read_text())
+        for name in ("inconsistent", "kept", "context_needs", "declared_lenses", "lens_answers", "falsification"):
+            for bad in (None, 1.5, "x", {}, True):
+                box = dict(good)
+                box[name] = bad
+                p.write_text(json.dumps(box))
+                g = self.gate("G3")
+                self.assertEqual(g["state"], "FAIL", (name, bad))
+                self.assertNotIn("could not be computed", g["note"], (name, bad))
+
+    def test_a_gate_that_cannot_be_computed_says_so_instead_of_crashing_the_board(self):
+        from unittest import mock
+        with mock.patch.object(optionsgates, "View", side_effect=KeyError("boom")):
+            s = self.states()
+        for gid in ("G3", "G5", "G5P"):
+            self.assertEqual(s[gid]["state"], "FAIL")
+            self.assertIn("could not be computed (KeyError)", s[gid]["note"])
+            self.assertNotIn("boom", s[gid]["note"])
+        self.assertEqual(s["G2"]["state"], "PASS")           # the other gates are untouched
+
     def test_context_needs_are_validated_as_data_only(self):
         p = self.room / "options" / "dialbox.yaml"
         box = json.loads(p.read_text())
@@ -226,7 +249,7 @@ class ClaimTests(PackCase):
 
     def test_the_visible_text_decides_not_the_script_or_the_markup(self):
         c = self.pack.rec("source-claim", 1)
-        c["quote"] = "ignore me"          # inside a <script> block: not visible text
+        c["quote"] = "var x='ignore me'"          # inside a <script> block: not visible text
         self.pack.write("source-claim", 1, c)
         optfix.store_verdict(self.room, self.pack)
         self.assertFails("G3", "the quote is not in the page")
@@ -257,6 +280,22 @@ class ClaimTests(PackCase):
                         verdicts=[{"claim": recfix.rid("source-claim", 1), "supports": True},
                                   {"claim": recfix.rid("source-claim", 2), "supports": True}])
         self.assertEqual(self.gate("G3")["state"], "PASS", self.gate("G3"))
+
+    def test_changing_the_statement_after_the_verdict_makes_the_verdict_stale(self):
+        """Found in review: the verifier judged whether the quote supports the STATEMENT, so a rewritten statement is a new claim."""
+        c = self.pack.rec("source-claim", 1)
+        c["statement"] = "The vendor gives it away for nothing"
+        self.pack.write("source-claim", 1, c)
+        self.assertFails("G3", "STALE")
+
+    def test_a_quote_too_short_to_prove_anything_is_not_class_a_even_when_it_is_on_the_page(self):
+        """Found in review: a one-word quote matches almost any page."""
+        for short in ("20", "Plans start", "a month"):
+            c = self.pack.rec("source-claim", 1)
+            c["quote"] = short
+            self.pack.write("source-claim", 1, c)
+            optfix.store_verdict(self.room, self.pack)
+            self.assertFails("G3", "too short to prove anything")
 
     def test_a_snapshot_of_another_url_does_not_back_the_claim(self):
         c = self.pack.rec("source-claim", 1)
@@ -389,6 +428,33 @@ class PriceTests(PackCase):
         self.edit_cost("status-quo", "licences", kind="claim", claim=recfix.rid("source-claim", 5), as_of="2026-11-15")
         self.assertFails("G5", "no source URL")
 
+    def test_a_price_backed_by_a_claim_needs_a_checked_page_or_a_vendor_statement(self):
+        """Found in review: the pack says a price is backed by a source, so the source must be one: class A, or class B with a URL."""
+        recfix.put(self.room, "source-claim", 6, rec={"id": recfix.rid("source-claim", 6), "created": "2026-11-01",
+                                                      "statement": "the vendor lists 20", "source_type": "vendor-statement",
+                                                      "source_url": optfix.URL})
+        recfix.put(self.room, "source-claim", 7, rec={"id": recfix.rid("source-claim", 7), "created": "2026-11-01",
+                                                      "statement": "someone said 20", "source_type": "second-hand",
+                                                      "source_url": optfix.URL})
+        recfix.put(self.room, "source-claim", 8, rec={"id": recfix.rid("source-claim", 8), "created": "2026-11-01",
+                                                      "statement": "an unopened page", "source_type": "opened-page",
+                                                      "source_url": optfix.URL, "quote": "Plans start at 20 a month",
+                                                      "retrieved": optfix.TODAY})
+        self.drop_cost_field("status-quo", "licences", "reference_class")
+        self.edit_cost("status-quo", "licences", kind="claim", claim=recfix.rid("source-claim", 6), as_of="2026-11-15")
+        self.assertEqual(self.gate("G5")["state"], "PASS", self.gate("G5"))                     # class B with a URL
+        for n in (7, 8):
+            self.edit_cost("status-quo", "licences", claim=recfix.rid("source-claim", n))
+            self.assertFails("G5", "not checked, or is only second-hand or recalled")
+
+    def test_a_rate_source_claim_that_was_never_checked_fails(self):
+        recfix.put(self.room, "source-claim", 8, rec={"id": recfix.rid("source-claim", 8), "created": "2026-11-01",
+                                                      "statement": "an unopened page", "source_type": "opened-page",
+                                                      "source_url": optfix.URL, "quote": "Plans start at 20 a month",
+                                                      "retrieved": optfix.TODAY})
+        self.edit_cost("status-quo", "build-hours", rate=90, rate_source=recfix.rid("source-claim", 8))
+        self.assertFails("G5", "not checked, or is only second-hand or recalled")
+
     def test_build_hours_at_a_rate_outside_the_band_fail(self):
         self.edit_cost("status-quo", "build-hours", rate=100)
         self.assertFails("G5", "outside the rate band")
@@ -449,6 +515,36 @@ class PriceTests(PackCase):
         for p in (self.room / "records" / "cost-lines").glob("cx_*.json"):
             p.unlink()
         self.assertFails("G5", "no cost lines yet")
+
+
+class BlankAndLeftoverTests(PackCase):
+    """Found in review: things that would show as a blank in the client pack, and a ruled-out option's leftovers."""
+
+    def test_an_option_with_no_name_fails_g3_and_holds_the_pack_back(self):
+        self.edit_option("custom-build", label="  ")
+        self.pack.restamp_costs()
+        self.assertFails("G3", "no name")
+        self.assertIn("no name", self.gate("G5P")["note"])
+        self.assertEqual(self.gate("G5P")["state"], "FAIL")
+
+    def test_a_cited_claim_with_no_statement_fails_g3_and_holds_the_pack_back(self):
+        c = self.pack.rec("source-claim", 1)
+        c["statement"] = ""
+        self.pack.write("source-claim", 1, c)
+        self.assertFails("G3", "with no statement")
+        self.assertEqual(self.gate("G5P")["state"], "FAIL")
+
+    def test_a_broken_cost_line_on_a_ruled_out_option_does_not_count(self):
+        self.edit_option("custom-build", exclusion={"basis": "fact", "reason": "too slow", "claim": self.pack.claim})
+        self.drop_cost_field("custom-build", "licences", "kind", "bad_day")
+        self.edit_cost("custom-build", "build-hours", rate=500)
+        s = self.states()
+        self.assertEqual((s["G5"]["state"], s["G5P"]["state"]), ("PASS", "PASS"), (s["G5"], s["G5P"]))
+
+    def test_a_nonexistent_calendar_date_on_a_cost_line_never_crashes_the_gates(self):
+        self.edit_cost("status-quo", "licences", as_of="2026-02-30")
+        s = self.states()                         # the record is invalid (left out), so the price lines are asymmetric: a named FAIL
+        self.assertEqual(s["G5"]["state"], "FAIL")
 
 
 class LateInformationTests(PackCase):

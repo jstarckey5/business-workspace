@@ -29,6 +29,7 @@ BASELINES = ("status-quo", "delete-the-step", "zero-custom-code")
 TASK_CLASSES = ("integration", "automation", "data-migration", "reporting", "web-app", "mobile-app", "website",
                 "workflow-setup", "training", "support", "other")
 PRICE_MAX_AGE_DAYS = 30
+QUOTE_MIN_WORDS, QUOTE_MIN_CHARS = 3, 12       # a shorter quote matches almost any page, so it proves nothing
 VERIFIER_GATE = "G3V"
 RATE_BAND_SOURCE = "rates:rate_band"
 CLASS_LABELS = {"A": "checked against the page itself", "B": "stated by the vendor", "C": "second-hand",
@@ -82,10 +83,12 @@ def quote_in_snapshot(text, quote):
 
 
 def verifier_digest(snapshot, claims):
-    """The input digest of one verifier run: the snapshot's own hash and every (claim, quote) that cites it. A new claim on the
-    page, a changed quote or a re-filed snapshot makes a stored verdict STALE."""
+    """The input digest of one verifier run: the snapshot's own hash and every (claim, quote, statement) that cites it. A new claim
+    on the page, a changed quote, a changed STATEMENT (what the verifier judged the quote to support) or a re-filed snapshot makes a
+    stored verdict STALE."""
     return _sha({"snapshot": snapshot.get("sha256"),
-                 "claims": sorted([c["id"], roomgates.fold(c.get("quote") or "")] for c in claims)})
+                 "claims": sorted([c["id"], roomgates.fold(c.get("quote") or ""), roomgates.fold(c.get("statement") or "")]
+                                  for c in claims)})
 
 
 def claims_by_snapshot(claims):
@@ -140,6 +143,8 @@ class ClaimFacts:
         text, why = texts[snap["id"]]
         if text is None:
             return "D", why
+        if len(c["quote"].split()) < QUOTE_MIN_WORDS or len(c["quote"].strip()) < QUOTE_MIN_CHARS:
+            return "D", "the quote is too short to prove anything (at least %d words)" % QUOTE_MIN_WORDS
         if not quote_in_snapshot(text, c["quote"]):
             return "D", "the quote is not in the page"
         digest = verifier_digest(snap, groups.get(snap["id"], []))

@@ -5,11 +5,24 @@ import unittest
 
 from tests import recfix
 from tests.integration.test_cli_status_intake import World
+from bwlib import sentinel
 
 PAGE = "<html><body><p>Plans start at 20 a month per team.</p></body></html>"
 
 
+# `eng intake --snapshot` is terminal-only (sentinel and agent ancestry, as `eng approve`). These tests run the real entry point
+# in a child process with ONLY the guard replaced, because they are themselves run under an agent session, which the real ancestry
+# check would refuse; the guard itself is tested below (a missing sentinel) and in test_approve_guard.
+HUMAN = ("import sys; sys.path[:0] = [%r, %r]; sys.dont_write_bytecode = True\n"
+         "from bwlib import approve, cli\napprove._guard = lambda deps: None\nsys.exit(cli.main(sys.argv[1:]))")
+
+
 class OptionsCliTests(World):
+    def human(self, *args, cwd=None):
+        from tests import support
+        code = HUMAN % (str(self.root / "machinery" / "lib"), str(self.root / "machinery" / "vendor"))
+        return support.run([support.PYTHON, "-I", "-c", code, *args], cwd=cwd or self.root, env=self.env)
+
     def room(self):
         return self.rooms["rm_aaaa"]
 
@@ -19,15 +32,25 @@ class OptionsCliTests(World):
         return p
 
     def test_snapshot_files_a_saved_page_with_its_url_and_says_what_to_do_next(self):
-        r = self.eng("intake", "--snapshot", "https://vendor.invalid/pricing", str(self.save("page.html", PAGE)), cwd=self.room())
+        r = self.human("intake", "--snapshot", "https://vendor.invalid/pricing", str(self.save("page.html", PAGE)), cwd=self.room())
         self.assertEqual(r.returncode, 0, self.out(r))
         self.assertRegex(r.stdout, r"filed snapshot in_[0-9a-f]{8} ")
         self.assertIn("Next:", r.stdout)
         (rec,) = [json.loads(p.read_text()) for p in (self.room() / "inputs" / "provenance").glob("in_*.json")]
         self.assertEqual((rec["kind"], rec["captured"], rec["source_url"]), ("snapshot", "human", "https://vendor.invalid/pricing"))
 
+    def test_snapshot_is_terminal_only_and_refuses_without_the_sentinel_and_files_nothing(self):
+        """Found in review: a session could write a page that contains any quote and file it as human-captured."""
+        r = self.eng("intake", "--snapshot", "https://vendor.invalid/pricing", str(self.save("page.html", PAGE)), cwd=self.room())
+        self.assertEqual(r.returncode, sentinel.EXIT_UNSURE, self.out(r))      # no sentinel in this scratch config: refused
+        self.assertIn("REFUSED", self.out(r))
+        self.assertFalse((self.room() / "inputs").exists() and list((self.room() / "inputs").glob("in_*")))
+        # the other intake forms stay open to a session (they are typed or plain files, never evidence of a page)
+        r = self.eng("intake", str(self.save("notes.md", "We need the monthly export.\n")), cwd=self.room())
+        self.assertEqual(r.returncode, 0, self.out(r))
+
     def test_snapshot_refuses_a_page_that_names_another_clients_alias(self):
-        r = self.eng("intake", "--snapshot", "https://vendor.invalid/p", str(self.save("p.html", "this belongs to Example Co")),
+        r = self.human("intake", "--snapshot", "https://vendor.invalid/p", str(self.save("p.html", "this belongs to Example Co")),
                      cwd=self.room())
         self.assertEqual(r.returncode, 1, self.out(r))
         self.assertIn("another room", self.out(r))
@@ -37,12 +60,12 @@ class OptionsCliTests(World):
     def test_snapshot_refuses_a_bad_url_and_the_wrong_number_of_arguments(self):
         f = str(self.save("p.html", PAGE))
         for args in (("--snapshot", "http://vendor.invalid/p", f), ("--snapshot", "https://vendor.invalid/p?x=1", f)):
-            r = self.eng("intake", *args, cwd=self.room())
+            r = self.human("intake", *args, cwd=self.room())
             self.assertEqual(r.returncode, 1, self.out(r))
             self.assertIn("Next:", self.out(r))
         for args in (("--snapshot", f), ("--snapshot",), ("--snapshot", "https://vendor.invalid/p", f, f), ("--findings",),
                      ("--snapshot", "--findings", f), ("--paste", "--snapshot", "https://vendor.invalid/p")):
-            r = self.eng("intake", *args, cwd=self.room())
+            r = self.human("intake", *args, cwd=self.room())
             self.assertEqual(r.returncode, 2, (args, self.out(r)))
             self.assertIn("usage:", r.stderr)
 
@@ -71,7 +94,7 @@ class OptionsCliTests(World):
 
     def test_a_crm_folder_takes_neither_form(self):
         f = str(self.save("p.html", PAGE))
-        r = self.eng("intake", "--snapshot", "https://vendor.invalid/p", f, cwd=self.biz)
+        r = self.human("intake", "--snapshot", "https://vendor.invalid/p", f, cwd=self.biz)
         self.assertEqual(r.returncode, 1, self.out(r))
         r = self.eng("intake", "--findings", f, cwd=self.biz)
         self.assertEqual(r.returncode, 1, self.out(r))

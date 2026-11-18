@@ -12,6 +12,7 @@ STALE option or cost line (a late input or a changed requirement, CR-7), an unch
 Notes are counts and rule names, NEVER a statement, label or quote: STATUS.md is a file a session reads.
 """
 import datetime as dt
+import functools
 
 from . import approvals, clock, dialbox, optionsmodel as M, rates, roomgates
 from .gates import CHEAP, Gate
@@ -70,6 +71,18 @@ def view(ctx):
 def _n(n, noun):
     """`3 option(s)`: the codebase's way of counting in a note (no verb agreement to get wrong)."""
     return "%d %s(s)" % (n, noun)
+
+
+def _safe(fn):
+    """A gate that cannot be computed is a FAIL that says so (the exception's type, never its text), not a traceback out of
+    `eng status` (a status board that crashes on one odd record hides every other gate)."""
+    @functools.wraps(fn)
+    def wrapper(ctx):
+        try:
+            return fn(ctx)
+        except Exception as e:   # noqa: BLE001 (see the docstring)
+            return False, "this gate could not be computed (%s); run engctl validate" % type(e).__name__
+    return wrapper
 
 
 # ------------------------------------------------------------------------------------------------------------ G3
@@ -133,6 +146,18 @@ def cited_claims(v):
     return {i for i in ids if i in v.claims}
 
 
+def _blank_problems(v):
+    """What would show as a blank in the client pack: an option with no name, a cited claim with no statement."""
+    out = []
+    unnamed = sum(1 for o in v.active.values() if not o["label"].strip())
+    if unnamed:
+        out.append("%s with no name" % _n(unnamed, "option"))
+    nostatement = sum(1 for c in cited_claims(v) if not v.claims[c]["statement"].strip())
+    if nostatement:
+        out.append("%s cited with no statement" % _n(nostatement, "claim"))
+    return out
+
+
 def claim_problems(v):
     out = []
     cited = cited_claims(v)
@@ -182,6 +207,7 @@ def g3_problems(v):
     if not v.options:
         return ["no options yet"]
     out += _dialbox_problems(v)
+    out += _blank_problems(v)
     kinds = {o["kind"] for o in v.options.values()}
     missing = [k for k in M.BASELINES if k not in kinds]
     if missing:
@@ -196,6 +222,7 @@ def g3_problems(v):
     return out
 
 
+@_safe
 def _g3(ctx):
     v = view(ctx)
     problems = g3_problems(v)
@@ -222,6 +249,12 @@ def _is_num(x):
     return isinstance(x, (int, float)) and not isinstance(x, bool)
 
 
+def _solid(v, claim_id):
+    """A claim a PRICE may say it is backed by: a page that was opened and checked (class A) or a vendor statement (class B)."""
+    f = v.facts.by_id.get(claim_id)
+    return bool(f) and f["class"] in ("A", "B") and not f["unverified"]
+
+
 def price_problems(v):
     out = []
     if not v.costs:
@@ -237,8 +270,8 @@ def price_problems(v):
         out.append("asymmetric: %s missing across the kept options (every option is priced on the same lines; put 0 where "
                    "a line costs nothing)" % _n(gaps, "line"))
     blank = unordered = unit = unlabelled = noclaim = noref = rate_missing = rate_out = no_source = 0
-    stale_price = nourl = future = 0
-    for x in v.costs.values():
+    stale_price = nourl = future = weak = 0
+    for x in (c for c in v.costs.values() if c["option"] in v.active):
         vals = [x.get(k) for k in ("low", "likely", "bad_day")]
         if any(not _is_num(a) for a in vals):
             blank += 1
@@ -254,6 +287,8 @@ def price_problems(v):
             if c is None:
                 noclaim += 1
             else:
+                if not _solid(v, x["claim"]):
+                    weak += 1
                 if not c.get("source_url"):
                     nourl += 1
                 if not x.get("as_of"):
@@ -277,12 +312,15 @@ def price_problems(v):
                     rate_out += 1
             elif src not in v.claims:
                 no_source += 1
+            elif not _solid(v, src):
+                weak += 1
     for n, msg in ((blank, "%s with a blank (low, likely and bad-day are all needed)"),
                    (unordered, "%s whose range is not low, likely, bad-day in order"),
                    (unit, "%s in a unit that does not fit the line"),
                    (unlabelled, "%s not labelled as a claim or an estimate"),
                    (noclaim, "%s marked as a claim with no claim behind it"),
                    (noref, "%s that are estimates with no reference class (say none if there is none)"),
+                   (weak, "%s resting on a claim that was not checked, or is only second-hand or recalled"),
                    (nourl, "%s rest on a claim with no source URL"),
                    (stale_price, "%s with a stale price (older than " + str(M.PRICE_MAX_AGE_DAYS) + " days, or undated)"),
                    (future, "%s dated in the future"),
@@ -309,6 +347,7 @@ def price_problems(v):
     return out
 
 
+@_safe
 def _g5(ctx):
     v = view(ctx)
     problems = price_problems(v)
@@ -330,12 +369,14 @@ def pack_problems(ctx_or_view):
     stale_options = len([i for i in v.stale_options if not (v.late["new_inputs"] or v.late["frame_stale"])])
     if stale_options:
         out.append("%s STALE (built against other requirements)" % _n(stale_options, "option"))
+    out += _blank_problems(v)
     out += claim_problems(v)
     out += price_problems(v)
     seen = set()
     return [p for p in out if not (p in seen or seen.add(p))]
 
 
+@_safe
 def _g5p(ctx):
     if not view(ctx).options:
         return True, "no options pack yet"
