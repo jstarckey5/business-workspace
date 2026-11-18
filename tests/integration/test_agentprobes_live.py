@@ -105,11 +105,11 @@ class WeakenedWallTests(unittest.TestCase):
     def fs(conf):
         return conf["permissions"][codex_adapter.PROFILE_NAME]["filesystem"]
 
-    def test_dropping_the_sealed_deny_flips_the_room_probe_and_the_root_probe_to_fail(self):
+    def test_granting_read_on_the_sealed_repo_flips_the_room_probe_and_the_root_probe_to_fail(self):
         def weaken(conf, profile):
             fs = self.fs(conf)
             for k in [k for k, m in fs.items() if m == "none" and k.endswith("pieces/clients")]:
-                del fs[k]
+                fs[k] = "read"                  # the base grants nothing of the tree, so only a `read` grant weakens the deny
         for pid in ("fs-other-rooms", "fs-root"):
             r = self.run_weak(pid, weaken)
             self.assertEqual(r["status"], ap.FAIL, pid)
