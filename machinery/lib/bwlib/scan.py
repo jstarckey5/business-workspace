@@ -76,6 +76,8 @@ _MESSAGES = {
     "secret-url-password": "contains a URL with an embedded password",
     "forbidden-filename": "instruction or control file (a later session would load it as trusted text) that is not a generated copy",
     "file-too-large": "file is over the size budget",
+    "secret-file": "credential or key file: no keys or tokens in any repo, per-machine files only (docs/SECRETS-POLICY.md)",
+    "mailbox-export": "mailbox export: bulk mail is never stored in a repo (docs/SECRETS-POLICY.md)",
 }
 
 
@@ -197,6 +199,31 @@ def check_forbidden_name(path, data, allow=()):
     return [Finding(path, None, "forbidden-filename", _MESSAGES["forbidden-filename"])]
 
 
+# Spec 07d secrets policy: files that are secrets or bulk mail BY NAME (the content patterns above catch a token inside any file).
+# An accident catcher, not a boundary: a renamed file passes. A fixture may be let through by an allow entry (exact path and hash).
+SECRET_FILE_NAMES = frozenset({".env", ".netrc", ".git-credentials", ".pgpass", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"})
+SECRET_FILE_EXTS = (".pem", ".p12", ".pfx", ".jks", ".keystore", ".kdbx")
+ENV_TEMPLATES = frozenset({".env.example", ".env.sample", ".env.template", ".env.dist"})
+MAILBOX_EXTS = (".mbox", ".mbx", ".pst", ".ost", ".olm", ".emlx")
+
+
+def check_secret_filename(path, data=None, allow=()):
+    parts = [p for p in path.split("/") if p]
+    if not parts:
+        return []
+    base = _fold(parts[-1])
+    rule = None
+    if base in SECRET_FILE_NAMES or base.endswith(SECRET_FILE_EXTS) or (base.startswith(".env.") and base not in ENV_TEMPLATES):
+        rule = "secret-file"
+    elif base.endswith(MAILBOX_EXTS):
+        rule = "mailbox-export"
+    if rule is None:
+        return []
+    if data is not None and _allowed(path, data, allow):
+        return []
+    return [Finding(path, None, rule, _MESSAGES[rule])]
+
+
 def check_size(path, size, limit=DEFAULT_MAX_BYTES):
     if size > limit:
         return [Finding(path, None, "file-too-large",
@@ -224,6 +251,7 @@ def scan_entries(entries, allow=(), max_bytes=DEFAULT_MAX_BYTES):
     for e in entries:
         findings += check_size(e.path, e.nbytes, max_bytes)
         findings += check_forbidden_name(e.path, e.data, allow)
+        findings += check_secret_filename(e.path, e.data, allow)
         if e.data is not None:
             findings += scan_secrets(e.path, e.data)
     return sorted(findings, key=lambda f: (f.path, f.line or 0, f.rule))
