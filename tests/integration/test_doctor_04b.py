@@ -375,15 +375,17 @@ class CollaboratorTests(DoctorBase):
 
 
 class SessionsAndMaintenanceTests(DoctorBase):
-    def test_agent_processes_not_opened_by_the_launcher_are_listed_with_the_limit_of_the_guarantee(self):
+    def test_agent_processes_not_opened_by_the_launcher_are_listed_as_information_and_a_client_room_is_named(self):
         tbl = {10: (1, "launchd"), 20: (10, "zsh"), 30: (20, "claude"), 40: (20, "codex"), 50: (30, "claude"),
                60: (20, "claude")}
         rep = doctor.Report()
         doctor.check_agent_sessions(rep, self.state, tbl=tbl, starts={60: "1.000000"})
         text = rep.text()
-        self.assertIn("WARN 4 agent process(es) were not opened by the launcher", text)
+        self.assertIn("INFO 4 agent process(es) were not opened by the launcher", text)
         self.assertIn("30", text)
-        self.assertIn("guarantees", text)
+        self.assertIn("client room", text)
+        self.assertNotIn("WARN", text)                                # CR-23: a plain tab is normal, not a warning
+        self.assertNotIn("guarantee", text)
         self.assertFalse(rep.failed)
 
     def test_an_agent_with_an_innocent_process_name_is_listed_through_its_executable_identity(self):
@@ -398,7 +400,7 @@ class SessionsAndMaintenanceTests(DoctorBase):
         rep = doctor.Report()
         doctor.check_agent_sessions(rep, self.state, tbl=tbl, starts={}, idents_fn=idents)
         text = rep.text()
-        self.assertIn("WARN 3 agent process(es) were not opened by the launcher (pids 30 40 60)", text)
+        self.assertIn("INFO 3 agent process(es) were not opened by the launcher (pids 30 40 60)", text)
         self.assertNotIn(" 50", text)                                # `vim` is not an agent
         self.assertNotIn(60, asked)                                  # already named like an agent: nothing more to read
         self.assertEqual(sorted(asked), [10, 20, 30, 40, 50])
@@ -420,7 +422,7 @@ class SessionsAndMaintenanceTests(DoctorBase):
         rep = doctor.Report()
         doctor.check_agent_sessions(rep, self.state, tbl=tbl, starts={}, idents_fn=boom)
         text = rep.text()
-        self.assertIn("WARN 1 agent process(es)", text)
+        self.assertIn("INFO 1 agent process(es)", text)
         self.assertIn("names only", text)
         self.assertFalse(rep.failed)
 

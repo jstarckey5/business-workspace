@@ -1,6 +1,6 @@
 {
   "profile": "free",
-  "description": "Free work at the workspace root: frictionless, web allowed; the sealed repo, B' and credentials are denied by rule (accident catchers, DESIGN 2.4).",
+  "description": "Free work at the workspace root: frictionless, web allowed; the sealed repo, B' and credentials are still denied by path rule (accident catchers, DESIGN 2.4). Open context (CR-23): no command allowlist, no command-name denies and no blocking hook; only a client room is held by rules.",
   "started": "workspace root via `eng open --free`",
   "reads": [
     "main repo",
@@ -21,25 +21,8 @@
     "WebFetch",
     "Agent"
   ],
-  "commands": [
-    "ctx"
-  ],
-  "deny_commands": [
-    "osascript",
-    "open",
-    "security",
-    "gh auth",
-    "ssh",
-    "claude",
-    "codex",
-    "launchctl",
-    "mail",
-    "sendmail",
-    "mutt",
-    "mailx",
-    "gh",
-    "git push"
-  ],
+  "commands": [],
+  "deny_commands": [],
   "web": "yes",
   "connectors": "none",
   "sealed": "deny",

@@ -199,17 +199,20 @@ class WallProbeTests(support.TempCase):
                          state_dir=self.tmp / "state", pieces=pieces, rooms=[ctxfix.ROOM_A], room=room,
                          enforce={profile: "os"})
         wall = policy.generate(policy.load_profile(w.root, profile), env)
-        return w, claude_adapter.build_settings(wall, cwd=w.root, root=w.root)
+        return w, claude_adapter.render_os(wall, cwd=w.root)       # CR-23: the sandbox renderer itself (only a room is generated under `os`)
 
-    def test_the_shell_readers_are_denied_by_bare_name_for_room_drafting_and_crm(self):
+    def test_the_shell_readers_are_denied_by_bare_name_for_the_room_and_for_no_open_profile(self):
         for profile, room in (("room", ctxfix.ROOM_A), ("drafting", None), ("crm", None)):
             _w, s = self.settings(profile, room)
             for name in ("cat", "grep", "sed", "head", "tail", "ls", "git"):
-                self.assertIn("Bash(%s:*)" % name, s["permissions"]["deny"], (profile, name))
-            self.assertIn(s["sandbox"]["autoAllowBashIfSandboxed"], (False,))
+                if profile == "room":
+                    self.assertIn("Bash(%s:*)" % name, s["permissions"]["deny"], (profile, name))
+                else:                                                  # CR-23: an open profile denies no command by name
+                    self.assertNotIn("Bash(%s:*)" % name, s["permissions"]["deny"], (profile, name))
+            self.assertIn(s["sandbox"]["autoAllowBashIfSandboxed"], (profile != "room",))
 
-    def test_only_the_quoted_absolute_ctx_and_engctl_are_ever_allowed_and_no_eng_form_anywhere(self):
-        for profile, room in (("free", None), ("room", ctxfix.ROOM_A), ("drafting", None), ("crm", None)):
+    def test_only_the_quoted_absolute_ctx_and_engctl_are_ever_allowed_in_the_room_and_no_eng_form_anywhere(self):
+        for profile, room in (("room", ctxfix.ROOM_A),):               # CR-23: an open profile has no allow list to check
             w, s = self.settings(profile, room)
             allow = [r for r in s["permissions"]["allow"] if r.startswith("Bash(")]
             self.assertIn('Bash("%s":*)' % (w.root / "machinery" / "bin" / "ctx"), allow, profile)

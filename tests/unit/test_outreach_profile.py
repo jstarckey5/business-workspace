@@ -37,10 +37,12 @@ class ProfileFileTests(Case):
         self.assertEqual((d["connectors"], d["sealed"]), ("none", "deny"))
         self.assertEqual(d["b_prime_allowed"], ["pc_outreach", "pc_business"])
 
-    def test_drafting_may_mint_ids_validate_and_read_a_fenced_page_and_nothing_else_of_ours(self):
+    def test_drafting_has_no_command_allowlist_cr23(self):
+        """CR-23: outreach is an open working context: no allowlist (it was ctx, engctl new-id, validate and page), no command-name deny."""
         d = self.data("drafting")
-        self.assertEqual(sorted(d["commands"]), sorted(["ctx", "engctl new-id", "engctl validate", "engctl page"]))
-        self.assertTrue(set(d["commands"]).isdisjoint({"eng", "eng-approve", "bw-push"}))
+        self.assertEqual(d["commands"], [])
+        self.assertEqual(d["deny_commands"], [])
+        self.assertTrue(d["bash_auto_allow"])
 
     def test_the_crm_is_a_read_only_piece_for_drafting_and_the_policy_schema_knows_the_key(self):
         d = self.data("drafting")

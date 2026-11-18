@@ -252,12 +252,16 @@ def _proof_agent_hooks(rep, root, cfg, scratch, env):
         rep.fail("no interpreter is recorded, so the agent hooks cannot be generated or proved", "./setup.sh")
         return
     try:
-        hooks = claude_adapter.hook_settings(py, root)
+        hooks = claude_adapter.hook_settings(py, root, "room")        # the room's set is the full one (CR-23: both hooks)
     except claude_adapter.AdapterError as e:
         rep.fail("the agent hook commands cannot be generated (%s)" % e, "./setup.sh")
         return
     state = scratch / "hook state"
-    probes = {"UserPromptSubmit": json.dumps({"prompt": "hello", "permission_mode": "default"}), "Stop": "this is not json"}
+    room = scratch / "room probe"                                    # the mode warning is a client room's (CR-23): probe from one
+    room.mkdir()
+    (room / ".bw-container.json").write_text('{"kind": "room"}\n')
+    probes = {"UserPromptSubmit": json.dumps({"prompt": "hello", "permission_mode": "default", "cwd": str(room)}),
+              "Stop": "this is not json"}
     for event in AGENT_HOOKS:
         marker = scratch / ("marker %s" % event)
         cmd = hooks[event][0]["hooks"][0]["command"]
@@ -437,8 +441,8 @@ def _registered_live(state_dir, starts):
 
 
 def check_agent_sessions(rep, state_dir, tbl=None, table_fn=procs.table, starts=None, idents_fn=None):
-    """List agent processes the launcher did not start (DESIGN 2.3: the guarantees are stated for launcher-opened sessions
-    only). By process NAME and, for a process whose name does not say, by its executable identity (path, argv[0], resolved
+    """List agent processes the launcher did not start, as information (DESIGN 2.3, CR-23: a session not started by `eng open` is a
+    normal tab; only a client room needs the launcher). By process NAME and, for a process whose name does not say, by its executable identity (path, argv[0], resolved
     path, interpreter script: `p_comm` is the RESOLVED file's name, so a symlinked, version-numbered or node-shimmed agent
     reads as something else; cold review minor 12). An accident catcher, not a census: a copy of an agent binary under another
     name is still invisible. A launcher session is the process it registered (exec keeps the pid) and everything under it.
@@ -467,11 +471,10 @@ def check_agent_sessions(rep, state_dir, tbl=None, table_fn=procs.table, starts=
         rep.ok("every agent process found was opened by the launcher")
     else:
         shown = " ".join(str(p) for p in stray[:12]) + (" ..." if len(stray) > 12 else "")
-        rep.warn("%d agent process(es) were not opened by the launcher (pids %s); the guarantees hold for "
-                 "launcher-opened sessions only%s" % (len(stray), shown,
-                                                      " (the executable names could not be read: process names only)"
-                                                      if names_only else ""),
-                 "close them and start work with eng open (an editor extension's session counts as one of these)")
+        rep.info("%d agent process(es) were not opened by the launcher (pids %s): normal tabs, fine for everything outside a client "
+                 "room (a client room is entered only with eng open, CR-23)%s" % (len(stray), shown,
+                                                                                  " (the executable names could not be read: process names only)"
+                                                                                  if names_only else ""))
     if names_only and not stray:
         rep.info("the executable names of other processes could not be read, so only process names were checked")
 

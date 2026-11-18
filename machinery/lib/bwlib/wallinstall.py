@@ -1,6 +1,6 @@
 """Spec 07d / 02a: `eng doctor --install-wall` (the same code path as `eng admin install-wall`) installs the project wall on the
 OWNER's real folder: it writes `.claude/settings.json` from `machinery/templates/claude-project-settings.json`, so a plain
-`claude` started in the tree gets the deny rules. Plain starts stay outside every guarantee (DESIGN 2.3); this is the cheap
+`claude` started in the tree gets the deny rules. A plain start is a normal tab (DESIGN 2.3, CR-23); this is the cheap
 extra layer for the accident of starting an agent by hand where no launcher ran.
 
 What it refuses, and what it never does:

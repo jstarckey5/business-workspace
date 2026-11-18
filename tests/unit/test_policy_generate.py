@@ -57,12 +57,14 @@ class SchemaTests(unittest.TestCase):
                 self.assertNotRegex(c, r"\b(bash|sh|zsh|python3?|node|perl|ruby)\b.*-c", name)
                 self.assertNotIn("bash -c", c)
 
-    def test_bash_is_allowlist_only_for_crm_drafting_and_room(self):
-        """`bash_auto_allow` means "any command" (under `os`: sandboxed; under `rules`: an allow of any command with the deny
-        rules in front); the B' and sealed profiles list their commands."""
+    def test_bash_is_allowlist_only_for_the_room(self):
+        """CR-23: `bash_auto_allow` means "any command" (no allowlist): every open profile has it and lists no command; only the room
+        lists its commands."""
         for name in PROFILES:
             data = jsonio.load_json(ROOT / "brain" / "policy" / ("%s.yaml" % name))
-            self.assertEqual(data["bash_auto_allow"], name in ("free", "research", "admin"), name)
+            self.assertEqual(data["bash_auto_allow"], name != "room", name)
+            self.assertEqual(bool(data["commands"]), name == "room", name)
+            self.assertEqual(bool(data["deny_commands"]), name == "room", name)
 
     def test_connectors_none_everywhere_and_web_in_every_profile_but_admin(self):
         """CR-1: web is allowed in every profile; `admin` keeps `none` as a default the owner may change; `research` keeps its
@@ -284,7 +286,7 @@ class RulesTests(support.TempCase):
             self.assertNotIn("/", r)  # bare names: unaffected by the space problem
 
     def test_deny_command_with_a_subcommand_becomes_a_prefix_rule(self):
-        w = policy.generate(policy.load_profile(ROOT, "free"), env(self.tmp))
+        w = policy.generate(policy.load_profile(ROOT, "room"), env(self.tmp, room="rm_0001"))
         self.assertIn("Bash(gh auth:*)", policy.bash_deny_rules(w))
 
     def test_no_profile_depends_on_a_bash_rule_alone_for_the_sealed_repo(self):
