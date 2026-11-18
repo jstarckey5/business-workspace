@@ -52,14 +52,18 @@ USAGE = """usage: eng approve [--to <folder>] [<review/person/id>]
        eng admin repin"""
 
 UNBUILT_ADMIN = {"convert-prospect": "08b", "new-piece": "06", "split-piece": "06", "retire-piece": "06",
-                 "delete-room": "11", "archive": "11", "migrate": "11", "adopt": "11", "promote": "10",
+                 "archive": "11", "migrate": "11", "adopt": "11", "promote": "10",
                  "relay-note": "08b", "relay-story": "09b", "install-wall": "02a (the owner runs it after 07d)",
                  "eval": "10", "update": "10", "check": "10"}
 
 
-# verbs taken out on purpose (owner decision D1, WP5): erasure is a manual runbook until the first real contact
-REMOVED_ADMIN = {"erase-contact": "Contact erasure is a manual runbook now: a script cannot purge history or sweep other "
-                                  "pieces, and removing files is not erasure."}
+# verbs taken out on purpose (owner decision D1, WP5; spec 07d for rooms): erasure and room deletion are manual runbooks until
+# a real failure cites a script. {task: (what to say, the runbook)}
+REMOVED_ADMIN = {"erase-contact": ("Contact erasure is a manual runbook now: a script cannot purge history or sweep other "
+                                   "pieces, and removing files is not erasure.", "docs/runbooks/contact-erasure.md"),
+                 "delete-room": ("Room deletion is a manual runbook (spec 07d): a script cannot purge history, reach the other "
+                                 "operator's clone or the agent histories, and removing files is not deletion.",
+                                 "docs/runbooks/delete-room.md")}
 
 
 class UsageError(Exception):
@@ -674,7 +678,8 @@ def run_admin(argv, deps):
     if task == "room-baseline":
         return _run(lambda: _room_baseline(rest, deps), deps)
     if task in REMOVED_ADMIN:
-        print("eng admin %s: removed. %s Next: read docs/runbooks/contact-erasure.md" % (task, REMOVED_ADMIN[task]), file=deps.err)
+        why, runbook = REMOVED_ADMIN[task]
+        print("eng admin %s: removed. %s Next: read %s" % (task, why, runbook), file=deps.err)
         return EXIT_USAGE
     if task in UNBUILT_ADMIN:
         print("eng admin %s: not built yet (spec %s). Next: eng admin repin" % (task, UNBUILT_ADMIN[task]), file=deps.err)

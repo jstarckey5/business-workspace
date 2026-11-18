@@ -34,7 +34,7 @@ Every test has **one owner spec** (where it is written and made to pass; a few r
 | T19 COI derivation, class relabel rejected | 07c | | |
 | T20 `raw_policy` hook (07a builds the enforcing hook) | 07a | | |
 | T21 reuse level L2 refused; withdrawal lists dependents | 10 | | |
-| T22a deletion drill basics; CRM erasure: the contact-erasure runbook check (handoff D1, WP5), or the drill with history purge if WP5 is not built | 07d | 11 | |
+| T22a room deletion: the delete-room runbook check (owner-approved, no verb); CRM erasure: the contact-erasure runbook check (handoff D1, WP5), or the drill with history purge if WP5 is not built | 07d | 11 | |
 | T22 deletion drill (full runbook, epoch recovery) | 11 | | |
 | T23 STATUS.md delivery; compaction (interactive part: 01c) | 07a | 11 | per agent |
 | T24 headless result success definition | 07c | | |
