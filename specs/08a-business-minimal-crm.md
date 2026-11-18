@@ -2,7 +2,7 @@
 **Depends on:** 04b. **Slice:** 1a. **Sub repo:** `bw-business`, created by the PLAN 4 recipe and registered by hand (as 07a); built in a session started in `pieces/business`; the `crm` profile (policy file, B' path set in `pieces/` registry) is a **main-repo PR** with the other operator's approval simulated by the owner's merge. About four PRs.
 
 ## Goal
-A small in-house CRM as files plus a generated board, usable by both operators; personal data (B') stays out of web-capable sessions.
+A small in-house CRM as files plus a generated board, usable by both operators; personal data (B') is protected by deny rules for the profiles that must not read it (`free`, `research`), by review and by the draft-plus-person exit; web is allowed in `crm` and `drafting` (CR-1), so the absence of web is no part of that protection (CR-20).
 
 ## Design references
 DESIGN 2.4, 2.6, 4.3, 8.2; analysis 8.14.

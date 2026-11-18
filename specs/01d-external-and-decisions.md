@@ -16,7 +16,7 @@ Ask the owner everything the plan cannot decide itself, in one message, each wit
 | D7 | Interpreter and loader: Homebrew Python 3.13; JSON loader in 1a, or name the PyYAML source, version and sha256 | 3.13; JSON | 00 |
 | D8 | Sealed repo inside the tree (the owner's picture) or outside, e.g. `~/bw-sealed/clients` (reviewers recommend outside) (O-8) | in the tree until answered; both tested | 02a |
 | D9 | Which binary and terminal builds (record path, version, sha) | whatever the owner started | 00 |
-| D10 | When can the owner give time for the owner-run steps (01c, 04b, 07a G1, 08a consent, 09a send)? | book windows per spec | 01c |
+| D10 | When can the owner give time for the owner-run steps (01c, 04b, 07a recording-consent note at `eng approve`, 08a consent, 09a send)? | book windows per spec | 01c |
 
 ## In scope
 - Draft (do not send) the external questions: Anthropic and OpenAI on scripted headless use on subscription plans (O-3), and the counsel list (O-4). Each states what it gates and the default if unanswered. Never call a mail or chat connector.
