@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional, TextIO
 
-from . import approvals, clock, container, gates, paths, people, pieces, pin, procs, records, roomkit, sentinel, status, terminal
+from . import approvals, clock, container, crm, gates, paths, people, pieces, pin, procs, records, roomkit, sentinel, status, terminal
 from . import tools
 
 EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_AGENT, EXIT_NO_TTY, EXIT_NOT_CONFIRMED = 0, 1, 2, 3, 4, 5
@@ -370,7 +370,8 @@ def do_consent(form, deps):
         fields["basis"] = basis
     digest = approvals.text_digest("consent", contact, kind, basis or "", date)
     _confirm(deps, ["Record a consent entry for %s: %s%s, dated %s" % (contact, kind, " (%s)" % basis if basis else "", date),
-                    "Recorded by: %s" % person], digest, "record this consent entry")
+                    "Recorded by: %s" % person] + crm.erased_lines(deps.root, deps.cfg_dir(), target, contact), digest,
+             "record this consent entry")
     p = _write(deps, target, "consent", fields, "eng approve --consent", person)
     print("recorded %s (%s for %s)" % (p.stem, kind, contact), file=deps.out)
 
