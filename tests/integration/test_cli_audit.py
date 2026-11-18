@@ -1,4 +1,4 @@
-"""Spec 03 PR2: `eng audit`, `eng cold-review` and the weekly reminder in `eng status`, end to end in a scratch workspace
+"""Spec 03 PR2: `eng audit` and the weekly reminder in `eng status`, end to end in a scratch workspace
 (path with a space, synthetic data, never the owner's real config or state)."""
 import json
 import shutil
@@ -8,7 +8,6 @@ from pathlib import Path
 from tests import brainfix, support
 
 OWNER = "301910805+jstarckey5@users.noreply.github.com"
-COST = "Cost: a longer review.\nPrevents: an unexplained rule.\nPrune: when the audit enforces it.\n"
 
 
 class World(support.TempCase):
@@ -153,37 +152,12 @@ class StatusReminderTests(World):
         self.assertLess(i, next(n for n, l in enumerate(lines) if l.startswith("pc_")))
 
 
-class ColdReviewVerbTests(World):
-    def setUp(self):
-        super().setUp()
-        (self.root / "src").mkdir()
-        (self.root / "src" / "a.txt").write_text("one\n")
-        support.git(self.root, "add", "-A", env=self.env)
-        support.git(self.root, "commit", "-q", "-m", "base", env=self.env)
-        self.base = support.git(self.root, "rev-parse", "HEAD", env=self.env).stdout.strip()
-        (self.root / "src" / "a.txt").write_text("one\ntwo\n")
-        support.git(self.root, "commit", "-q", "-am", "change", env=self.env)
-        self.head = support.git(self.root, "rev-parse", "HEAD", env=self.env).stdout.strip()
-        self.cost = self.tmp / "cost.md"
-        self.cost.write_text(COST)
-
-    def test_builds_a_bundle_and_prints_where_it_is_and_how_to_use_it(self):
-        out = self.tmp / "bundle out"
-        r = self.eng("cold-review", self.base, self.head, "--cost-note", self.cost, "--reviewer", "codex", "--out", out)
-        self.assertEqual(r.returncode, 0, self.out(r))
-        self.assertTrue((out / "diff.patch").is_file())
-        self.assertIn("two", (out / "diff.patch").read_text())
-        self.assertIn(str(out), r.stdout)
-        self.assertIn("fresh", r.stdout)
-
-    def test_refusals_end_with_next(self):
-        r = self.eng("cold-review", self.base, self.head, "--cost-note", self.tmp / "missing.md", "--out", self.tmp / "o")
-        self.assertEqual(r.returncode, 1)
-        self.assertIn("Next:", self.out(r))
-
-    def test_usage(self):
-        self.assertEqual(self.eng("cold-review").returncode, 2)
-        self.assertEqual(self.eng("cold-review", self.base).returncode, 2)
+class RemovedVerbTests(World):
+    def test_cold_review_is_an_unknown_verb_with_a_next_line(self):
+        r = self.eng("cold-review")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("unknown verb", r.stderr)
+        self.assertIn("Next: eng --help", r.stderr)
 
 
 if __name__ == "__main__":

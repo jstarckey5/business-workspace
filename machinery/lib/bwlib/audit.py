@@ -1,8 +1,8 @@
-"""The weekly audit (spec 03; DESIGN 3.4, W4): `eng audit`.
+"""The weekly audit (spec 03; DESIGN 3.4): `eng audit`.
 
 Runs, and before any control-plane change merges: contradictions, dangling references, map drift (versus what is
-cloned), always-loaded budgets per agent per working directory, rules without a cost note, expired lessons, specs without
-tests, the delta table of DESIGN section 14, and client names in the brain. Every check returns Issues (fail | warn | info,
+cloned), always-loaded budgets per agent per working directory, rules without a cost note, expired lessons, client names in
+the brain and the generated control files. Every check returns Issues (fail | warn | info,
 each naming the rule and the place, never a value, and ending with the next command). A check that crashes is a failure
 (`audit-error`), never a silent pass. The identifier provider is a seam and fails closed.
 """
@@ -11,11 +11,10 @@ import re
 import stat
 from pathlib import Path
 
-from . import (brain, brainfiles, budgets, clock, controlfiles, delta, facts, identifiers as ids, lessons, runner,
-               specs_check)
+from . import brain, brainfiles, budgets, clock, controlfiles, facts, identifiers as ids, lessons, runner
 from .brainfiles import Issue
 
-CHECKS = ("content", "lessons", "contradictions", "budgets", "specs", "delta-table", "names", "generated-files")
+CHECKS = ("content", "lessons", "contradictions", "budgets", "names", "generated-files")
 BUDGET_LINES = re.compile(r"(?:at most|≤)\s*(\d[\d,]*)\s*lines and (\d[\d,]*)\s*characters")
 BUDGET_CONTEXT = re.compile(r"CONTEXT\.md.{0,60}?(?:at most|≤)\s*(\d[\d,]*)\s*characters")
 STATEMENT_FILES = ("AGENTS.md", "PLAN.md", "design/DESIGN.md")
@@ -136,8 +135,6 @@ def run(root, *, identifiers, today=None, clones=None, cfg=None, pins=None):
     issues += _guard("lessons", lambda: lessons.check(root, identifiers=identifiers, today=today, pins=pins))
     issues += _guard("contradictions", lambda: contradictions(root, today))
     issues += _guard("budgets", lambda: budgets.check(root))
-    issues += _guard("specs", lambda: specs_check.check(root))
-    issues += _guard("delta-table", lambda: delta.check(root))
     issues += _guard("names", lambda: names_in_brain(root, identifiers))
     issues += _guard("generated-files", lambda: controlfiles.check(root, cfg) + controlfiles.check_hashlist(root))
     seen, out = set(), []

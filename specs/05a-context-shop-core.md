@@ -46,7 +46,7 @@ A free question gets nothing; a piece request gets a justified basket and receip
 
 **Design assumptions that proved false or needed a decision (also in `specs/NEXT.md`)**
 - N-9: DESIGN 6.7 (ledger in every session's `denyRead`) and 6.4 (`ctx` in the caller's sandbox) cannot both hold if `ctx` reads the ledger, so the ledger is hook-side and a model-run `ctx` never dedupes (it always delivers, never under-retrieves).
-- N-6: `free` has `bash_auto_allow`, so DESIGN 14's "every other `eng` form stays uncallable" holds for crm, drafting and room (allowlist only) and for human-act forms everywhere (sentinel), not for the read-only verbs in `free`. Proposed to 02a/04b; owner decision.
+- N-6: `free` has `bash_auto_allow`, so the former DESIGN 14 rule "every other `eng` form stays uncallable" (now DESIGN 4.1) holds for crm, drafting and room (allowlist only) and for human-act forms everywhere (sentinel), not for the read-only verbs in `free`. Proposed to 02a/04b; owner decision.
 - N-7: 04a writes the outreach card index and STATUS to `.derived/`, outside the outreach B' set (`context/cards/**`); 05a stores its own index inside the set and leaves 04a's placement to 09a.
 - N-8: recipe templates live in `machinery/templates/recipes/` (control plane) and are copied into each index, not in the piece repos as formats.md shows.
 - formats.md example card puts free text in `summary` (already N-3a); this spec's card validator pins the summary alphabet to what 04a generates.

@@ -6,9 +6,9 @@ The main frame for Jacob and Jake's work: client delivery, marketing, outreach, 
 
 ## Read in this order
 1. `PLAN.md`: how the building session works (rules, loop, what needs asking).
-2. `design/DESIGN.md`: the design (draft 6, revised after three plan reviews).
+2. `design/DESIGN.md`: the design (draft 8, one current text).
 3. `specs/00-index.md`: the specs, order, status and capability ownership; `specs/TESTS.md` (test ownership) and `specs/formats.md` (worked examples).
-4. `design/reference/`: the detailed blueprint and analysis for the clients sub repo (with a mapping README).
+4. `design/reference/`: background only: the blueprint and analysis for the clients sub repo (with a mapping README). `specs/later.md` lists what is deferred.
 
 ## Starting the building session (when the owner says go)
 Open Claude Code (or Codex) in this folder and paste:

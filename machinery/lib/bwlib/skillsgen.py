@@ -1,4 +1,4 @@
-"""Skills generation (spec 02b; DESIGN 5, 14): one source in `brain/skills/`, generated per agent as COPIES (never
+"""Skills generation (spec 02b; DESIGN 5): one source in `brain/skills/`, generated per agent as COPIES (never
 symlinks) into `<target>/.claude/skills/` (Claude Code) and `<target>/.agents/skills/` (Codex).
 
 Each agent's copy carries only what that agent needs:

@@ -1,4 +1,4 @@
-"""brain/skills: the one source of skills, generated per agent by spec 02b (spec 03; DESIGN 5, 14).
+"""brain/skills: the one source of skills, generated per agent by spec 02b (spec 03; DESIGN 5).
 
 `brain/skills/<name>/SKILL.md` with a flat front matter:
   name (the folder name), description (one short line), invocation (model | explicit), read_only (true | false),

@@ -1,6 +1,6 @@
-"""W4: the audit finds a planted contradiction, a planted map drift, a rule with no cost note, a lesson missing a field,
-a spec without tests and a delta-table violation (the last two have their own files), plus dangling references, expired
-lessons, budgets and client names. Every plant is a one-line change to a known-good copy of the real tree, and each
+"""The audit finds a planted contradiction, a planted map drift, a rule with no cost note, a lesson missing a field,
+dangling references, expired lessons, budgets and client names (the specs-without-tests and delta-table checks were removed
+by WP3; tests/unit/test_plan_checks_removed.py pins that). Every plant is a one-line change to a known-good copy of the real tree, and each
 test asserts which finding appears AND that nothing unrelated fails, so a plant cannot pass by accident."""
 import datetime as dt
 import json
@@ -66,8 +66,7 @@ class BaselineTests(World):
         self.assertEqual([i.line() for i in self.fails()], [])
 
     def test_the_report_names_the_checks_it_ran(self):
-        self.assertEqual(audit.CHECKS, ("content", "lessons", "contradictions", "budgets", "specs", "delta-table", "names",
-                                       "generated-files"))
+        self.assertEqual(audit.CHECKS, ("content", "lessons", "contradictions", "budgets", "names", "generated-files"))
 
     def test_lessons_and_facts_that_are_fine_stay_fine(self):
         self.put_lesson()
@@ -179,40 +178,6 @@ class PlantedRuleAndLessonTests(World):
     def test_a_model_invocable_skill_that_is_not_read_only(self):
         brainfix.edit(self.root / "brain" / "skills" / "index" / "SKILL.md", "read_only: true", "read_only: false")
         self.assertEqual(self.codes(), ["generated-files", "skill-invocation"])
-
-
-class PlantedSpecAndDeltaTests(World):
-    """W4's last two plants, through the audit itself (their own files test the checks in depth)."""
-
-    def test_a_spec_without_tests(self):
-        brainfix.edit(self.root / "specs" / "03-brain.md", "## Tests (write first)", "## Checks (write first)")
-        got = self.fails()
-        self.assertEqual([i.code for i in got], ["spec-without-tests"])
-        self.assertIn("specs/03-brain.md", got[0].where)
-
-    def test_a_delta_table_row_naming_a_heading_that_does_not_exist(self):
-        brainfix.edit(self.root / "design" / "DESIGN.md", "| `design/DESIGN.md` 6.6 |", "| `design/DESIGN.md` 6.9.9 |")
-        got = self.fails()
-        self.assertEqual([i.code for i in got], ["delta-table"])
-        self.assertIn("6.9.9", got[0].message)
-
-    def test_a_delta_table_row_naming_a_file_that_does_not_exist(self):
-        brainfix.edit(self.root / "design" / "DESIGN.md", "| `specs/05a-context-shop-core.md` |", "| `specs/99-gone.md` |")
-        self.assertEqual(self.codes(), ["delta-table"])
-
-    def test_a_spec_that_states_a_rule_the_table_replaced(self):
-        with (self.root / "specs" / "03-brain.md").open("a") as f:
-            f.write("\nExactly two collaborators on the repository.\n")
-        got = self.fails()
-        self.assertEqual([i.code for i in got], ["delta-table"])
-        self.assertIn("specs/03-brain.md", got[0].where)
-
-    def test_a_row_whose_cited_place_no_longer_states_the_replacement(self):
-        text = (self.root / "design" / "DESIGN.md").read_text()
-        head, sep, rest = text.partition("## 9. Two people and operations")
-        body, sep2, tail = rest.partition("## 10. ")
-        (self.root / "design" / "DESIGN.md").write_text(head + sep + body.replace("expected collaborator count", "headcount") + sep2 + tail)
-        self.assertEqual(self.codes(), ["delta-table"])
 
 
 class PlantedBudgetAndNameTests(World):
