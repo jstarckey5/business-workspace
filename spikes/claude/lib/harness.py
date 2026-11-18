@@ -11,7 +11,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-DEFAULT_LIMIT = 200  # D4, raised from 150 by the owner on 2026-11-17
+DEFAULT_LIMIT = 225  # D4, raised from 150 to 200 and then 225 by the owner on 2026-11-17
 def default_counter():
     """One counter shared by every worktree and every parallel session: the per-machine state directory."""
     base = os.environ.get("BW_STATE_DIR") or str(Path.home() / ".local" / "state" / "business-workspace")
