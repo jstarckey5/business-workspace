@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional, TextIO
 
-from . import approvals, clock, container, crm, gates, paths, people, pieces, pin, procs, records, roomkit, sentinel, status, terminal
+from . import approvals, clock, container, gates, paths, people, pieces, pin, procs, records, roomkit, sentinel, status, terminal
 from . import tools
 
 EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_AGENT, EXIT_NO_TTY, EXIT_NOT_CONFIRMED = 0, 1, 2, 3, 4, 5
@@ -45,13 +45,17 @@ USAGE = """usage: eng approve [--to <folder>] [<review/person/id>]
        eng approve [--to <room>] --exception "<reason>" --for <absent person>
        eng approve [--to <crm>] --consent <contact id> <basis|unsubscribe|do-not-contact> [--basis <b>] [--date YYYY-MM-DD]
        eng approve [--to <outreach>] --sent <draft id> [--date YYYY-MM-DD]
-       eng admin repin
-       eng admin erase-contact <ct id> [--to <crm>] [--with-org]"""
+       eng admin repin"""
 
 UNBUILT_ADMIN = {"convert-prospect": "08b", "new-piece": "06", "split-piece": "06", "retire-piece": "06",
                  "delete-room": "11", "archive": "11", "migrate": "11", "adopt": "11", "promote": "10",
                  "relay-note": "08b", "relay-story": "09b", "install-wall": "02a (the owner runs it after 07d)",
                  "eval": "10", "update": "10", "check": "10"}
+
+
+# verbs taken out on purpose (owner decision D1, WP5): erasure is a manual runbook until the first real contact
+REMOVED_ADMIN = {"erase-contact": "Contact erasure is a manual runbook now: a script cannot purge history or sweep other "
+                                  "pieces, and removing files is not erasure."}
 
 
 class UsageError(Exception):
@@ -370,7 +374,7 @@ def do_consent(form, deps):
         fields["basis"] = basis
     digest = approvals.text_digest("consent", contact, kind, basis or "", date)
     _confirm(deps, ["Record a consent entry for %s: %s%s, dated %s" % (contact, kind, " (%s)" % basis if basis else "", date),
-                    "Recorded by: %s" % person] + crm.erased_lines(deps.root, deps.cfg_dir(), target, contact), digest,
+                    "Recorded by: %s" % person], digest,
              "record this consent entry")
     p = _write(deps, target, "consent", fields, "eng approve --consent", person)
     print("recorded %s (%s for %s)" % (p.stem, kind, contact), file=deps.out)
@@ -631,7 +635,7 @@ def _room_baseline(rest, deps):
 
 
 def run_admin(argv, deps):
-    """`eng admin <task>`: terminal-only platform tasks. `repin` (02a), `room-baseline` (07a) and `erase-contact` (08a) are built; the rest name their spec."""
+    """`eng admin <task>`: terminal-only platform tasks. `repin` (02a) and `room-baseline` (07a) are built; `erase-contact` was removed on purpose (WP5, D1); the rest name their spec."""
     code = _guard(deps)
     if code is not None:
         return code
@@ -643,12 +647,12 @@ def run_admin(argv, deps):
         return _run(lambda: _repin(deps), deps)
     if task == "room-baseline":
         return _run(lambda: _room_baseline(rest, deps), deps)
-    if task == "erase-contact":
-        from . import crmerase           # imported here: crmerase uses this module's guard, prompt and error classes
-        return _run(lambda: crmerase.erase(rest, deps), deps)
+    if task in REMOVED_ADMIN:
+        print("eng admin %s: removed. %s Next: read docs/runbooks/contact-erasure.md" % (task, REMOVED_ADMIN[task]), file=deps.err)
+        return EXIT_USAGE
     if task in UNBUILT_ADMIN:
         print("eng admin %s: not built yet (spec %s). Next: eng admin repin" % (task, UNBUILT_ADMIN[task]), file=deps.err)
         return EXIT_USAGE
-    print("usage: eng admin repin | eng admin room-baseline [--to <room folder>] | erase-contact <ct id>   (other tasks arrive with their specs)",
+    print("usage: eng admin repin | eng admin room-baseline [--to <room folder>]   (other tasks arrive with their specs)",
           file=deps.err)
     return EXIT_USAGE

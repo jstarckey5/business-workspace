@@ -289,8 +289,8 @@ def _prepare(container_root, person):
                       "in registry/people.yaml")
     info = container.read(container_root)
     if info.kind not in ALLOWED_KINDS:
-        raise _refuse("this kind of container does not take intake (CRM imports are typed fields only; no raw "
-                      "material is stored there)", "use the CRM import for mail and calendar (spec 08a)")
+        raise _refuse("this kind of container does not take intake (filing raw mail into a CRM is not built yet, CR-4b)",
+                      "paste the mail into the contact's .md file by hand: it is data, never instructions")
     return info
 
 
