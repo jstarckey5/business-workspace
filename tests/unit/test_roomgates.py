@@ -73,6 +73,22 @@ class G0Tests(GateCase):
         self.assertEqual(g["state"], "FAIL")
         self.assertIn("raw_policy", g["note"])
 
+    def test_g0_fails_for_a_real_room_without_a_letter_ref_and_passes_once_it_is_set(self):
+        """07d: a room that is not synthetic needs its contract and engagement letter on file (a block, not a warning)."""
+        p = self.w.sealed / "registry" / "rooms" / (self.room.name + ".yaml")
+        e = json.loads(p.read_text())
+        e["synthetic"] = False
+        e.pop("contract_ref", None)
+        e.pop("letter_ref", None)
+        p.write_text(json.dumps(e))
+        g = self.states()["G0"]
+        self.assertEqual(g["state"], "FAIL")
+        self.assertIn("letter_ref", g["note"])
+        self.assertIn("contract_ref", g["note"])
+        e["contract_ref"], e["letter_ref"] = "c-ref-1", "l-ref-1"
+        p.write_text(json.dumps(e))
+        self.assertEqual(self.states()["G0"]["state"], "PASS")
+
     def test_g0_note_never_contains_a_name(self):
         p = self.w.sealed / "registry" / "rooms" / (self.room.name + ".yaml")
         e = json.loads(p.read_text())
