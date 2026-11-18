@@ -10,7 +10,7 @@ DESIGN 2.4, 2.6, 4.3, 8.2; analysis 8.14.
 ## In scope
 - Records (field lists in `specs/formats.md`): contact, organisation (each with `stage` from the one closed enum), interaction (typed fields only; **no raw mail or reply in any repo**), next-action, **consent (human-act, append-only, kinds basis, unsubscribe, do-not-contact; the authoritative store, created with `eng approve --consent`)**; per-person files; the **tombstone salt is a per-machine secret outside every repo**.
 - Derived board (pipeline by stage, overdue next actions per person, follow-ups due) and a static HTML view.
-- `eng intake` imports: `.eml` and `.ics` into **typed fields only** (the thread pointer is the mail provider's message id); a thread from a registered client domain is refused here and routed to the clients intake (the domain list is read **by the intake script as the human** from the sealed registry; a `crm` session never reads it); this is an accident catcher.
+- `eng intake` imports: `.eml` and `.ics` into **typed fields only** (the thread pointer is a short hash of the mail provider's message id: the id is chosen by the mail's author and is never stored as text; see `specs/NEXT.md` N-08a-2); a thread from a registered client domain is refused here and routed to the clients intake (the domain list is read **by the intake script as the human** from the sealed registry; a `crm` session never reads it); this is an accident catcher.
 - Working-tree erasure script and tombstone (**salted hash only**), with the explicit statement that this is **not** erasure: history purge and the derived-data inventory are spec 11.
 - Profile `crm` (DESIGN 2.4): no web; B' readable only by `crm` and `drafting` sessions; the W1-B' check re-runs here on a planted contact.
 
