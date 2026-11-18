@@ -424,25 +424,28 @@ def do_sent(form, deps):
                     "Checks passed: every claim sourced, unsubscribe line present, links allowed, consent basis, no suppression.",
                     "This also adds an outgoing email interaction for that contact to the CRM working tree.",
                     "(this only records it: nothing is sent from here)"], digest, "record this send")
+    ix, recorded = None, False
     try:
         if outreach.body_digest(target, draft) != digest:
             raise Refusal("the draft body changed while you were confirming, so nothing was recorded. Next: read it again, "
                           "then run eng approve --sent again")
         ix = outreachsend.interaction(crm_root, draft, person, date, thread)
+        p = _write(deps, target, "send-log", {"draft": draft_id, "date": date, "inputs_digest": digest},
+                   "eng approve --sent", person)
+        recorded = True
     except outreach.BodyError:
         raise Refusal("the draft body could not be read again, so nothing was recorded. Next: check drafts/") from None
     except (records.RecordError, OSError) as e:
-        raise Refusal("the CRM interaction could not be written (%s), so nothing was recorded. Next: check the CRM folder"
-                      % (e.strerror if isinstance(e, OSError) and e.strerror else "see engctl validate in the CRM folder")) from None
-    try:
-        p = _write(deps, target, "send-log", {"draft": draft_id, "date": date, "inputs_digest": digest},
-                   "eng approve --sent", person)
-    except Refusal:
-        try:
-            os.unlink(ix)           # all or nothing: no interaction for a send that has no record
-        except OSError:
-            pass
+        if ix is None:
+            raise Refusal("the CRM interaction could not be written (%s), so nothing was recorded. Next: check the CRM folder"
+                          % (e.strerror if isinstance(e, OSError) and e.strerror else "see engctl validate in the CRM folder")) from None
         raise
+    finally:
+        if ix is not None and not recorded:     # all or nothing, whatever stopped it (an interrupt included)
+            try:
+                os.unlink(ix)
+            except OSError:
+                pass
     print("recorded %s (draft %s sent on %s); interaction %s added to the CRM working tree. Nothing was sent from here. "
           "Next: eng close in the CRM folder and in this folder to commit both" % (p.stem, draft_id, date, ix.stem), file=deps.out)
 
