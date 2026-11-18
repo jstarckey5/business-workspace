@@ -143,6 +143,27 @@ def cmd_subprocessors(argv):
     return subprocessors.main(argv, paths.tool_root())
 
 
+def cmd_backup(argv):
+    """`eng backup create|verify|restore` (spec 07d): encrypted bundles of every cloned repository, and the restore test. A
+    person at a terminal types the passphrase: without a controlling terminal it refuses."""
+    from . import backup
+    root = paths.tool_root()
+    try:
+        cfg = tools.read_config(paths.config_dir() / "tools.json")
+        repos = [("business-workspace", Path(root))]
+        for _pid, repo, dest in pieces.destinations(root, cfg):
+            if (Path(dest) / ".git").exists():
+                repos.append((repo, Path(dest)))
+        try:
+            ids = people.ids(root)
+        except people.PeopleError:
+            ids = None
+    except (ValueError, OSError) as e:
+        print("backup: %s. Next: ./machinery/bin/eng doctor" % e, file=sys.stderr)
+        return 1
+    return backup.main(argv, repos=repos, state_dir=paths.state_dir(), people_ids=ids)
+
+
 def cmd_repin(argv):
     """`eng repin` is `eng admin repin`: the same guarded code path (sentinel, ancestry, typed confirmation)."""
     return approve.run_admin(["repin"] + list(argv), approve.default_deps())
@@ -478,7 +499,7 @@ def cmd_audit(argv):
 
 def main(argv):
     if not argv or argv[0] in ("-h", "--help"):
-        print("usage: eng <--version | doctor [--skip-tests] [--online] | test [--unit|--integration|--agent|--all] | vendor [--check|--write] | check-staged | status [piece] | intake <file>|--paste [--to <folder>] | index build [<folder>] | brain context|lookup|check|skills | subprocessors --check|--write|--schedule | audit [--budgets|--no-record] | open [<alias>] [<phase>] [--free] | new [--synthetic] | approve [forms] | admin repin|room-baseline | close [--checkpoint|--for-review] [--trap L] [--away D [--delegate W]] | repin>")
+        print("usage: eng <--version | doctor [--skip-tests] [--online] | test [--unit|--integration|--agent|--all] | vendor [--check|--write] | check-staged | status [piece] | intake <file>|--paste [--to <folder>] | index build [<folder>] | brain context|lookup|check|skills | subprocessors --check|--write|--schedule | backup create|verify|restore | audit [--budgets|--no-record] | open [<alias>] [<phase>] [--free] | new [--synthetic] | approve [forms] | admin repin|room-baseline | close [--checkpoint|--for-review] [--trap L] [--away D [--delegate W]] | repin>")
         return 0 if argv else 2
     if argv[0] == "--version":
         print("business-workspace eng %s" % VERSION)
@@ -486,7 +507,7 @@ def main(argv):
     tools.apply_gh_config_dir()
     verbs = {"check-staged": cmd_check_staged, "test": cmd_test, "vendor": cmd_vendor, "doctor": cmd_doctor,
              "setup-record": cmd_setup_record, "repin": cmd_repin, "engctl": engctl.main, "config-get": cmd_config_get,
-             "pieces": cmd_pieces, "subprocessors": cmd_subprocessors, "status": cmd_status, "intake": cmd_intake, "index": cmd_index,
+             "pieces": cmd_pieces, "subprocessors": cmd_subprocessors, "backup": cmd_backup, "status": cmd_status, "intake": cmd_intake, "index": cmd_index,
              "brain": cmd_brain, "audit": cmd_audit, "approve": cmd_approve,
              "admin": cmd_admin, "close": cmd_close, "open": cmd_open, "new": cmd_new, "pre-push": cmd_pre_push}
     if argv[0] not in verbs:
