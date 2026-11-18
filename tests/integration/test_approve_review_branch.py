@@ -277,10 +277,12 @@ class ReviewListingTests(ReviewBase):
     def test_the_predicate_is_the_one_the_push_hook_uses(self):
         from bwlib import approvals, prepush
         for path in ("registry/people.yaml", "machinery/lib/x.py", "AGENTS.md", "rm_0001/CLAUDE.md", "a/.claude/settings.json",
-                     "b/.codex/x", "pieces/outreach/AGENTS.md", ".githooks/pre-push", "brain/policy/room.yaml"):
+                     "b/.codex/x", "pieces/outreach/AGENTS.md", ".githooks/pre-push", "brain/policy/room.yaml",
+                     # code and text the person runs or every session reads, unsandboxed (cold review B1: now CONTROL_PLANE)
+                     "docs/x.md", "tests/unit/test_x.py", "spikes/owner/x.py", "design/DESIGN.md", "CONTEXT.md"):
             self.assertTrue(approvals.is_control_plane_path(path), path)
-        for path in ("rm_0001/notes.md", "records/tasks/tk_00000001.json", "docs/x.md", "claudette.md", "my-claude.md",
-                     "rm_0001/.bw-container.json", "deliverables/CLAUDE.md.txt"):
+        for path in ("rm_0001/notes.md", "records/tasks/tk_00000001.json", "claudette.md", "my-claude.md",
+                     "rm_0001/.bw-container.json", "deliverables/CLAUDE.md.txt", "pieces/outreach/drafts/dr_00000001.md"):
             self.assertFalse(approvals.is_control_plane_path(path), path)
 
 
