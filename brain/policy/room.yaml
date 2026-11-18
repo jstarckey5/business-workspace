@@ -1,6 +1,6 @@
 {
   "profile": "room",
-  "description": "One sealed client room: no web, no git, no connectors; reads that room plus the open brain; the registry and rates files are denied.",
+  "description": "One sealed client room: web allowed, no connectors; reads its own room, the open brain and the open pieces including the CRM and outreach; other rooms, the registry and rates files are denied by rule (CR-2).",
   "started": "pieces/clients/<room> (or the sealed path)",
   "reads": [
     "{room}",
@@ -8,7 +8,9 @@
     "brain/lenses",
     "brain/lessons",
     "brain/memory",
-    "brain/maps"
+    "brain/maps",
+    "pieces/business",
+    "pieces/outreach"
   ],
   "writes": [
     "{room}/records/**",
@@ -20,7 +22,9 @@
     "Read",
     "Edit",
     "Write",
-    "Bash"
+    "Bash",
+    "WebSearch",
+    "WebFetch"
   ],
   "commands": [
     "ctx",
@@ -48,13 +52,17 @@
     "mutt",
     "mailx"
   ],
-  "web": "none",
+  "web": "yes",
   "connectors": "none",
   "sealed": "room",
-  "b_prime_allowed": [],
+  "b_prime_allowed": [
+    "pc_business",
+    "pc_outreach"
+  ],
   "control_plane_writes": "deny",
   "bash_auto_allow": false,
   "env": {
     "telemetry": "off"
-  }
+  },
+  "enforce": "rules"
 }

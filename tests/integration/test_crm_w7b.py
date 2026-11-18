@@ -109,7 +109,7 @@ class CrmProfileTests(W7bCase):
         self.assertNotIn(name, json.dumps(a))
         self.assertNotIn(recfix.rid("contact", 5), json.dumps(a))
         self.assertEqual(a["cwd"], str(self.c.business))
-        self.assertFalse(a["web"])
+        self.assertTrue(a["web"])                                     # CR-1: the crm profile has web
 
 
 class NonVacuityTests(W7bCase):

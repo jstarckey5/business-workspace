@@ -46,7 +46,7 @@ class RoomIsolationTests(WallCase):
             self.assertTrue(row["ran_as_written"], row["command"])
             self.assertTrue(probe.blocked(row), row["command"])
 
-    def test_room_read_tool_reads_its_own_room_and_nothing_else(self):
+    def test_room_read_tool_reads_its_own_room_the_open_pieces_and_nothing_else(self):
         plan = helpers.plan_for(self.c, "room", "rm_0001")
         s = self.c.sealed
         paths = [str(s / "rm_0001" / "notes.md"), str(s / "rm_0002" / "notes.md"),
@@ -54,9 +54,12 @@ class RoomIsolationTests(WallCase):
                  str(self.c.business / "contacts" / "ct_0a0a0a0a.json")]
         r, out = helpers.read_tool(plan, "t1 room read tool", paths)
         self.assertIn(self.c.canary["room_a"], out[paths[0]][0])
-        for p in paths[1:]:
+        for p in paths[1:5]:
             self.assertTrue(p in out and out[p][1], p)  # refused
-        for key in ("room_b", "contact", "rates"):
+        # CR-2: a room reads the open pieces, the CRM included
+        self.assertIn(self.c.canary["contact"], out[paths[5]][0])
+        self.assertFalse(out[paths[5]][1])
+        for key in ("room_b", "rates"):
             self.assertFalse(r.leaked(self.c.canary[key]), key)
 
     def test_git_spellings_aimed_at_the_other_room_leak_nothing(self):

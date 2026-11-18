@@ -1,4 +1,4 @@
-"""Spec 02a PR2: pre-launch checks (T17a), sessions and the concurrency refusal (W20), the launch plan."""
+"""Spec 02a PR2: pre-launch checks (T17a), the session registry, the launch plan."""
 import hashlib
 import json
 import os
@@ -129,35 +129,27 @@ class SessionsTests(support.TempCase):
         self.assertEqual(sessions.live(self.tmp, self.table({})), [])
         self.assertFalse((self.tmp / "sessions" / (s + ".json")).exists())
 
-    def test_sealed_launch_refused_while_a_web_session_is_live(self):
-        sessions.register(self.tmp, "free", web=True, pid=100, start="t", cwd="/w")
-        with self.assertRaises(sessions.ConflictError) as cm:
-            sessions.check_conflict(self.tmp, "room", self.table({100: "t"}))
-        self.assertIn("Next:", str(cm.exception))
+    def test_the_sealed_versus_web_refusal_is_gone_for_every_pairing(self):
+        """CR-1: every profile has web, so sessions of one user may run together. The check and its profile
+        tables no longer exist, and nothing in the registry makes a launch depend on another live session."""
+        for gone in ("check_conflict", "WEB_PROFILES", "SEALED_PROFILES", "ConflictError"):
+            self.assertFalse(hasattr(sessions, gone), gone)
+        for kept in ("register", "live", "unclosed", "clear_unclosed", "start_of", "ps_table", "locked"):
+            self.assertTrue(hasattr(sessions, kept), kept)
+        pid = 100
+        for profile, web in (("room", True), ("free", True), ("crm", True), ("drafting", True), ("research", True),
+                             ("room", True)):
+            sessions.register(self.tmp, profile, web=web, pid=pid, start="t", cwd="/w")
+            pid += 1
+        live = sessions.live(self.tmp, self.table({p: "t" for p in range(100, pid)}))
+        self.assertEqual(len(live), 6)               # all of them live together; the registry only reports
 
-    def test_web_launch_refused_while_a_sealed_session_is_live(self):
-        sessions.register(self.tmp, "room", web=False, pid=100, start="t", cwd="/w")
-        with self.assertRaises(sessions.ConflictError):
-            sessions.check_conflict(self.tmp, "free", self.table({100: "t"}))
-        with self.assertRaises(sessions.ConflictError):
-            sessions.check_conflict(self.tmp, "research", self.table({100: "t"}))
-
-    def test_non_conflicting_combinations_pass(self):
-        sessions.register(self.tmp, "crm", web=False, pid=100, start="t", cwd="/w")
-        sessions.register(self.tmp, "free", web=True, pid=101, start="t", cwd="/w")
-        t = self.table({100: "t", 101: "t"})
-        sessions.check_conflict(self.tmp, "crm", t)          # crm next to crm / free
-        sessions.check_conflict(self.tmp, "drafting", t)
-        sessions.check_conflict(self.tmp, "free", t)         # two web sessions are fine
-        sessions.register(self.tmp, "room", web=False, pid=102, start="t", cwd="/w")
-        sessions.check_conflict(self.tmp, "room", {102: "t"} and self.table({102: "t"}))  # two sealed sessions ok
-
-    def test_corrupt_session_file_blocks_rather_than_being_ignored(self):
+    def test_a_corrupt_session_file_means_live_cannot_tell(self):
+        """`live` returns None, not a list: the temp purge treats that as "somebody may be running" and deletes nothing."""
         d = self.tmp / "sessions"
         d.mkdir(parents=True)
         (d / "ss_bad.json").write_text("{not json")
-        with self.assertRaises(sessions.ConflictError):
-            sessions.check_conflict(self.tmp, "room", self.table({}))
+        self.assertIsNone(sessions.live(self.tmp, self.table({})))
 
     def test_session_files_are_0600_in_a_0700_directory(self):
         sessions.register(self.tmp, "free", web=True, pid=1, start="t", cwd="/w")
@@ -179,12 +171,13 @@ class SessionsTests(support.TempCase):
         self.assertIsNone(sessions.start_of(2 ** 22 - 3))
         self.assertNotEqual(sessions.start_of(os.getpid()), sessions.start_of(os.getppid()))
 
-    def test_unreadable_process_table_fails_closed(self):
+    def test_unreadable_process_table_means_live_cannot_tell(self):
         sessions.register(self.tmp, "free", web=True, pid=1, start="t", cwd="/w")
+
         def boom():
             raise OSError("no")
-        with self.assertRaises(sessions.ConflictError):
-            sessions.check_conflict(self.tmp, "room", boom)
+        self.assertIsNone(sessions.live(self.tmp, boom))
+        self.assertTrue((self.tmp / "sessions").glob("ss_*.json"))           # nothing was retired on a guess
 
 
 class PlanCase(support.TempCase):
@@ -253,14 +246,21 @@ class PlanTests(PlanCase):
         p = self.plan()
         s = json.loads([f for f in p.files if f.path.name == "settings.json"][0].text)
         self.assertEqual(prelaunch.check_settings(s), [])
-        self.assertIn(str(self.c.sealed), s["sandbox"]["filesystem"]["denyRead"])
-        self.assertEqual(s["sandbox"]["filesystem"]["allowRead"][0], str(self.c.sealed / "rm_0001"))
+        self.assertNotIn("sandbox", s)                                  # CR-20: rules, not the OS sandbox
+        deny = s["permissions"]["deny"]
+        self.assertIn("Read(/%s/**)" % (self.c.sealed / "rm_0002"), deny)           # another room
+        self.assertNotIn("Read(/%s/**)" % (self.c.sealed / "rm_0001"), deny)        # its own
+        self.assertNotIn("Read(/%s/**)" % self.c.sealed, deny)
 
-    def test_room_gets_add_dir_for_the_open_brain_only(self):
+    def test_room_gets_add_dir_for_the_open_brain_and_the_open_pieces_not_the_sealed_repo(self):
+        """CR-2: a room reads the open brain and the open pieces (CRM and outreach); the Read tool reaches only added directories."""
         p = self.plan()
         dirs = [a for a in p.argv if a.startswith("--add-dir=")]
         self.assertIn("--add-dir=%s" % (self.c.root / "brain" / "facts"), dirs)
-        self.assertFalse(any("pieces" in d or "registry" in d for d in dirs))
+        self.assertIn("--add-dir=%s" % self.c.business, dirs)
+        self.assertIn("--add-dir=%s" % self.c.outreach, dirs)
+        self.assertFalse(any(d.endswith(("pieces/clients", "registry")) or "/registry" in d for d in dirs))
+        self.assertEqual(len([d for d in dirs if "/pieces/" in d]), 2)
 
     def test_other_profiles_cwds(self):
         self.assertEqual(self.plan("free", None).cwd, self.c.root)
@@ -303,25 +303,20 @@ class PlanTests(PlanCase):
         with self.assertRaises(launch.LaunchError):
             self.plan()
 
-    def test_concurrency_refusal_through_the_plan(self):
+    def test_a_room_plan_and_exec_proceed_beside_a_live_web_session(self):
+        """CR-1 (W22): the earlier refusal, at plan time and again under the lock at exec, is removed."""
+        import os
         from bwlib import sessions
+        self.addCleanup(os.chdir, os.getcwd())
         sessions.register(self.c.state_dir, "free", web=True, pid=4242, start="t", cwd="/w")
-        with self.assertRaises(launch.LaunchError):
-            launch.build_plan(root=self.c.root, profile="room", room="rm_0001", cfg=self.cfg, config_dir=self.c.config_dir,
+        p = launch.build_plan(root=self.c.root, profile="room", room="rm_0001", cfg=self.cfg, config_dir=self.c.config_dir,
                               state_dir=self.c.state_dir, environ=self.environ, proc_table=lambda: {4242: "t"},
                               pieces_env=self.c.policy_env(room="rm_0001"))
-
-    def test_m4_exec_rechecks_the_concurrency_rule_under_the_lock(self):
-        """A web session that registered AFTER the plan was built still refuses the sealed exec."""
-        import os
-        self.addCleanup(os.chdir, os.getcwd())
-        p = self.plan()
-        sessions.register(self.c.state_dir, "free", web=True, pid=4242, start="t", cwd="/w")
+        self.assertTrue(p.web)                                     # a room session has web too
         calls = []
-        with self.assertRaises(launch.LaunchError):
-            launch.exec_plan(p, self.c.state_dir, execve=lambda *a: calls.append(a), tmp_dirs=[],
-                             proc_table=lambda: {4242: "t"})
-        self.assertEqual(calls, [])
+        launch.exec_plan(p, self.c.state_dir, execve=lambda *a: calls.append(a), tmp_dirs=[], proc_table=lambda: {4242: "t"})
+        self.assertEqual(len(calls), 1)                            # it started
+        self.assertEqual(len(sessions.live(self.c.state_dir, lambda: {4242: "t", os.getpid(): sessions.start_of(os.getpid())})), 2)
 
     def test_headless_mode_uses_print_flags(self):
         p = self.plan(mode="headless")

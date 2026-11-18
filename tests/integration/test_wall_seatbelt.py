@@ -51,6 +51,7 @@ def usable():
     return r.returncode == 0
 
 
+@support.KERNEL
 @unittest.skipUnless(usable(), "sandbox-exec cannot run here (nested sandbox)")
 class SeatbeltWallTests(support.TempCase):
     def setUp(self):
@@ -105,6 +106,7 @@ class SeatbeltWallTests(support.TempCase):
         self.assertEqual(ok.returncode, 0, ok.stderr)
 
 
+@support.KERNEL
 @unittest.skipUnless(usable(), "sandbox-exec cannot run here (nested sandbox)")
 class SecmechSeatbeltTests(support.TempCase):
     """The cold review of 04b, 07a PR1 and 08a (docs/reviews/rev-secmech): B1, M5, minor 10 and minor 11 against the kernel."""

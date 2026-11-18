@@ -235,10 +235,7 @@ def _run(o, deps):
         raise Refusal("a merge or rebase is in progress. Next: finish it (or git merge --abort), then run eng close again")
 
     # launcher sessions that ended without a close: retire the dead ones, then pick this folder's
-    try:
-        sessions.live(deps.state(), deps.table)
-    except sessions.ConflictError:
-        pass
+    sessions.live(deps.state(), deps.table)
     mine = [s for s in sessions.unclosed(deps.state()) if _inside(s["cwd"], target)]
 
     scope = info.scope

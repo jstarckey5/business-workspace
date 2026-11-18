@@ -64,6 +64,7 @@ class SeatbeltCase(support.TempCase):
                               capture_output=True, text=True, timeout=60)
 
 
+@support.KERNEL
 @unittest.skipUnless(usable(), "sandbox-exec cannot run here (nested sandbox)")
 class UniverseTests(SeatbeltCase):
     def test_the_sandboxes_themselves_hold_the_walls_this_test_relies_on(self):
@@ -141,6 +142,7 @@ class UniverseTests(SeatbeltCase):
         self.assertEqual(self.sbx(w, self.wall(w, "drafting"), ["/bin/cat", str(out_idx)]).returncode, 0)
 
 
+@support.KERNEL
 @unittest.skipUnless(usable(), "sandbox-exec cannot run here (nested sandbox)")
 class MetamorphicTests(SeatbeltCase):
     """W7b: byte-identical output with and without a planted sealed room AND a planted CRM contact."""

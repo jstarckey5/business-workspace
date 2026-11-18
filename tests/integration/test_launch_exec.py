@@ -112,7 +112,8 @@ class ExecTests(ExecCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.spawns(), 1)
 
-    def test_a_refused_second_sealed_launch_while_web_session_live(self):
+    def test_a_room_launch_proceeds_beside_a_live_web_session(self):
+        """CR-1 (W22): sessions may run together, so a live `free` session no longer refuses a room."""
         import subprocess
         sleeper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
         try:
@@ -120,8 +121,8 @@ class ExecTests(ExecCase):
             sessions.register(self.c.state_dir, "free", web=True, pid=sleeper.pid,
                               start=sessions.start_of(sleeper.pid), cwd=str(self.c.root))
             r = self.run_launch()
-            self.assertNotEqual(r.returncode, 0)
-            self.assertEqual(self.spawns(), 0)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(self.spawns(), 1)
         finally:
             sleeper.kill()
             sleeper.wait()

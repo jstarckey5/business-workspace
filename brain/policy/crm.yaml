@@ -1,6 +1,6 @@
 {
   "profile": "crm",
-  "description": "The in-house CRM (B'); no web; typed-field imports only.",
+  "description": "The in-house CRM (B'); web allowed (CR-1); typed-field imports; raw mail only as data-labelled files.",
   "started": "pieces/business",
   "reads": [
     "the CRM piece"
@@ -13,7 +13,9 @@
     "Edit",
     "Write",
     "Bash",
-    "Glob"
+    "Glob",
+    "WebSearch",
+    "WebFetch"
   ],
   "commands": [
     "ctx",
@@ -41,7 +43,7 @@
     "ls",
     "git"
   ],
-  "web": "none",
+  "web": "yes",
   "connectors": "none",
   "sealed": "deny",
   "b_prime_allowed": [
@@ -51,5 +53,6 @@
   "bash_auto_allow": false,
   "env": {
     "telemetry": "off"
-  }
+  },
+  "enforce": "rules"
 }

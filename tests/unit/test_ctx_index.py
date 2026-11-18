@@ -106,16 +106,29 @@ class ClassUniverseTests(IndexCase):
         self.assertTrue(all(not c["sealed"] and c["piece"] == ctxcards.OPEN_PIECE for c in idx["cards"]))
         self.assertEqual(idx["recipes"], [])
 
-    def test_a_room_holds_its_own_records_plus_the_open_cards_and_never_another_room_or_the_crm(self):
-        idx = self.build("room")
+    def test_a_room_holds_its_own_records_the_open_cards_the_crm_and_outreach_cards_and_never_another_room(self):
+        """CR-2 and W23: a room reads the open pieces, so its index also holds the CRM's and outreach's cards; other rooms stay
+        absent (W7b)."""
+        idx = self.build("room", crm=self.w.crm, outreach=self.w.outreach)
         self.assertEqual((idx["class"], idx["universe"]), ("room", ctxfix.ROOM_A))
-        mine = {c["id"] for c in idx["cards"] if c["sealed"]}
+        mine = {c["id"] for c in idx["cards"] if c["scope"] == ctxfix.ROOM_A and c["sealed"]}
         self.assertEqual(len(mine), len(ctxindex.container_cards(self.w.root, self.w.room_a)[0]))
-        self.assertTrue(all(c["scope"] == ctxfix.ROOM_A for c in idx["cards"] if c["sealed"]))
+        types = {c["atomic"] for c in idx["cards"]}
+        self.assertTrue({"contact", "consent", "interaction", "claim", "lens", "requirement", "task"} <= types)
+        self.assertFalse([c for c in idx["cards"] if c["sealed"] and c["scope"] != ctxfix.ROOM_A])    # no other room's card
+        self.assertFalse([c for c in idx["cards"] if c["scope"] == ctxfix.ROOM_B])
+        self.assertEqual({r["piece"] for r in idx["recipes"]}, {"pc_clients"})
+
+    def test_a_room_index_without_the_open_pieces_is_the_old_universe(self):
+        idx = self.build("room")
         types = {c["atomic"] for c in idx["cards"]}
         self.assertFalse(types & {"contact", "consent", "interaction", "claim", "draft"})
-        self.assertTrue({"lens", "requirement", "task"} <= types)
-        self.assertEqual({r["piece"] for r in idx["recipes"]}, {"pc_clients"})
+
+    def test_a_room_index_refuses_a_folder_of_the_wrong_kind_for_the_open_pieces(self):
+        with self.assertRaises(ctxindex.CompileError):
+            self.build("room", crm=self.w.outreach)
+        with self.assertRaises(ctxindex.CompileError):
+            self.build("room", outreach=self.w.room_b)                       # another room can never ride in as the outreach piece
 
     def test_the_crm_index_holds_crm_cards_plus_open_cards(self):
         idx = self.build("crm")

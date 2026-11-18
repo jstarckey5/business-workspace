@@ -65,10 +65,12 @@ class ContentTests(Case):
                     self.assertNotIn(odesc, t, (pid, other))
                     self.assertNotIn("under the %s profile" % oprof, t)
 
-    def test_the_sealed_piece_says_rooms_and_the_open_ones_say_no_web(self):
+    def test_the_sealed_piece_says_rooms_and_the_open_ones_say_web_is_allowed(self):
+        """CR-1: the generated text follows `brain/policy`, which now allows web in the crm and drafting profiles."""
         self.assertIn("room", self.md("pc_clients"))
-        self.assertIn("no web", self.md("pc_business"))
-        self.assertIn("no web", self.md("pc_outreach"))
+        for pid in ("pc_business", "pc_outreach"):
+            self.assertIn("web allowed", self.md(pid))
+            self.assertNotIn("no web", self.md(pid))
 
     def test_it_says_why_the_file_exists_and_not_to_edit_it(self):
         t = self.md("pc_business")

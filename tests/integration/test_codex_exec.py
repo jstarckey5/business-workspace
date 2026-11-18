@@ -90,7 +90,7 @@ class ExecTests(ExecCase):
         files = list((self.c.state_dir / "sessions").glob("ss_*.json"))
         self.assertEqual(len(files), 1)
         rec = json.loads(files[0].read_text())
-        self.assertEqual((rec["pid"], rec["profile"], rec["web"]), (cap["pid"], "crm", False))
+        self.assertEqual((rec["pid"], rec["profile"], rec["web"]), (cap["pid"], "crm", True))   # CR-1: web is on
 
     def test_the_agent_sees_its_own_generated_config_and_an_empty_auth_placeholder(self):
         self.run_launch()

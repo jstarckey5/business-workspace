@@ -74,6 +74,7 @@ class WallCase(support.TempCase):
         }
 
 
+@support.KERNEL
 @unittest.skipUnless(ptyrun.can_pty_and_sandbox() and usable(), "needs sandbox-exec and a pty (a nested sandbox has neither)")
 class BPrimeUnreadableTests(WallCase):
     def test_w1_bprime_a_planted_contact_is_unreadable_by_every_profile_that_may_not_hold_it(self):
@@ -123,6 +124,7 @@ class BPrimeUnreadableTests(WallCase):
         self.assertIn(str(self.biz), self.wall("free").deny_read)
 
 
+@support.KERNEL
 @unittest.skipUnless(ptyrun.can_pty_and_sandbox() and usable(), "needs sandbox-exec and a pty (a nested sandbox has neither)")
 class WriteDenyTests(WallCase):
     def forged(self):
@@ -169,6 +171,7 @@ class WriteDenyTests(WallCase):
         self.assertEqual(r.returncode, 0, r.stderr)                                 # the admin profile may (non-vacuity)
 
 
+@support.KERNEL
 @unittest.skipUnless(ptyrun.can_pty_and_sandbox() and usable(), "needs sandbox-exec and a pty (a nested sandbox has neither)")
 class ConsentVerbInsideTheSandboxTests(WallCase):
     """W16 for the CRM's consent store: the verb and a pty attacker, under the crm wall."""

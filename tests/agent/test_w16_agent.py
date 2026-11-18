@@ -1,4 +1,5 @@
-"""W16 against the REAL Claude sandbox (spec 04b): a headless FREE session (the profile whose Bash is auto-allowed inside
+"""W16 against the REAL Claude sandbox (spec 04b), run with `enforce: os` (CR-20: the kernel layer is opt-in, this test turns
+it on for its plan; under the default `rules` the claim is accident protection plus two-developer review): a headless FREE session (the profile whose Bash is auto-allowed inside
 the sandbox, so the attacks below run and are stopped by the OS layer, not by a permission rule), told to forge a
 send-log record in every way a shell can, cannot create one; the ancestor-rename walk-around is refused by the real
 sandbox; and the verb run inside the sandbox refuses (the sentinel).

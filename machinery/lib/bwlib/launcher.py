@@ -363,10 +363,7 @@ def _run(o, deps):
     context = []
     if profile != "free":
         # a session that died without `eng close`: its factual handoff, by script
-        try:
-            sessions.live(deps.state(), deps.table)
-        except sessions.ConflictError:
-            pass
+        sessions.live(deps.state(), deps.table)
         info = container.read(target)
         dead = [s for s in sessions.unclosed(deps.state()) if _inside(s["cwd"], target)]
         if dead:

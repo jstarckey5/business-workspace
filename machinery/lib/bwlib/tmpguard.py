@@ -1,8 +1,10 @@
 """Claude's per-user temp tree (/tmp/claude-<uid>) is shared by every session of the user, persistent, writable and
-readable by every profile, and the shell's TMPDIR cannot be moved (spike s07, ADR 0004). A sealed or B' session could
-leave data there for a later web-capable session (cold review B3). Mitigation: after any sealed or B' session the
-launcher marks the tree dirty and PURGES it before the next web-capable launch. Residual risk (documented): a
-web-capable session cannot start while a sealed one is live (sessions.check_conflict), so there is no overlap window.
+readable by every profile, and the shell's TMPDIR cannot be moved (spike s07, ADR 0004). A room, CRM or outreach session could
+leave data there for a later session, another room's included (cold review B3). Mitigation: after any such session the launcher
+marks the tree dirty and PURGES it before the next launch of ANY profile (every profile has web since CR-1, so the old
+"web-capable" distinction is gone). Sessions may now run together (CR-1), so the purge happens only when no other launcher session
+is live: it would delete a live session's scratch files. While one is live the flag stays set and the next quiet launch purges.
+Residual risk (documented): two sessions that overlap in time share the tree for that time.
 """
 import os
 import shutil
@@ -11,7 +13,6 @@ from pathlib import Path
 
 FLAG = "tmp-dirty"
 SEALED_OR_BPRIME = ("room", "crm", "drafting")
-WEB_CAPABLE = ("free", "research")
 
 
 class TmpGuardError(Exception):
@@ -75,3 +76,18 @@ def purge_if_dirty(state_dir, dirs):
     purge(dirs)
     _flag(state_dir).unlink()
     return True
+
+
+def before_launch(state_dir, profile, dirs, live_sessions):
+    """Purge a dirty tree when nobody else is running, then mark it dirty again for a room, CRM or outreach session.
+    `live_sessions` is a callable returning the live launcher sessions, or None when it cannot tell (the process table cannot be
+    read): then the purge is skipped, because a concurrent session cannot be ruled out. Returns "purged", "marked" or None."""
+    purged = False
+    if is_dirty(state_dir):
+        others = live_sessions()
+        if others is not None and not others:
+            purged = purge_if_dirty(state_dir, dirs)
+    if profile in SEALED_OR_BPRIME:
+        mark_dirty(state_dir)
+        return "marked"
+    return "purged" if purged else None
