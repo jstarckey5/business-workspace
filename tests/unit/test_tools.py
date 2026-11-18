@@ -41,7 +41,7 @@ class MergeTests(unittest.TestCase):
 
     def test_defaults_on_first_run(self):
         m = tools.merge_config({}, self.FRESH, email="e@x.invalid", model_pin=None)
-        self.assertEqual(m["expected_collaborators"], 1)
+        self.assertNotIn("expected_collaborators", m)
         self.assertEqual(m["github_owner"], "jstarckey5")
         self.assertEqual(m["commit_email"], "e@x.invalid")
         self.assertIsNone(m["model_pin"])
@@ -49,11 +49,10 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(m["schema_version"], 1)
 
     def test_user_set_keys_survive(self):
-        old = {"expected_collaborators": 2, "sealed_repo_path": "/s", "effort": "high", "model_pin": "m",
+        old = {"sealed_repo_path": "/s", "effort": "high", "model_pin": "m",
                "commit_email": "old@x.invalid", "pin": {"control_plane_sha256": "abc"}}
         m = tools.merge_config(old, self.FRESH, email=None, model_pin=None)
-        self.assertEqual((m["expected_collaborators"], m["sealed_repo_path"], m["effort"], m["model_pin"]),
-                         (2, "/s", "high", "m"))
+        self.assertEqual((m["sealed_repo_path"], m["effort"], m["model_pin"]), ("/s", "high", "m"))
         self.assertEqual(m["commit_email"], "old@x.invalid")
         self.assertEqual(m["pin"]["control_plane_sha256"], "abc")
 

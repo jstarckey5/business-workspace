@@ -57,7 +57,6 @@ def merge_config(old, fresh_tools, email, model_pin):
             m[key] = fresh_tools[key]
     m["schema_version"] = SCHEMA_VERSION
     m["github_owner"] = OWNER
-    m.setdefault("expected_collaborators", 1)
     m.setdefault("sealed_repo_path", None)
     m.setdefault("effort", None)
     m.setdefault("pin", {"control_plane_sha256": None})
