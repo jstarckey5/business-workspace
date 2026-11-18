@@ -72,7 +72,7 @@ _MESSAGES = {
     "secret-private-key": "contains a private key header",
     "secret-assignment": "assigns a high-entropy value to a secret-like name",
     "secret-api-key": "looks like an API key or token",
-    "secret-bearer": "contains a bearer token",
+    "secret-bearer": "contains an Authorization header credential",
     "secret-url-password": "contains a URL with an embedded password",
     "forbidden-filename": "instruction or control file (a later session would load it as trusted text) that is not a generated copy",
     "file-too-large": "file is over the size budget",
