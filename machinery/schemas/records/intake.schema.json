@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "intake",
-  "description": "Provenance of one filed input (`eng intake`): a plain record, not a human-act record. The file itself is inputs/<id>.<ext> (inputs/diagrams/<id>.md for a diagram). A meeting recorded as `none` or `failed` has no file.",
+  "description": "Provenance of one filed input (`eng intake`): a plain record, not a human-act record. The file itself is inputs/<id>.<ext> (inputs/diagrams/<id>.md for a diagram). No consent field lives here: recording consent is noted only at `eng approve` (CR-4).",
   "type": "object",
   "required": [
     "id",
@@ -29,9 +29,7 @@
         "file",
         "paste",
         "diagram",
-        "converted",
-        "none",
-        "failed"
+        "converted"
       ]
     },
     "stored_as": {
@@ -46,13 +44,6 @@
       "type": "string",
       "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
     },
-    "capture": {
-      "enum": [
-        "notes",
-        "transcript",
-        "document"
-      ]
-    },
     "source": {
       "enum": [
         "asr",
@@ -62,13 +53,6 @@
     },
     "meeting": {
       "type": "string"
-    },
-    "consent_line": {
-      "type": "string"
-    },
-    "consent_prep": {
-      "type": "string",
-      "pattern": "^mp_[0-9a-f]{8}$"
     },
     "original_sha256": {
       "type": "string",

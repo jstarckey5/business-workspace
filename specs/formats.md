@@ -157,7 +157,11 @@ next_action: {kind: follow-up, due: 2026-12-15}
 gaps:
   - {id: gp_41c8d2e0, what: "who approves invoices", tag: ask-client, default: "the finance lead", state: open}   # ask-client | find-ourselves | assume
 ```
-An unresolved gap at close becomes a labelled assumption with its `default`; every `ask-client` gap is listed in one batched `message` draft.
+A gap's id comes from `engctl new-id gap` (printed, no file: a gap lives in the frame record); `state` is `open` or `resolved`. An unresolved gap at close becomes a labelled assumption with its `default` (it fails G2, a warning, with no default), and the playback shows it as "Until we hear otherwise we will assume: <default>". Every open `ask-client` gap is listed in ONE batched `message` draft (`purpose: questions`, `gaps: [gp_...]`). The frame also records what it was built from (CR-7), both printed by `engctl digest`:
+```yaml
+inputs: [in_1a2b3c4d, in_5e6f7a8b]          # the manifest of filed inputs; one filed later is a "new input since the frame"
+requirements_digest: "sha256:..."           # the requirements it was built from; a changed requirement makes the frame STALE
+```
 **Message draft** (CR-17; a client message at any step; the draft is a record, the send is the human-act `sent` record of 07c):
 ```yaml
 id: ms_5be07a31
@@ -165,7 +169,8 @@ created: 2026-12-01
 step: frame                   # the step it belongs to
 purpose: questions            # questions | update | logistics | other
 body_file: messages/ms_5be07a31.md
-state: draft                  # draft | reviewed | sent (sent only through `eng approve --sent`)
+state: draft                  # draft | reviewed (a session can never write `sent`: that is the human-act record of 07c)
+gaps: [gp_41c8d2e0]           # optional: the frame gaps a `questions` draft asks about
 ```
 **Client approval file** (CR-13; no record type beyond intake, no client event): `eng intake <file>` files the client's approval email as a plain file with provenance, `kind: client-approval`.
 **Late-information digests** (CR-7): an option carries `built_from: {requirements_digest: "sha256:..."}`; a cost line carries `priced_against: {option_digest: "sha256:..."}`; a package carries `signed_against: {requirements_digest, option_digest, cost_digest}`. A mismatch is STALE.

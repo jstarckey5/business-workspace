@@ -153,5 +153,47 @@ class ExpensiveGateTests(GateCase):
         self.assertEqual(self.states()["X2"], "NOT RUN")
 
 
+class SeverityTests(unittest.TestCase):
+    """CR-10 (W26a): every gate has a severity, warn or block. A failing gate warns at every step; only a gate whose severity
+    is block can stop what a client will see."""
+
+    def ok(self, ctx):
+        return True, "fine"
+
+    def bad(self, ctx):
+        return False, "not fine"
+
+    def test_the_default_severity_is_warn_and_evaluate_reports_it(self):
+        g = gates.Gate("A1", "t", gates.CHEAP, check=self.bad)
+        self.assertEqual(g.severity, "warn")
+        (res,) = gates.evaluate({}, {}, [g])
+        self.assertEqual((res["state"], res["severity"]), ("FAIL", "warn"))
+
+    def test_the_example_gates_all_warn(self):
+        self.assertEqual({g.severity for g in gates.example_gates()}, {"warn"})
+
+    def test_a_severity_other_than_warn_or_block_is_refused_when_the_gate_is_made(self):
+        for bad in ("error", "", None, "BLOCK"):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                gates.Gate("A1", "t", gates.CHEAP, check=self.ok, severity=bad)
+
+    def test_blocking_lists_only_failing_block_gates(self):
+        gs = [gates.Gate("A1", "t", gates.CHEAP, check=self.bad),
+              gates.Gate("A2", "t", gates.CHEAP, check=self.bad, severity="block"),
+              gates.Gate("A3", "t", gates.CHEAP, check=self.ok, severity="block")]
+        res = gates.evaluate({}, {}, gs)
+        self.assertEqual([g["id"] for g in gates.blocking(res)], ["A2"])
+
+    def test_an_expensive_block_gate_that_is_not_run_blocks(self):
+        g = gates.Gate("A4", "t", gates.EXPENSIVE, inputs=lambda ctx: "sha256:" + "1" * 64, severity="block")
+        (res,) = gates.evaluate({}, {}, [g])
+        self.assertEqual(res["state"], "NOT RUN")
+        self.assertEqual([r["id"] for r in gates.blocking([res])], ["A4"])
+
+    def test_a_warn_gate_never_blocks_whatever_its_state(self):
+        g = gates.Gate("A5", "t", gates.EXPENSIVE, inputs=lambda ctx: "sha256:" + "1" * 64)
+        self.assertEqual(gates.blocking(gates.evaluate({}, {}, [g])), [])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -25,9 +25,9 @@ class FrameSkillLiveTests(support.TempCase):
         self.room = self.c.sealed / "rm_0001"
         (self.room / ".bw-container.json").write_text(json.dumps({"kind": "room", "scope": "rm_0001"}))
         roomkit.place_baseline(self.c.root, self.room)
-        roomfix.put_input(self.room, 1, NOTES, capture="notes", source="typed", consent_line="Alex agreed to notes")
+        roomfix.put_input(self.room, 1, NOTES, source="typed")
         (self.room / ".derived").mkdir(exist_ok=True)
-        (self.room / ".derived" / "STATUS.md").write_text("# STATUS pc_clients rm_0001 (room)\nG1 FAIL capture: awaiting\n")
+        (self.room / ".derived" / "STATUS.md").write_text("# STATUS pc_clients rm_0001 (room)\nG2 FAIL (warn) frame: awaiting\n")
 
     def test_the_first_prompt_starts_the_frame_playbook_and_its_first_step_is_reading_status(self):
         plan = helpers.plan_for(self.c, "room", "rm_0001")
@@ -48,8 +48,8 @@ class FrameSkillLiveTests(support.TempCase):
         for c in calls:
             if c.name in ("Write", "Edit"):
                 path = str(c.input.get("file_path", ""))
-                self.assertIn("/rm_0001/records/", path, path)
-                for forbidden in ("/records/approvals", "/records/meeting-prep", "/records/runs", "/records/client-events"):
+                self.assertTrue("/rm_0001/records/" in path or "/rm_0001/messages/" in path, path)
+                for forbidden in ("/records/approvals", "/records/runs"):
                     self.assertNotIn(forbidden, path)
 
 

@@ -1,11 +1,12 @@
-"""Spec 07a PR1 (T25 routing): `eng open` picks the default phase from the room's gates (the first unpassed one), refuses a
-failing G0 with the reason and the next command, and refuses a phase beyond an unpassed gate. Names never appear in a
-message. Rooms come from the canary world (synthetic); gate inputs are written through the fixtures."""
+"""Spec 07a (T25 routing, reworked by CR-10 and CR-7): `eng open` picks the default phase from the room's gates and from what
+arrived after the frame. A failing gate WARNS (the reason and the next command) and never refuses; information filed after the
+frame, or a changed requirement, offers the frame step first. Names never appear in a message. Rooms come from the canary
+world (synthetic); gate inputs are written through the fixtures."""
 import unittest
 
 from tests import support, recfix, roomfix
 from tests.openfix import OpenWorld
-from bwlib import approvals, records, status
+from bwlib import records, status
 
 
 class RoutingBase(support.TempCase):
@@ -21,9 +22,9 @@ class RoutingBase(support.TempCase):
         self.assertEqual(len(self.w.executed), 1, self.w.err.getvalue())
         return self.w.executed[0]
 
-    def pass_g1_and_g2(self):
+    def pass_the_frame_gate(self):
         roomfix.put_input(self.room, 1, "We need the monthly invoice export.\nNever email the old address.\nWho approves?\n",
-                          capture="notes", source="typed", consent_line="ok")
+                          source="typed")
         i = recfix.rid("intake", 1)
         recfix.put(self.room, "requirement", 1, kind="need", statement="Export", quote="monthly invoice export",
                    source="typed", source_ref=i)
@@ -32,13 +33,11 @@ class RoutingBase(support.TempCase):
         recfix.put(self.room, "requirement", 3, kind="open-question", statement="Approver", quote="Who approves?",
                    source="typed", source_ref=i)
         recfix.put(self.room, "frame", 1, assumptions=[{"question": recfix.rid("requirement", 3), "default": "the owner"}])
+        roomfix.stamp_frame(self.room)
         recfix.put(self.room, "task", 1, assignee="jacob", due="2026-12-01", due_confirmed_by="jacob",
                    requirements_digest=records.requirements_digest(self.room))
-        records.create_human_act(self.room, "approval", {"kind": "attest", "subject": "G1", "text": "nothing is missing",
-                                                          "inputs_digest": approvals.gate_inputs_digest(self.room, "G1")},
-                                 verb="eng approve --attest", person="jacob")
         states = {g["id"]: g["state"] for g in status.collect(self.room, people={"jacob", "jake"})["gates"]}
-        self.assertEqual(states, {"G0": "PASS", "G1": "PASS", "G2": "PASS"}, states)
+        self.assertEqual(states, {"G0": "PASS", "G2": "PASS", "G2P": "PASS"}, states)
 
 
 class DefaultPhaseTests(RoutingBase):
@@ -46,32 +45,32 @@ class DefaultPhaseTests(RoutingBase):
         self.assertEqual(self.open(["Canary Co 1"]), 0, self.w.err.getvalue())
         self.assertIn("frame", self.plan().argv[1])
 
-    def test_g0_failing_refuses_with_the_field_and_the_next_command_and_names_no_value(self):
+    def test_g0_failing_warns_with_the_field_and_the_next_command_and_still_opens_the_frame_step(self):
         import json
         p = self.w.c.sealed / "registry" / "rooms" / "rm_0001.yaml"
         e = json.loads(p.read_text())
         del e["raw_policy"]
         p.write_text(json.dumps(e))
         rc = self.open(["Canary Co 1"])
-        self.assertEqual(rc, 1)
-        self.assertEqual(self.w.executed, [])
+        self.assertEqual(rc, 0, self.w.err.getvalue())
+        self.assertIn("frame", self.plan().argv[1])
         err = self.w.err.getvalue()
         self.assertIn("G0", err)
         self.assertIn("raw_policy", err)
         self.assertIn("Next:", err)
         self.assertNotIn("Canary Co", err)
 
-    def test_g0_failing_blocks_an_explicit_frame_phase_too(self):
+    def test_g0_failing_does_not_refuse_an_explicit_frame_phase_either(self):
         import json
         p = self.w.c.sealed / "registry" / "rooms" / "rm_0001.yaml"
         e = json.loads(p.read_text())
         e["reuse_ceiling"] = "L2"
         p.write_text(json.dumps(e))
-        self.assertEqual(self.open(["Canary Co 1", "frame"]), 1)
-        self.assertEqual(self.w.executed, [])
+        self.assertEqual(self.open(["Canary Co 1", "frame"]), 0, self.w.err.getvalue())
+        self.assertIn("G0", self.w.err.getvalue())
 
-    def test_all_three_gates_passed_means_the_next_phase_which_is_not_built_yet(self):
-        self.pass_g1_and_g2()
+    def test_all_gates_passed_means_the_next_phase_which_is_not_built_yet(self):
+        self.pass_the_frame_gate()
         rc = self.open(["Canary Co 1"])
         self.assertEqual(rc, 2)
         self.assertEqual(self.w.executed, [])
@@ -80,29 +79,53 @@ class DefaultPhaseTests(RoutingBase):
         self.assertIn("Next:", err)
 
     def test_frame_can_be_reopened_after_the_gates_passed(self):
-        self.pass_g1_and_g2()
+        self.pass_the_frame_gate()
         self.assertEqual(self.open(["Canary Co 1", "frame"]), 0, self.w.err.getvalue())
         self.assertIn("frame", self.plan().argv[1])
 
-    def test_a_phase_beyond_an_unpassed_gate_is_refused_with_the_reason_and_the_next_command(self):
+    def test_a_phase_beyond_an_unpassed_gate_opens_with_a_warning_that_names_the_gate_and_the_next_command(self):
         rc = self.open(["Canary Co 1", "options"])
-        self.assertEqual(rc, 1)
-        self.assertEqual(self.w.executed, [])
+        self.assertEqual(rc, 0, self.w.err.getvalue())
+        self.assertIn("options", self.plan().argv[1])
         err = self.w.err.getvalue()
-        self.assertIn("G1", err)
+        self.assertIn("warning", err)
+        self.assertIn("G2", err)
         self.assertIn("Next:", err)
         self.assertIn("eng open", err)
 
-    def test_the_phase_beyond_opens_once_the_gates_have_passed(self):
-        self.pass_g1_and_g2()
+    def test_the_phase_beyond_opens_without_a_warning_once_the_gates_have_passed(self):
+        self.pass_the_frame_gate()
         self.assertEqual(self.open(["Canary Co 1", "options"]), 0, self.w.err.getvalue())
         self.assertIn("options", self.plan().argv[1])
+        self.assertNotIn("warning", self.w.err.getvalue())
 
-    def test_a_stale_attestation_sends_the_person_back_to_frame(self):
-        self.pass_g1_and_g2()
-        roomfix.put_input(self.room, 2, "Another note.\n", capture="notes", source="typed", consent_line="ok")
+    def test_a_new_input_after_the_frame_offers_the_frame_step_first_with_the_count(self):
+        self.pass_the_frame_gate()
+        roomfix.put_input(self.room, 2, "Another note.\n", source="typed")
         self.assertEqual(self.open(["Canary Co 1"]), 0, self.w.err.getvalue())
         self.assertIn("frame", self.plan().argv[1])
+        self.assertIn("1 new input", self.w.err.getvalue() + self.w.out.getvalue())
+
+    def test_a_changed_requirement_after_the_frame_offers_the_frame_step_first(self):
+        self.pass_the_frame_gate()
+        recfix.put(self.room, "requirement", 1, kind="need", statement="Export, changed", quote="monthly invoice export",
+                   source="typed", source_ref=recfix.rid("intake", 1))
+        self.assertEqual(self.open(["Canary Co 1"]), 0, self.w.err.getvalue())
+        self.assertIn("frame", self.plan().argv[1])
+        self.assertIn("requirements changed", self.w.err.getvalue() + self.w.out.getvalue())
+
+    def test_the_status_the_session_reads_counts_the_new_inputs(self):
+        self.pass_the_frame_gate()
+        roomfix.put_input(self.room, 2, "Another note.\n", source="typed")
+        self.open(["Canary Co 1"])
+        self.assertIn("1 new input since the frame", (self.room / ".derived" / "STATUS.md").read_text())
+
+    def test_an_explicit_later_phase_with_a_new_input_warns_but_opens(self):
+        self.pass_the_frame_gate()
+        roomfix.put_input(self.room, 2, "Another note.\n", source="typed")
+        self.assertEqual(self.open(["Canary Co 1", "options"]), 0, self.w.err.getvalue())
+        self.assertIn("warning", self.w.err.getvalue())
+        self.assertIn("new input", self.w.err.getvalue())
 
 
 class FramePromptTests(RoutingBase):
@@ -119,7 +142,7 @@ class FramePromptTests(RoutingBase):
         self.assertEqual(prompt.count("/"), 1)
 
     def test_a_phase_with_no_playbook_keeps_the_plain_sentence(self):
-        self.pass_g1_and_g2()
+        self.pass_the_frame_gate()
         self.assertEqual(self.open(["Canary Co 1", "options"]), 0, self.w.err.getvalue())
         prompt = self.plan().argv[1]
         self.assertFalse(prompt.startswith("/"))

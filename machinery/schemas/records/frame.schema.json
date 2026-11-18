@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "frame",
-  "description": "The frame playbook's structured output for one room (stakeholders, dimensions with a stopping rule, assumptions, falsification list, lens answers). Written by a room session; client text lives here, so a card or STATUS never prints it.",
+  "description": "The frame playbook's structured output for one room (stakeholders, dimensions with a stopping rule, assumptions, falsification list, lens answers), the tagged gaps (CR-8), the requirements digest and the filed-input manifest it was built from (CR-7). Written by a room session; client text lives here, so a card or STATUS never prints it.",
   "type": "object",
   "required": [
     "id",
@@ -12,7 +12,10 @@
     "assumptions",
     "falsification",
     "declared_lenses",
-    "lens_answers"
+    "lens_answers",
+    "gaps",
+    "inputs",
+    "requirements_digest"
   ],
   "additionalProperties": false,
   "properties": {
@@ -169,6 +172,56 @@
           }
         }
       }
+    },
+    "gaps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "what",
+          "tag",
+          "default",
+          "state"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^gp_[0-9a-f]{8}$"
+          },
+          "what": {
+            "type": "string"
+          },
+          "tag": {
+            "enum": [
+              "ask-client",
+              "find-ourselves",
+              "assume"
+            ]
+          },
+          "default": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "open",
+              "resolved"
+            ]
+          }
+        }
+      }
+    },
+    "inputs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^in_[0-9a-f]{8}$"
+      }
+    },
+    "requirements_digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
     }
   }
 }

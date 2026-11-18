@@ -275,7 +275,8 @@ def collect(root, kind=None, *, today=None, people=None, author_check=None, gate
              for t, recs in loaded[0].items()}
     facts = {"info": info, "kind": info.kind, "today": today.isoformat(), "work": {}, "unconfirmed": [],
              "stale_plan": [], "cycles": [], "findings": [], "open_questions": [], "stages": {}, "drafts": {},
-             "send_log": 0, "gates": [], "triaged": {}, "approvals": [], "consent": None, "followups": [],
+             "send_log": 0, "gates": [], "late": {"frame": None, "new_inputs": 0, "frame_stale": False, "stale": []},
+             "triaged": {}, "approvals": [], "consent": None, "followups": [],
              "record_counts": {t: len(recs) for t, recs in sorted(valid.items()) if recs},
              "validation": {lvl: sum(1 for p in problems if p.level == lvl) for lvl in ("error", "warn", "stale")}}
 
@@ -316,6 +317,7 @@ def collect(root, kind=None, *, today=None, people=None, author_check=None, gate
                 registry_error = "no registry entry is readable beside this room (the sealed repo's registry/rooms)"
         except rooms.RoomError as e:
             registry, registry_error = None, str(e)
+        facts["late"] = roomgates.late_info(valid["frame"], valid["intake"], digest)   # CR-7: what arrived after the frame
         ctx = {"stale_plan": facts["stale_plan"], "cycles": facts["cycles"], "requirements_digest": digest,
                "root": root, "records": valid, "people": people, "approvals": facts["approvals"],
                "registry": registry, "registry_error": registry_error}
@@ -373,6 +375,7 @@ def counts(facts):
         "stages": dict(sorted(facts["stages"].items())),
         "drafts": dict(facts["drafts"]),
         "gates": {g["id"]: g["state"] for g in facts["gates"]},
+        "new_inputs": facts["late"]["new_inputs"],
         "approvals_stale": sum(1 for a in facts["approvals"] if a["state"] in ("STALE", "EXPIRED")),
         "followups_due": len(facts["followups"]),
         "consent_flags": sum(len(facts["consent"][k]) for k in ("missing", "suppressed", "relisted", "unknown",
@@ -422,7 +425,17 @@ def render(facts, *, person=None, freshness=None, digest=None, review=(), limit=
     if kind == "room":
         L.append("## GATES (recomputed now, never stored)")
         for g in facts["gates"]:
-            L.append("  %s %s %s: %s" % (g["id"], g["state"], g["title"], g["note"]))
+            # CR-10: a failing gate says whether it only warns or blocks what the client will see
+            L.append("  %s %s%s %s: %s" % (g["id"], g["state"], "" if g["state"] == "PASS" else " (%s)" % g["severity"],
+                                          g["title"], g["note"]))
+        late = facts["late"]
+        if late["new_inputs"]:
+            L.append("  %d new input%s since the frame. Next: eng open <alias> frame"
+                     % (late["new_inputs"], "" if late["new_inputs"] == 1 else "s"))
+        if late["frame_stale"]:
+            L.append("  The frame is STALE: the requirements changed since it was written. Next: eng open <alias> frame")
+        if late["stale"]:
+            L.append("  STALE until framed again: %s. Next: eng open <alias> frame" % ", ".join(late["stale"]))
     L.append("## OVERDUE")
     over = [(p, b["overdue"]) for p, b in sorted(work.items()) if b["overdue"]]
     if not over:
@@ -564,6 +577,8 @@ def board_line(label, kind, c):
                   "cycles %d" % c["cycles"], "unconfirmed due %d" % c["unconfirmed_due"]]
         if c["gates"]:
             parts.append("gates " + ", ".join("%s %s" % kv for kv in sorted(c["gates"].items())))
+        if c.get("new_inputs"):
+            parts.append("new inputs since the frame %d" % c["new_inputs"])
         if c["approvals_stale"]:
             parts.append("approvals stale %d" % c["approvals_stale"])
     if kind == "crm" and c["stages"]:

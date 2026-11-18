@@ -28,10 +28,9 @@ TYPES = {
     "requirement": dict(prefix="rq", dir="records/requirements", kinds=("room",), human_act=False),
     "task": dict(prefix="tk", dir="records/tasks", kinds=("room",), human_act=False),
     "handoff": dict(prefix="ho", dir="records/handoffs", kinds=("room", "crm", "outreach"), human_act=False),
-    # the consent record is a human act: only `eng intake --prep` at a terminal creates it (07a; T18), so a session cannot
-    # forge the notice that a later transcript is filed against
-    "meeting-prep": dict(prefix="mp", dir="records/meeting-prep", kinds=("room",), human_act=True,
-                         verbs=("eng intake --prep",)),
+    # an ordinary note about one meeting (who, how captured). CR-4: it has no consent role and no gate reads it; recording
+    # consent is noted only at `eng approve` (its record shape is open, specs/NEXT.md N-CR4-1)
+    "meeting-prep": dict(prefix="mp", dir="records/meeting-prep", kinds=("room",), human_act=False),
     # the frame playbook's structured output; client text lives in it, so cards and STATUS never print it
     "frame": dict(prefix="fr", dir="records/frames", kinds=("room",), human_act=False),
     "approval": dict(prefix="ap", dir="records/approvals", kinds=("room",), human_act=True,
@@ -40,6 +39,9 @@ TYPES = {
     "run": dict(prefix="rn", dir="records/runs", kinds=("room",), human_act=True, verbs=("runner",)),
     # provenance of filed material: a plain record, NOT a human act; written only by `eng intake` (internal)
     "intake": dict(prefix="in", dir="inputs/provenance", kinds=("room", "outreach"), human_act=False, internal=True),
+    # a draft client message at any step (CR-17): typed fields; the body is `messages/<id>.md`. A person reviews and sends it; no
+    # record here can say it was sent (the `sent` act is a human-act record, spec 07c)
+    "message": dict(prefix="ms", dir="messages", kinds=("room",), human_act=False, body_ext=(".md",)),
     "finding": dict(prefix="fd", dir="records/findings", kinds=("room",), human_act=False),
     "triage": dict(prefix="tr", dir="records/triage", kinds=("room",), human_act=False),
     "contact": dict(prefix="ct", dir="contacts", kinds=("crm",), human_act=False),
@@ -319,12 +321,6 @@ def validate(root, kind, people=None, author_of=None, session_emails=None, loade
     if "intake" in recs:
         for rid, r in recs["intake"].items():
             where = rel("intake", rid)
-            if r["kind"] in ("none", "failed"):      # a meeting with no captured material: visible, but no file
-                if not r.get("meeting"):
-                    problems.append(Problem("error", where, "a meeting capture record needs the meeting id"))
-                if any(k in r for k in ("stored_as", "sha256", "size", "original_name")):
-                    problems.append(Problem("error", where, "a meeting with no captured material carries no file"))
-                continue
             for f in ("sha256", "size", "original_name", "stored_as"):
                 if f not in r:
                     problems.append(Problem("error", where, "a filed input needs %s" % f))
@@ -380,6 +376,11 @@ def validate(root, kind, people=None, author_of=None, session_emails=None, loade
                     problems.append(Problem("warn", where, "a declared lens has no answer"))
             if set(answers) - set(fr["declared_lenses"]):
                 problems.append(Problem("warn", where, "a lens answer exists for a lens that was not declared"))
+            ids = [g["id"] for g in fr["gaps"]]
+            if len(ids) != len(set(ids)):
+                problems.append(Problem("error", where, "two gaps in one frame share an id", blocks=False))
+            if any(i not in recs["intake"] for i in fr["inputs"]):
+                problems.append(Problem("warn", where, "the frame's input manifest lists an input that is not filed", blocks=False))
             for a in fr["assumptions"]:
                 q = recs["requirement"].get(a["question"])
                 if q is None:
@@ -388,6 +389,15 @@ def validate(root, kind, people=None, author_of=None, session_emails=None, loade
                 elif q["kind"] != "open-question":
                     problems.append(Problem("error", where, "an assumption must point at an open-question requirement",
                                             blocks=False))
+        gap_ids = {g["id"] for fr in recs["frame"].values() for g in fr["gaps"]}
+        for mid, m in recs["message"].items():
+            where = rel("message", mid)
+            if m["body_file"] != "messages/%s.md" % mid:
+                problems.append(Problem("error", where, "body_file must be messages/<this id>.md"))
+            elif not (Path(root) / m["body_file"]).is_file():
+                problems.append(Problem("warn", where, "the draft message has no body file yet", blocks=False))
+            if any(g not in gap_ids for g in m.get("gaps", [])):
+                problems.append(Problem("error", where, "a message names a gap that no frame holds", blocks=False))
         by_finding = {}
         for tid, t in recs["triage"].items():
             if t["finding"] not in recs["finding"]:

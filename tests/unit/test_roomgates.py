@@ -1,16 +1,15 @@
-"""Spec 07a PR1: the real gates G0 (setup), G1 (capture) and G2 (frame), recomputed on every call, with planted defects
-(T6a/T6b-style for the gates this spec owns), the G1 attestation bound to the input manifest, and default-phase routing
-(T25: "the default phase is the first unpassed gate").
+"""Spec 07a: the real gates G0 (setup) and G2 (the one frame gate: capture and frame are ONE step, CR-8; the G1 capture
+attestation is gone, CR-3), the client-playback gate G2P (the one that BLOCKS, CR-10), the late-information path (CR-7) and
+default-phase routing (T25), recomputed on every call, with planted defects.
 
 Rooms come from the real `roomnew.create` (names generated per run); records are written through tests/recfix.
 """
 import hashlib
-import io
 import json
 import unittest
 
-from tests import support, recfix, roomfix, approvefix as fx
-from bwlib import approvals, approve, clock, gates, records, rooms, roomgates, status
+from tests import support, recfix, roomfix
+from bwlib import approvals, gates, records, rooms, roomgates, status
 
 PEOPLE = {"jacob", "jake"}
 NOTES = ("We need the monthly invoice export to land in the shared drive.\n"
@@ -28,19 +27,14 @@ class GateCase(support.TempCase):
         f = status.collect(self.room, people=PEOPLE, **kw)
         return {g["id"]: g for g in f["gates"]}
 
-    def attest_g1(self, text="nothing else is missing"):
-        digest = approvals.gate_inputs_digest(self.room, "G1")
-        return records.create_human_act(self.room, "approval", {"kind": "attest", "subject": "G1", "text": text,
-                                                                  "inputs_digest": digest},
-                                        verb="eng approve --attest", person="jacob")
-
     def good_capture(self):
-        return roomfix.put_input(self.room, 1, NOTES, capture="notes", source="typed", consent_line="Alex agreed to notes")
+        return roomfix.put_input(self.room, 1, NOTES, source="typed")
 
     def refresh_plan(self):
         """Re-stamp the task after the requirements changed (otherwise the plan is stale, which is its own test)."""
         recfix.put(self.room, "task", 1, assignee="jacob", due="2026-12-01", due_confirmed_by="jacob",
                    requirements_digest=records.requirements_digest(self.room))
+        roomfix.stamp_frame(self.room)
 
     def good_frame(self, rid_in=None):
         """A requirement set and a frame that satisfy G2, with tasks that carry a confirmed due date."""
@@ -52,6 +46,7 @@ class GateCase(support.TempCase):
         recfix.put(self.room, "requirement", 3, kind="open-question", statement="Who approves the export",
                    quote="Who approves the export?", source="typed", source_ref=rid_in + ":3")
         recfix.put(self.room, "frame", 1, assumptions=[{"question": recfix.rid("requirement", 3), "default": "the owner approves"}])
+        roomfix.stamp_frame(self.room)
         digest = records.requirements_digest(self.room)
         recfix.put(self.room, "task", 1, assignee="jacob", due="2026-12-01", due_confirmed_by="jacob",
                    requirements_digest=digest)
@@ -115,164 +110,6 @@ class G0Tests(GateCase):
         self.assertEqual(self.states()["G0"]["state"], "FAIL")
 
 
-class G1Tests(GateCase):
-    def test_no_input_at_all_fails(self):
-        self.assertEqual(self.states()["G1"]["state"], "FAIL")
-
-    def test_captured_notes_without_an_attestation_fail_and_name_the_command(self):
-        self.good_capture()
-        g = self.states()["G1"]
-        self.assertEqual(g["state"], "FAIL")
-        self.assertIn("eng approve --attest G1", g["note"])
-
-    def test_notes_and_a_current_attestation_pass(self):
-        self.good_capture()
-        self.attest_g1()
-        self.assertEqual(self.states()["G1"]["state"], "PASS")
-
-    def test_a_new_input_makes_the_attestation_stale_and_g1_fails_again(self):
-        self.good_capture()
-        self.attest_g1()
-        roomfix.put_input(self.room, 2, "A later note.\n", capture="notes", source="typed", consent_line="Alex agreed")
-        g = self.states()["G1"]
-        self.assertEqual(g["state"], "FAIL")
-        self.assertIn("STALE", g["note"])
-
-    def test_a_transcript_with_no_consent_record_fails_even_with_an_attestation(self):
-        roomfix.put_input(self.room, 1, "00:01 hello\n", name="call.txt", capture="transcript", source="asr")
-        self.attest_g1()
-        g = self.states()["G1"]
-        self.assertEqual(g["state"], "FAIL")
-        self.assertIn("consent", g["note"])
-
-    def test_a_transcript_with_a_complete_meeting_prep_passes(self):
-        mp = roomfix.put_prep(self.room, 1, meeting="kickoff", capture_method="transcript")
-        roomfix.put_input(self.room, 1, "00:01 hello\n", name="call.txt", capture="transcript", source="asr",
-                          meeting="kickoff", consent_prep=recfix.rid("meeting-prep", 1))
-        self.attest_g1()
-        self.assertEqual(self.states()["G1"]["state"], "PASS", self.states()["G1"])
-
-    def test_a_transcript_whose_prep_is_incomplete_fails(self):
-        for field, bad in (("notice_written", False), ("notice_spoken_logged", False), ("auto_capture_off", False),
-                           ("participants", []), ("recording_declined", True), ("objection_handling", "")):
-            for n in (1,):
-                import shutil
-                shutil.rmtree(self.room / "records" / "meeting-prep", ignore_errors=True)
-                shutil.rmtree(self.room / "inputs", ignore_errors=True)
-                roomfix.put_prep(self.room, 1, meeting="kickoff", capture_method="transcript", **{field: bad})
-                roomfix.put_input(self.room, 1, "00:01 hello\n", name="call.txt", capture="transcript", source="asr",
-                                  meeting="kickoff", consent_prep=recfix.rid("meeting-prep", 1))
-                self.attest_g1()
-                self.assertEqual(self.states()["G1"]["state"], "FAIL", field)
-
-    def test_notes_need_a_consent_line_either_on_the_input_or_in_the_prep(self):
-        roomfix.put_input(self.room, 1, NOTES, capture="notes", source="typed")
-        self.attest_g1()
-        self.assertEqual(self.states()["G1"]["state"], "FAIL")
-        import shutil
-        shutil.rmtree(self.room / "inputs")
-        shutil.rmtree(self.room / "records" / "intake", ignore_errors=True)
-        roomfix.put_prep(self.room, 1, meeting="kickoff", capture_method="notes", consent_line="Alex agreed")
-        roomfix.put_input(self.room, 1, NOTES, capture="notes", source="typed", meeting="kickoff",
-                          consent_prep=recfix.rid("meeting-prep", 1))
-        self.attest_g1()
-        self.assertEqual(self.states()["G1"]["state"], "PASS", self.states()["G1"])
-
-    def test_a_meeting_with_no_capture_outcome_is_an_unexplained_gap(self):
-        self.good_capture()
-        roomfix.put_prep(self.room, 1, meeting="second call")
-        self.attest_g1()
-        g = self.states()["G1"]
-        self.assertEqual(g["state"], "FAIL")
-        self.assertIn("meeting", g["note"])
-
-    def test_a_meeting_recorded_as_failed_is_an_explained_gap_and_is_counted_in_the_note(self):
-        self.good_capture()
-        roomfix.put_prep(self.room, 1, meeting="second call")
-        rec = {"id": recfix.rid("intake", 2), "created": "2026-11-01", "person": "jacob", "kind": "failed",
-               "meeting": "second call"}
-        recfix.put(self.room, "intake", 2, rec=rec)
-        self.attest_g1()
-        g = self.states()["G1"]
-        self.assertEqual(g["state"], "PASS", g)
-        self.assertIn("no captured material", g["note"])
-
-    def test_g1_is_a_cheap_gate_recomputed_every_time(self):
-        self.good_capture()
-        self.attest_g1()
-        self.assertEqual(self.states()["G1"]["state"], "PASS")
-        (self.room / "records" / "intake").mkdir(exist_ok=True)
-        import shutil
-        shutil.rmtree(self.room / "inputs" / "provenance")
-        self.assertEqual(self.states()["G1"]["state"], "FAIL")
-
-    def test_the_g1_digest_is_registered_for_the_attest_form_and_changes_with_the_manifest(self):
-        self.assertIn("G1", approvals.GATE_INPUTS)
-        d0 = approvals.gate_inputs_digest(self.room, "G1")
-        self.good_capture()
-        d1 = approvals.gate_inputs_digest(self.room, "G1")
-        roomfix.put_prep(self.room, 1)
-        d2 = approvals.gate_inputs_digest(self.room, "G1")
-        self.assertEqual(len({d0, d1, d2}), 3)
-        self.assertEqual(d2, approvals.gate_inputs_digest(self.room, "G1"))
-
-    def test_attestation_state_is_stale_in_the_approvals_list_after_a_new_input(self):
-        self.good_capture()
-        self.attest_g1()
-        roomfix.put_input(self.room, 2, "More.\n", capture="notes", source="typed", consent_line="ok")
-        ev = approvals.evaluate(self.room)
-        self.assertEqual([e["state"] for e in ev if e["subject"] == "G1"], ["STALE"])
-
-
-class G1AttestVerbTests(GateCase):
-    """The real `eng approve --attest G1` verb (fake sentinel, process table and terminal; the person types the digest)."""
-
-    def run_verb(self, answers):
-        out, err = io.StringIO(), io.StringIO()
-        tty = fx.FakeTty(answers)
-        table = {4242: (4000, "Python"), 4000: (3000, "zsh"), 3000: (1, "Terminal")}
-        deps = approve.Deps(root=self.w.root, sentinel=lambda: (True, 0, "PROCEED"), table=lambda: table, pid=4242,
-                            open_tty=lambda: tty, fetch=None, out=out, err=err, env=self.w.env, git=support.GIT)
-        rc = approve.run(["--to", str(self.room), "--attest", "G1", "nothing else the client mentioned is missing"], deps)
-        return rc, out, err, tty
-
-    def attests(self):
-        return sorted((self.room / "records" / "approvals").glob("ap_*.json"))
-
-    def test_the_verb_binds_the_manifest_digest_and_g1_then_passes(self):
-        self.good_capture()
-        rc, out, err, tty = self.run_verb([fx.digest_prefix()])
-        self.assertEqual(rc, 0, err.getvalue())
-        (p,) = self.attests()
-        rec = json.loads(p.read_text())
-        self.assertEqual((rec["kind"], rec["subject"]), ("attest", "G1"))
-        self.assertEqual(rec["inputs_digest"], approvals.gate_inputs_digest(self.room, "G1"))
-        self.assertEqual(rec["provenance"]["person"], "jacob")
-        self.assertEqual(self.states()["G1"]["state"], "PASS")
-
-    def test_a_wrong_challenge_writes_nothing_and_g1_stays_failing(self):
-        self.good_capture()
-        rc, out, err, tty = self.run_verb(["nope"])
-        self.assertNotEqual(rc, 0)
-        self.assertEqual(self.attests(), [])
-        self.assertEqual(self.states()["G1"]["state"], "FAIL")
-
-    def test_a_new_input_after_the_verb_sends_g1_back_to_stale(self):
-        self.good_capture()
-        self.assertEqual(self.run_verb([fx.digest_prefix()])[0], 0)
-        roomfix.put_input(self.room, 2, "A later note.\n", capture="notes", source="typed", consent_line="ok")
-        g = self.states()["G1"]
-        self.assertEqual(g["state"], "FAIL")
-        self.assertIn("STALE", g["note"])
-
-    def test_the_verb_shows_the_statement_and_never_records_a_session_made_file(self):
-        self.good_capture()
-        rc, out, err, tty = self.run_verb([fx.digest_prefix()])
-        shown = "\n".join(tty.shown)
-        self.assertIn("Attest gate G1", shown)
-        self.assertIn("Digest: sha256:", shown)
-
-
 class G2Tests(GateCase):
     def setUp(self):
         super().setUp()
@@ -332,7 +169,7 @@ class G2Tests(GateCase):
 
     def test_a_diagram_node_reference_passes_without_a_quote(self):
         diagram = "# Workflow\n## Nodes\nn1: Receive invoice\nn2: Approve\n## Edges\nn1 -> n2\n"
-        roomfix.put_input(self.room, 2, diagram, name="flow.md", kind="diagram", capture="document", source="document",
+        roomfix.put_input(self.room, 2, diagram, name="flow.md", kind="diagram", source="document",
                           stored_as="inputs/diagrams/%s.md" % recfix.rid("intake", 2))
         recfix.put(self.room, "requirement", 4, rec={"id": recfix.rid("requirement", 4), "created": "2026-11-01",
                                                      "kind": "commitment", "statement": "Invoices are approved before filing",
@@ -342,7 +179,7 @@ class G2Tests(GateCase):
 
     def test_a_diagram_node_that_does_not_exist_fails(self):
         diagram = "# Workflow\n## Nodes\nn1: Receive invoice\n## Edges\n"
-        roomfix.put_input(self.room, 2, diagram, name="flow.md", kind="diagram", capture="document", source="document",
+        roomfix.put_input(self.room, 2, diagram, name="flow.md", kind="diagram", source="document",
                           stored_as="inputs/diagrams/%s.md" % recfix.rid("intake", 2))
         recfix.put(self.room, "requirement", 4, rec={"id": recfix.rid("requirement", 4), "created": "2026-11-01",
                                                      "kind": "commitment", "statement": "x", "source": "document",
@@ -351,7 +188,7 @@ class G2Tests(GateCase):
 
     def test_an_invented_text_quote_for_a_diagram_derived_requirement_fails(self):
         diagram = "# Workflow\n## Nodes\nn1: Receive invoice\n## Edges\n"
-        roomfix.put_input(self.room, 2, diagram, name="flow.md", kind="diagram", capture="document", source="document",
+        roomfix.put_input(self.room, 2, diagram, name="flow.md", kind="diagram", source="document",
                           stored_as="inputs/diagrams/%s.md" % recfix.rid("intake", 2))
         recfix.put(self.room, "requirement", 4, rec={"id": recfix.rid("requirement", 4), "created": "2026-11-01",
                                                      "kind": "commitment", "statement": "x", "quote": "Receive invoice",
@@ -416,8 +253,7 @@ class G2Tests(GateCase):
 
     def test_a_span_that_is_only_blank_lines_fails(self):
         path = self.room / "inputs" / (recfix.rid("intake", 1) + ".md")
-        roomfix.put_input(self.room, 1, path.read_text() + "\n\n", capture="notes", source="typed",
-                          consent_line="Alex agreed to notes")
+        roomfix.put_input(self.room, 1, path.read_text() + "\n\n", source="typed")
         self.personal(self.span_hash(""), start=4, end=5)
         self.assertEqual(self.states()["G2"]["state"], "FAIL")
 
@@ -426,7 +262,7 @@ class G2Tests(GateCase):
         self.assertEqual(self.states()["G2"]["state"], "PASS")
         path = self.room / "inputs" / (recfix.rid("intake", 1) + ".md")
         text = path.read_text().replace("Never email invoices to the old address.", "NEVER   email invoices to the old ADDRESS.")
-        roomfix.put_input(self.room, 1, text, capture="notes", source="typed", consent_line="Alex agreed to notes")
+        roomfix.put_input(self.room, 1, text, source="typed")
         self.assertEqual(self.states()["G2"]["state"], "PASS", self.states()["G2"])
 
     def test_an_input_changed_after_filing_fails_even_when_the_span_still_hashes(self):
@@ -533,41 +369,294 @@ class G2Tests(GateCase):
         self.assertNotIn(recfix.CANARY, self.states()["G2"]["note"])
 
 
-class DefaultPhaseTests(unittest.TestCase):
-    def phase(self, g0="PASS", g1="PASS", g2="PASS"):
-        return roomgates.default_phase({"G0": g0, "G1": g1, "G2": g2})
+class OneStepFrameTests(GateCase):
+    """CR-8 and CR-3: capture and frame are ONE step with ONE gate; the old G1 and its attestation do not exist."""
 
-    def test_g0_failing_blocks_everything(self):
-        phase, reason = self.phase(g0="FAIL")
-        self.assertIsNone(phase)
+    def test_the_room_has_g0_g2_and_the_playback_gate_and_no_g1(self):
+        self.assertEqual(sorted(self.states()), ["G0", "G2", "G2P"])
+
+    def test_no_attestation_is_needed_or_possible_for_the_frame_gate(self):
+        self.good_capture()
+        self.good_frame()
+        self.assertEqual(self.states()["G2"]["state"], "PASS", self.states()["G2"])
+        self.assertEqual(list((self.room / "records" / "approvals").glob("*.json")), [])
+        self.assertNotIn("G1", approvals.GATE_INPUTS)
+
+    def test_no_filed_input_fails_the_frame_gate(self):
+        g = self.states()["G2"]
+        self.assertEqual(g["state"], "FAIL")
+        self.assertIn("no input", g["note"])
+
+    def test_the_frame_gate_never_asks_about_consent(self):
+        """CR-4: recording consent is noted only at `eng approve`; a transcript-like input with no note is not a problem."""
+        roomfix.put_input(self.room, 1, "00:01 Alex: hello\n00:02 we need an export\n", name="call.txt", source="asr")
+        self.assertNotIn("consent", self.states()["G2"]["note"].lower())
+
+    def test_the_frame_gate_warns_it_does_not_block(self):
+        self.assertEqual(self.states()["G2"]["severity"], "warn")
+        self.assertEqual(self.states()["G0"]["severity"], "warn")
+
+
+class GapTests(GateCase):
+    """CR-8, T30: every gap is tagged; an unresolved gap is a labelled assumption with a default; every ask-client gap is in
+    ONE batched message draft."""
+
+    GP = ["gp_%08x" % n for n in range(1, 5)]
+
+    def setUp(self):
+        super().setUp()
+        self.good_capture()
+        self.good_frame()
+
+    def gaps(self, *gaps):
+        recfix.put(self.room, "frame", 1, assumptions=[{"question": recfix.rid("requirement", 3), "default": "the owner approves"}],
+                   gaps=list(gaps))
+        roomfix.stamp_frame(self.room)
+
+    @staticmethod
+    def gap(n, tag="assume", default="we assume the first of the month", state="open"):
+        return {"id": GapTests.GP[n], "what": "which day the export runs", "tag": tag, "default": default, "state": state}
+
+    def message(self, n, gaps, purpose="questions", **over):
+        rec = recfix.make("message", n, purpose=purpose, gaps=list(gaps), **over)
+        recfix.put(self.room, "message", n, rec=rec)
+        (self.room / "messages").mkdir(exist_ok=True)
+        (self.room / rec["body_file"]).write_text("Hello, a few questions.\n")
+
+    def test_an_assumed_gap_with_a_default_passes(self):
+        self.gaps(self.gap(0))
+        self.assertEqual(self.states()["G2"]["state"], "PASS", self.states()["G2"])
+
+    def test_an_unresolved_gap_without_a_default_fails_because_it_must_become_an_assumption(self):
+        for tag in ("assume", "find-ourselves", "ask-client"):
+            self.gaps(self.gap(0, tag=tag, default="  "))
+            g = self.states()["G2"]
+            self.assertEqual(g["state"], "FAIL", tag)
+            self.assertIn("default", g["note"])
+
+    def test_a_resolved_gap_needs_no_default(self):
+        self.gaps(self.gap(0, tag="find-ourselves", default="", state="resolved"))
+        self.assertEqual(self.states()["G2"]["state"], "PASS", self.states()["G2"])
+
+    def test_an_ask_client_gap_not_in_any_message_draft_fails(self):
+        self.gaps(self.gap(0, tag="ask-client"))
+        g = self.states()["G2"]
+        self.assertEqual(g["state"], "FAIL")
+        self.assertIn("batched", g["note"])
+
+    def test_all_ask_client_gaps_in_one_batched_draft_pass(self):
+        self.gaps(self.gap(0, tag="ask-client"), self.gap(1, tag="ask-client"), self.gap(2, tag="find-ourselves"))
+        self.message(1, [self.GP[0], self.GP[1]])
+        self.assertEqual(self.states()["G2"]["state"], "PASS", self.states()["G2"])
+
+    def test_ask_client_gaps_spread_over_two_drafts_fail_they_are_not_batched(self):
+        self.gaps(self.gap(0, tag="ask-client"), self.gap(1, tag="ask-client"))
+        self.message(1, [self.GP[0]])
+        self.message(2, [self.GP[1]])
+        g = self.states()["G2"]
+        self.assertEqual(g["state"], "FAIL")
+        self.assertIn("batched", g["note"])
+
+    def test_a_draft_that_is_not_about_questions_does_not_cover_an_ask_client_gap(self):
+        self.gaps(self.gap(0, tag="ask-client"))
+        self.message(1, [self.GP[0]], purpose="update")
+        self.assertEqual(self.states()["G2"]["state"], "FAIL")
+
+    def test_a_resolved_ask_client_gap_needs_no_draft(self):
+        self.gaps(self.gap(0, tag="ask-client", state="resolved"))
+        self.assertEqual(self.states()["G2"]["state"], "PASS", self.states()["G2"])
+
+    def test_gap_notes_never_print_the_gap_text(self):
+        self.gaps(dict(self.gap(0, tag="ask-client"), what=recfix.CANARY, default=recfix.CANARY))
+        self.assertNotIn(recfix.CANARY, self.states()["G2"]["note"])
+
+
+class LateInformationTests(GateCase):
+    """CR-7 (the room part): the frame records the requirements digest and the filed-input manifest; a new input or a changed
+    requirement after the frame marks dependent output STALE and `eng status` counts the new inputs."""
+
+    def setUp(self):
+        super().setUp()
+        self.good_capture()
+        self.good_frame()
+
+    def late(self):
+        return status.collect(self.room, people=PEOPLE)["late"]
+
+    def test_a_current_frame_has_no_late_information(self):
+        late = self.late()
+        self.assertEqual((late["new_inputs"], late["frame_stale"]), (0, False))
+        self.assertEqual(late["stale"], [])
+
+    def test_a_new_input_after_the_frame_is_counted_and_makes_the_frame_gate_warn(self):
+        roomfix.put_input(self.room, 2, "A later note: also export credit notes.\n", source="typed")
+        late = self.late()
+        self.assertEqual(late["new_inputs"], 1)
+        self.assertIn("playback", late["stale"])
+        g = self.states()["G2"]
+        self.assertEqual(g["state"], "FAIL")
+        self.assertIn("1 new input", g["note"])
+        self.assertEqual(g["severity"], "warn")
+
+    def test_status_says_n_new_inputs_since_the_frame_with_a_next_command(self):
+        roomfix.put_input(self.room, 2, "More.\n", source="typed")
+        roomfix.put_input(self.room, 3, "Even more.\n", source="typed")
+        text = status.render(status.collect(self.room, people=PEOPLE))
+        self.assertIn("2 new inputs since the frame", text)
+        line = [l for l in text.splitlines() if "new inputs since the frame" in l][0]
+        self.assertIn("Next: eng open <alias> frame", line)
+
+    def test_one_input_reads_singular(self):
+        roomfix.put_input(self.room, 2, "More.\n", source="typed")
+        self.assertIn("1 new input since the frame", status.render(status.collect(self.room, people=PEOPLE)))
+
+    def test_no_line_when_nothing_is_new(self):
+        self.assertNotIn("since the frame", status.render(status.collect(self.room, people=PEOPLE)))
+
+    def test_a_changed_requirement_makes_the_frame_stale_and_the_dependents_stale(self):
+        recfix.put(self.room, "requirement", 1, kind="need", statement="Monthly export, now weekly",
+                   quote="monthly invoice export", source="typed", source_ref=recfix.rid("intake", 1) + ":1")
+        late = self.late()
+        self.assertTrue(late["frame_stale"])
+        self.assertEqual(sorted(late["stale"]), ["plan", "playback"])
+        self.assertIn("STALE", status.render(status.collect(self.room, people=PEOPLE)))
+        g = self.states()["G2"]
+        self.assertEqual(g["state"], "FAIL")
+        self.assertIn("frame", g["note"])
+
+    def test_restamping_the_frame_after_the_change_clears_it(self):
+        roomfix.put_input(self.room, 2, "More.\n", source="typed")
+        roomfix.stamp_frame(self.room)
+        self.assertEqual(self.late()["new_inputs"], 0)
+        self.assertEqual(self.states()["G2"]["state"], "PASS", self.states()["G2"])
+
+    def test_inputs_before_the_first_frame_are_not_new_since_the_frame(self):
+        import shutil
+        shutil.rmtree(self.room / "records" / "frames")
+        roomfix.put_input(self.room, 2, "More.\n", source="typed")
+        self.assertEqual(self.late()["new_inputs"], 0)
+
+    def test_a_frame_that_lists_an_input_that_does_not_exist_does_not_hide_a_real_new_one(self):
+        roomfix.put_input(self.room, 2, "More.\n", source="typed")
+        roomfix.stamp_frame(self.room, inputs=[recfix.rid("intake", 1), "in_deadbeef"])
+        self.assertEqual(self.late()["new_inputs"], 1)
+
+    def test_the_newest_frame_decides(self):
+        roomfix.put_input(self.room, 2, "More.\n", source="typed")
+        recfix.put(self.room, "frame", 2, created="2999-01-01")
+        roomfix.stamp_frame(self.room, 2)
+        self.assertEqual(self.late()["new_inputs"], 0)
+
+    def test_the_counts_for_the_board_carry_the_new_inputs(self):
+        roomfix.put_input(self.room, 2, "More.\n", source="typed")
+        self.assertEqual(status.counts(status.collect(self.room, people=PEOPLE))["new_inputs"], 1)
+
+
+class PlaybackGateTests(GateCase):
+    """CR-10: the frame gate warns; what the client will see BLOCKS. `G2P` has severity block and fails on anything that
+    would put an unchecked claim in front of the client."""
+
+    def setUp(self):
+        super().setUp()
+        self.good_capture()
+        self.good_frame()
+
+    def test_a_good_frame_passes_the_playback_gate_and_it_is_a_blocking_gate(self):
+        g = self.states()["G2P"]
+        self.assertEqual((g["state"], g["severity"]), ("PASS", "block"), g)
+
+    def test_a_requirement_whose_quote_is_not_in_the_input_fails_g2_as_a_warning_and_blocks_the_playback(self):
+        recfix.put(self.room, "requirement", 1, kind="need", statement="x", quote="a sentence nobody ever wrote",
+                   source="typed", source_ref=recfix.rid("intake", 1) + ":1")
+        roomfix.stamp_frame(self.room)
+        st = self.states()
+        self.assertEqual((st["G2"]["state"], st["G2"]["severity"]), ("FAIL", "warn"))
+        self.assertEqual((st["G2P"]["state"], st["G2P"]["severity"]), ("FAIL", "block"))
+        self.assertEqual([g["id"] for g in gates.blocking(list(st.values()))], ["G2P"])
+
+    def test_missing_tasks_warn_but_do_not_block_the_playback(self):
+        import shutil
+        shutil.rmtree(self.room / "records" / "tasks")
+        st = self.states()
+        self.assertEqual(st["G2"]["state"], "FAIL")
+        self.assertEqual(st["G2P"]["state"], "PASS")
+        self.assertEqual(gates.blocking(list(st.values())), [])
+
+    def test_a_new_input_after_the_frame_blocks_the_playback(self):
+        roomfix.put_input(self.room, 2, "More.\n", source="typed")
+        self.assertEqual(self.states()["G2P"]["state"], "FAIL")
+
+    def test_no_frame_blocks_the_playback(self):
+        import shutil
+        shutil.rmtree(self.room / "records" / "frames")
+        self.assertEqual(self.states()["G2P"]["state"], "FAIL")
+
+    def test_a_forged_personal_data_hash_blocks_the_playback(self):
+        rec = {"id": recfix.rid("requirement", 1), "created": "2026-11-01", "kind": "need", "statement": "Use the number",
+               "personal_data": True, "quote_hash": "sha256:" + "0" * 64, "quote_span": {"start_line": 2, "end_line": 2},
+               "source": "typed", "source_ref": recfix.rid("intake", 1)}
+        recfix.put(self.room, "requirement", 1, rec=rec)
+        roomfix.stamp_frame(self.room)
+        self.assertEqual(self.states()["G2P"]["state"], "FAIL")
+
+    def test_the_playback_note_never_prints_client_text(self):
+        recfix.put(self.room, "requirement", 1, kind="need", statement=recfix.CANARY, quote=recfix.CANARY,
+                   source="typed", source_ref=recfix.rid("intake", 1) + ":1")
+        self.assertNotIn(recfix.CANARY, self.states()["G2P"]["note"])
+
+
+class DefaultPhaseTests(unittest.TestCase):
+    """CR-10 and CR-7: routing is by warnings, never a refusal. An unpassed gate (G0 too) still opens the frame step and says why;
+    information that arrived after the frame means the frame step first."""
+
+    def phase(self, g0="PASS", g2="PASS", new_inputs=0, frame_stale=False):
+        return roomgates.default_phase({"G0": g0, "G2": g2}, {"new_inputs": new_inputs, "frame_stale": frame_stale})
+
+    def test_g0_failing_warns_and_still_opens_the_frame_step(self):
+        phase, reason = self.phase(g0="FAIL", g2="FAIL")
+        self.assertEqual(phase, "frame")
         self.assertIn("G0", reason)
 
-    def test_g1_or_g2_unpassed_means_frame(self):
-        self.assertEqual(self.phase(g1="FAIL")[0], "frame")
+    def test_g2_unpassed_means_frame(self):
         self.assertEqual(self.phase(g2="FAIL")[0], "frame")
-        self.assertEqual(self.phase(g1="FAIL", g2="FAIL")[0], "frame")
 
     def test_all_passed_means_the_next_phase_which_is_research(self):
         self.assertEqual(self.phase()[0], "research")
 
-    def test_missing_gate_states_count_as_unpassed(self):
-        self.assertEqual(roomgates.default_phase({"G0": "PASS"})[0], "frame")
-        self.assertIsNone(roomgates.default_phase({})[0])
+    def test_a_new_input_after_the_frame_offers_the_frame_step_first_even_when_g2_passes(self):
+        phase, why = self.phase(new_inputs=2)
+        self.assertEqual(phase, "frame")
+        self.assertIn("2 new input", why)
 
-    def test_the_gate_a_phase_needs(self):
+    def test_a_stale_frame_offers_the_frame_step_first(self):
+        phase, why = self.phase(frame_stale=True)
+        self.assertEqual(phase, "frame")
+        self.assertIn("requirements changed", why)
+
+    def test_missing_gate_states_count_as_unpassed(self):
+        self.assertEqual(roomgates.default_phase({"G0": "PASS"}, {})[0], "frame")
+        self.assertEqual(roomgates.default_phase({}, {})[0], "frame")
+
+    def test_the_gates_a_phase_is_expected_to_have_passed(self):
         self.assertEqual(roomgates.phase_needs("frame"), ["G0"])
-        self.assertEqual(roomgates.phase_needs("options"), ["G0", "G1", "G2"])
-        self.assertEqual(roomgates.phase_needs("price"), ["G0", "G1", "G2"])
+        self.assertEqual(roomgates.phase_needs("options"), ["G0", "G2"])
+        self.assertEqual(roomgates.phase_needs("price"), ["G0", "G2"])
 
 
 class StatusIntegrationTests(GateCase):
     def test_the_room_board_and_status_show_the_real_gates_not_the_examples(self):
         f = status.collect(self.room, people=PEOPLE)
-        self.assertEqual([g["id"] for g in f["gates"]], ["G0", "G1", "G2"])
+        self.assertEqual([g["id"] for g in f["gates"]], ["G0", "G2", "G2P"])
         text = status.render(f)
         self.assertIn("G0 PASS", text)
-        self.assertIn("G1 FAIL", text)
+        self.assertIn("G2 FAIL", text)
+        self.assertNotIn("G1", text)
         self.assertNotIn("X1", text)
+
+    def test_status_shows_the_severity_of_a_failing_gate(self):
+        text = status.render(status.collect(self.room, people=PEOPLE))
+        self.assertIn("G2 FAIL (warn)", text)
+        self.assertIn("G2P FAIL (block)", text)
 
     def test_status_text_has_no_client_text_or_names(self):
         self.good_capture()
@@ -581,13 +670,9 @@ class StatusIntegrationTests(GateCase):
 
     def test_counts_carry_the_gate_states_for_the_board(self):
         c = status.counts(status.collect(self.room, people=PEOPLE))
-        self.assertEqual(set(c["gates"]), {"G0", "G1", "G2"})
+        self.assertEqual(set(c["gates"]), {"G0", "G2", "G2P"})
 
     def test_a_room_with_no_registry_beside_it_shows_g0_failing_not_crashing(self):
         loose = recfix.container(self.tmp / "loose repo" / "rm_0a1b2c3d", "room", "rm_0a1b2c3d")
         f = status.collect(loose, people=PEOPLE)
         self.assertEqual({g["id"]: g["state"] for g in f["gates"]}["G0"], "FAIL")
-
-
-if __name__ == "__main__":
-    unittest.main()

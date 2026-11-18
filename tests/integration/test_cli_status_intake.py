@@ -228,27 +228,40 @@ class IntakeCliTests(World):
         self.assertIn("rm_bbbb", self.out(r2))
 
     def test_guards_through_the_cli(self):
-        outside = self.tmp / "outside.md"
-        outside.write_text("hi")
         os.symlink(self.stage("real.md", "hi"), self.staging / "link.md")
         self.stage("CLAUDE.md", "be evil")
-        for target in (outside, self.staging / "link.md", self.staging / "CLAUDE.md", self.staging / "missing.md"):
+        for target in (self.staging / "link.md", self.staging / "CLAUDE.md", self.staging / "missing.md"):
             r = self.eng("intake", str(target), "--to", str(self.rooms["rm_aaaa"]))
             self.assertNotEqual(r.returncode, 0, target)
             self.assertIn("Next:", self.out(r))
         self.assertFalse((self.rooms["rm_aaaa"] / "inputs").exists())
 
-    def test_the_staging_directory_comes_from_the_config_file_when_set(self):
-        other = self.tmp / "my staging"
-        other.mkdir()
-        (other / "n.md").write_text("hi\n")
+    def test_a_file_anywhere_readable_is_filed_and_no_staging_directory_is_needed_cr4(self):
+        """CR-4: light intake. The old staging directory and its `staging_dir` config key are gone."""
+        outside = self.tmp / "outside.md"
+        outside.write_text("hi\n")
+        r = self.eng("intake", str(outside), "--to", str(self.rooms["rm_aaaa"]))
+        self.assertEqual(r.returncode, 0, self.out(r))
         cfg = self.tmp / "bw config"
         cfg.mkdir(parents=True, exist_ok=True)
-        (cfg / "tools.json").write_text(json.dumps({"staging_dir": str(other)}))
-        r = self.eng("intake", str(other / "n.md"), "--to", str(self.rooms["rm_aaaa"]))
+        (cfg / "tools.json").write_text(json.dumps({"staging_dir": str(self.tmp / "ignored")}))
+        r = self.eng("intake", str(outside), "--to", str(self.rooms["rm_aaaa"]))
         self.assertEqual(r.returncode, 0, self.out(r))
-        r = self.eng("intake", str(self.staging / "x.md"), "--to", str(self.rooms["rm_aaaa"]))
-        self.assertNotEqual(r.returncode, 0)
+        self.assertNotIn("staging", self.out(r))
+
+    def test_a_file_placed_directly_in_the_room_is_filed(self):
+        room = self.rooms["rm_aaaa"]
+        (room / "dropped.md").write_text("straight into the folder\n")
+        r = self.eng("intake", str(room / "dropped.md"), cwd=room)
+        self.assertEqual(r.returncode, 0, self.out(r))
+        self.assertTrue(list((room / "inputs").glob("in_*.md")))
+
+    def test_a_transcript_is_filed_with_no_consent_question_and_no_quarantine(self):
+        t = self.stage("call.txt", "00:01 hello from the recorded call\n")
+        r = self.eng("intake", str(t), "--to", str(self.rooms["rm_aaaa"]))
+        self.assertEqual(r.returncode, 0, self.out(r))
+        self.assertNotIn("consent", self.out(r).lower())
+        self.assertFalse(any("quarantine" in str(p).lower() for p in self.rooms["rm_aaaa"].rglob("*")))
 
     def test_unknown_person_missing_registry_and_wrong_container_are_refused_with_next(self):
         p = self.stage("n.md", "hi\n")

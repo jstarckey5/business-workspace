@@ -8,6 +8,11 @@ later specs.
   computed on every read, never stored.
 
 Example ids are `X1` and `X2` so they can never be mistaken for a real G-gate.
+
+SEVERITY (CR-10, DESIGN 4.2): every gate is `warn` or `block`. A failing gate WARNS (says what is missing and what to run) at
+every step of the work and never stops saving work or opening the next step. Only a gate whose severity is `block` can stop
+something, and only the thing it guards: what a client will see (the render of a client document, `eng approve --pack`, the
+start of Implement). `blocking()` is the one place that reads it.
 """
 import json
 import os
@@ -21,6 +26,8 @@ GATE_ID = re.compile(r"[A-Z][A-Za-z0-9-]{0,15}")
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 PERSON = re.compile(r"[a-z][a-z0-9-]{1,31}")
 RUNNER_VERB = "runner"
+SEVERITIES = ("warn", "block")
+NOT_PASSING = ("FAIL", "STALE", "NOT RUN")
 
 
 @dataclass(frozen=True)
@@ -30,6 +37,11 @@ class Gate:
     kind: str
     check: object = None    # cheap: ctx -> (ok, note)
     inputs: object = None   # expensive: ctx -> digest of the gate's current inputs
+    severity: str = "warn"  # warn: says what is missing, never stops anything; block: stops what a client will see
+
+    def __post_init__(self):
+        if self.severity not in SEVERITIES:
+            raise ValueError("a gate's severity is warn or block")
 
 
 def _plan_current(ctx):
@@ -76,8 +88,14 @@ def evaluate(runs, ctx, gates=None):
             else:
                 state = "PASS" if run["result"] == "pass" else "FAIL"
                 note = "stored run of %s" % run["created"]
-        out.append({"id": g.id, "title": g.title, "kind": g.kind, "state": state, "note": note})
+        out.append({"id": g.id, "title": g.title, "kind": g.kind, "state": state, "note": note, "severity": g.severity})
     return out
+
+
+def blocking(results):
+    """The evaluated gates that BLOCK: severity block and not passing (a failure, a stale run or a run never made). A warn gate
+    never appears here, whatever its state."""
+    return [g for g in results if g.get("severity") == "block" and g["state"] in NOT_PASSING]
 
 
 def store_run(root, gate_id, inputs_digest, result, person):
