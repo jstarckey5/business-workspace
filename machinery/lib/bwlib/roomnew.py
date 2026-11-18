@@ -116,6 +116,10 @@ def create(root, sealed, answers, *, person, git=GIT_FALLBACK, env=None, hexgen=
     if answers.get("storage", "in-repo") == "sibling-repo":
         raise _refuse("a room as its own repository is not built yet (spec 06, the new-piece script)",
                       "use storage in-repo for now")
+    for key in ("aliases", "domains", "canaries", "tags"):
+        vals = answers.get(key, [])
+        if not isinstance(vals, (list, tuple)) or not all(isinstance(v, str) for v in vals):
+            raise _refuse("%s must be a list of text values" % key, "run eng new again and type plain text")
     ans = dict(answers, owner=person)
     if not ans.get("partner"):
         others = sorted(registered - {person})

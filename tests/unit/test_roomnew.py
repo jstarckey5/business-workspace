@@ -115,6 +115,15 @@ class CreateTests(support.TempCase):
             self.assertEqual(list((self.w.sealed / "registry" / "rooms").glob("rm_*")), [], over)
             self.assertEqual(support.git(self.w.sealed, "status", "--porcelain", env=self.w.env).stdout.strip(), "", over)
 
+    def test_answers_that_are_not_lists_of_text_are_refused_not_crashed_on(self):
+        for over in (dict(aliases="one name"), dict(aliases=[5]), dict(domains="x.invalid"), dict(tags=[None]),
+                     dict(canaries=[["nested"]])):
+            with self.assertRaises(roomnew.RoomNewError) as c:
+                self.w.roomnew.create(self.w.root, self.w.sealed, roomfix.answers(roomfix.fresh_names(), **over),
+                                      person="jacob", git=support.GIT, env=self.w.env)
+            self.assertIn("Next:", str(c.exception), over)
+        self.assertEqual(list(self.w.sealed.glob("rm_*")), [])
+
     def test_a_leak_finding_blocks_the_commit_and_removes_what_was_made(self):
         finding = scan.Finding("x", None, "forbidden-filename", "planted")
         with self.assertRaises(roomnew.RoomNewError):

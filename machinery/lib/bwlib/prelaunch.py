@@ -38,7 +38,11 @@ def _baseline_found(claude):
         for n in names:
             p = base / n
             r = "%s/%s" % (rel, n) if rel else n
-            st = os.lstat(p)
+            try:
+                st = os.lstat(p)
+            except OSError:
+                problems.append("an entry inside .claude cannot be inspected")
+                continue
             if stat.S_ISLNK(st.st_mode):
                 problems.append("a symlink inside .claude")
             elif stat.S_ISDIR(st.st_mode):

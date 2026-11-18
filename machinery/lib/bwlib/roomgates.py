@@ -38,8 +38,8 @@ def fold(text):
     return re.sub(r"\s+", " ", t.casefold())
 
 
-def read_input(root, stored_as):
-    """The text of a filed input, or None if it cannot be read safely: only the pattern the intake record schema allows,
+def read_input_bytes(root, stored_as):
+    """The bytes of a filed input, or None if it cannot be read safely: only the pattern the intake record schema allows,
     no symlink in the path, a regular single-link file, at most MAX_INPUT_BYTES."""
     if not isinstance(stored_as, str) or not STORED_AS.fullmatch(stored_as):
         return None
@@ -65,7 +65,12 @@ def read_input(root, stored_as):
         return None
     if len(data) > MAX_INPUT_BYTES:
         return None
-    return data.decode("utf-8", errors="replace")
+    return data
+
+
+def read_input(root, stored_as):
+    data = read_input_bytes(root, stored_as)
+    return None if data is None else data.decode("utf-8", errors="replace")
 
 
 def diagram_nodes(text):
@@ -162,12 +167,19 @@ approvals.GATE_INPUTS["G1"] = g1_inputs
 
 def _source_problems(root, reqs, intake):
     """Counts of the ways a requirement's source can fail (never the text)."""
-    c = {"no_source": 0, "no_quote": 0, "quote_missing": 0, "diagram_node": 0, "diagram_quote": 0, "diagram_nonode": 0}
+    c = {"no_source": 0, "no_quote": 0, "quote_missing": 0, "diagram_node": 0, "diagram_quote": 0, "diagram_nonode": 0,
+         "input_changed": 0}
     cache = {}
 
     def text_of(inp):
+        """The input's text, or None when it cannot be trusted: unreadable, or its bytes no longer hash to the digest the
+        intake record holds (a session may write the room's files; the provenance records it may not)."""
         if inp["id"] not in cache:
-            cache[inp["id"]] = read_input(root, inp.get("stored_as"))
+            data = read_input_bytes(root, inp.get("stored_as"))
+            ok = data is not None and inp.get("sha256") == "sha256:" + hashlib.sha256(data).hexdigest()
+            cache[inp["id"]] = data.decode("utf-8", errors="replace") if ok else None
+            if data is not None and not ok:
+                cache[inp["id"] + "!"] = True
         return cache[inp["id"]]
 
     for r in reqs.values():
@@ -196,7 +208,9 @@ def _source_problems(root, reqs, intake):
             c["no_quote"] += 1
             continue
         text = text_of(inp)
-        if text is None or fold(q) not in fold(text):
+        if cache.get(inp["id"] + "!"):
+            c["input_changed"] += 1
+        elif text is None or fold(q) not in fold(text):
             c["quote_missing"] += 1
     return c
 
@@ -212,6 +226,7 @@ def _g2(ctx):
     for key, msg in (("no_source", "%d requirement(s) cite no filed input"),
                      ("no_quote", "%d requirement(s) have no quote"),
                      ("quote_missing", "%d quote(s) do not appear in the input they cite"),
+                     ("input_changed", "%d requirement(s) cite an input that changed after it was filed"),
                      ("diagram_node", "%d diagram node(s) cited do not exist in the diagram"),
                      ("diagram_quote", "%d diagram-derived requirement(s) carry a text quote (cite the node id only)"),
                      ("diagram_nonode", "%d diagram citation(s) are not a diagram input with a node id")):

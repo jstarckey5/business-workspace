@@ -5,11 +5,12 @@
 Rooms come from the real `roomnew.create` (names generated per run); records are written through tests/recfix.
 """
 import hashlib
+import io
 import json
 import unittest
 
 from tests import support, recfix, roomfix, approvefix as fx
-from bwlib import approvals, clock, gates, records, rooms, roomgates, status
+from bwlib import approvals, approve, clock, gates, records, rooms, roomgates, status
 
 PEOPLE = {"jacob", "jake"}
 NOTES = ("We need the monthly invoice export to land in the shared drive.\n"
@@ -207,6 +208,55 @@ class G1Tests(GateCase):
         self.assertEqual([e["state"] for e in ev if e["subject"] == "G1"], ["STALE"])
 
 
+class G1AttestVerbTests(GateCase):
+    """The real `eng approve --attest G1` verb (fake sentinel, process table and terminal; the person types the digest)."""
+
+    def run_verb(self, answers):
+        out, err = io.StringIO(), io.StringIO()
+        tty = fx.FakeTty(answers)
+        table = {4242: (4000, "Python"), 4000: (3000, "zsh"), 3000: (1, "Terminal")}
+        deps = approve.Deps(root=self.w.root, sentinel=lambda: (True, 0, "PROCEED"), table=lambda: table, pid=4242,
+                            open_tty=lambda: tty, fetch=None, out=out, err=err, env=self.w.env, git=support.GIT)
+        rc = approve.run(["--to", str(self.room), "--attest", "G1", "nothing else the client mentioned is missing"], deps)
+        return rc, out, err, tty
+
+    def attests(self):
+        return sorted((self.room / "records" / "approvals").glob("ap_*.json"))
+
+    def test_the_verb_binds_the_manifest_digest_and_g1_then_passes(self):
+        self.good_capture()
+        rc, out, err, tty = self.run_verb([fx.digest_prefix()])
+        self.assertEqual(rc, 0, err.getvalue())
+        (p,) = self.attests()
+        rec = json.loads(p.read_text())
+        self.assertEqual((rec["kind"], rec["subject"]), ("attest", "G1"))
+        self.assertEqual(rec["inputs_digest"], approvals.gate_inputs_digest(self.room, "G1"))
+        self.assertEqual(rec["provenance"]["person"], "jacob")
+        self.assertEqual(self.states()["G1"]["state"], "PASS")
+
+    def test_a_wrong_challenge_writes_nothing_and_g1_stays_failing(self):
+        self.good_capture()
+        rc, out, err, tty = self.run_verb(["nope"])
+        self.assertNotEqual(rc, 0)
+        self.assertEqual(self.attests(), [])
+        self.assertEqual(self.states()["G1"]["state"], "FAIL")
+
+    def test_a_new_input_after_the_verb_sends_g1_back_to_stale(self):
+        self.good_capture()
+        self.assertEqual(self.run_verb([fx.digest_prefix()])[0], 0)
+        roomfix.put_input(self.room, 2, "A later note.\n", capture="notes", source="typed", consent_line="ok")
+        g = self.states()["G1"]
+        self.assertEqual(g["state"], "FAIL")
+        self.assertIn("STALE", g["note"])
+
+    def test_the_verb_shows_the_statement_and_never_records_a_session_made_file(self):
+        self.good_capture()
+        rc, out, err, tty = self.run_verb([fx.digest_prefix()])
+        shown = "\n".join(tty.shown)
+        self.assertIn("Attest gate G1", shown)
+        self.assertIn("Digest: sha256:", shown)
+
+
 class G2Tests(GateCase):
     def setUp(self):
         super().setUp()
@@ -236,6 +286,17 @@ class G2Tests(GateCase):
         g = self.states()["G2"]
         self.assertEqual(g["state"], "FAIL")
         self.assertIn("quote", g["note"])
+
+    def test_an_input_changed_after_it_was_filed_no_longer_backs_a_quote(self):
+        """A session could rewrite a filed input so a quote exists; the intake record's digest says what was filed."""
+        path = self.room / "inputs" / (recfix.rid("intake", 1) + ".md")
+        path.write_text(path.read_text() + "We also need a blood-red logo.\n")
+        recfix.put(self.room, "requirement", 1, kind="need", statement="x", quote="a blood-red logo",
+                   source="typed", source_ref=recfix.rid("intake", 1))
+        self.refresh_plan()
+        g = self.states()["G2"]
+        self.assertEqual(g["state"], "FAIL")
+        self.assertIn("changed", g["note"])
 
     def test_a_quote_match_ignores_case_and_line_breaks(self):
         recfix.put(self.room, "requirement", 1, kind="need", statement="x", quote="MONTHLY invoice\nexport to land",
