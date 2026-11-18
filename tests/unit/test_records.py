@@ -318,6 +318,10 @@ class HumanActTests(support.TempCase):
         s = {"id": "sl_00000001", "created": "2026-12-04", "draft": "dr_00000001", "date": "2026-12-04",
              "provenance": {"verb": "eng approve --sent", "person": "jacob", "at": "2026-12-04T09:30:00Z"}}
         write(self.tmp, "send-log/sl_00000001.json", s)
+        # 09a: a send record must name a draft that exists
+        self.assertEqual(len([p for p in records.validate(self.tmp, "outreach", people={"jacob"}) if p.level == "error"]), 1)
+        write(self.tmp, "drafts/dr_00000001.json", {"id": "dr_00000001", "created": "2026-12-02", "contact": "ct_00000001",
+              "claims": [], "body_file": "drafts/dr_00000001.md", "unsubscribe_line": True, "state": "draft"})
         self.assertEqual([p for p in records.validate(self.tmp, "outreach", people={"jacob"}) if p.level == "error"], [])
 
 

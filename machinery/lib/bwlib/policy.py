@@ -40,6 +40,9 @@ SEALED_REGISTRY = ("registry", "rates.yaml")
 # written only by `eng intake` (spec 07a): the provenance records hold the digests a gate checks the filed inputs against,
 # and the raw originals are never edited. A session that could rewrite them could make a quote exist.
 ROOM_MACHINE_WRITTEN = ("inputs/provenance", "inputs/raw")
+# the same for the outreach piece (spec 09a): `eng intake` files a prospect's page and its provenance record (the digest a claim's
+# quote is checked against), so a session could otherwise write the page a claim "quotes" and the record that vouches for it
+PIECE_MACHINE_WRITTEN = {"pc_outreach": ("inputs",)}
 
 # category -> (phrase DESIGN must contain, phrase spec 02a must contain): W18 keeps the prose honest
 CATEGORY_DOCS = {
@@ -191,6 +194,9 @@ def generate(profile, env):
 
     # pieces: B' and human-act records and generated control files of every repo
     allowed_bp = set(profile["b_prime_allowed"])
+    read_only = set(profile.get("read_only_pieces", ()))
+    if read_only - {p["id"] for p in env.pieces if not p.get("seal")}:
+        raise PolicyError("read_only_pieces names a piece that is not a registered open piece")
     for piece in env.pieces:
         if piece.get("seal"):
             continue
@@ -201,8 +207,10 @@ def generate(profile, env):
                 add(deny_write, p, "b-prime")
             # the repo's history and index hold the B' content even when the working tree is denied (review B2)
             add(deny_read, Path(base) / ".git", "b-prime")
-        for d in human_act_dirs("open"):
+        for d in human_act_dirs("open") + list(PIECE_MACHINE_WRITTEN.get(piece["id"], ())):
             add(deny_write, Path(base) / d, "human-act")
+        if piece["id"] in read_only:           # a piece this profile may read but never write (spec 09a: drafting and the CRM)
+            add(deny_write, base, "b-prime")
         for n in GENERATED_CONTROL + DERIVED_PAGES:
             add(deny_write, Path(base) / n, "generated-control")
         for n in GIT_INTERNALS:

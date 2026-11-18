@@ -72,12 +72,31 @@ def cmd_validate(argv, root):
     return 1 if any(p.level == "error" for p in probs) else 0
 
 
+def cmd_page(argv, root):
+    """`engctl page <in_xxxxxxxx>` (spec 09a): the visible text of one FILED prospect page, fenced as data. Only in an outreach
+    container, only a page whose bytes still match its provenance record, never the raw file."""
+    import re
+    from . import outreach, outreachtext
+    if len(argv) != 1 or not re.fullmatch(r"in_[0-9a-f]{8}", argv[0]):
+        raise ValueError("usage: engctl page <input id like in_0123abcd>")
+    if container.read(root).kind != "outreach":
+        raise ValueError("pages are filed in an outreach folder; run this there")
+    inp = records.load_all(root, "outreach")[0]["intake"].get(argv[0])
+    if inp is None or inp.get("kind") in ("none", "failed") or "stored_as" not in inp:
+        raise ValueError("no filed page has that id (file one with eng intake)")
+    text = outreach.page_text(root, inp, {})
+    if text is None:
+        raise ValueError("that page cannot be read, or it no longer matches its provenance record (it changed after filing)")
+    print(outreachtext.fence(text))
+    return 0
+
+
 def main(argv):
     root = os.getcwd()
     try:
-        if not argv or argv[0] not in ("new-id", "validate"):
-            raise ValueError("usage: engctl <new-id|validate> ...")
-        return {"new-id": cmd_new_id, "validate": cmd_validate}[argv[0]](argv[1:], root)
+        if not argv or argv[0] not in ("new-id", "validate", "page"):
+            raise ValueError("usage: engctl <new-id|validate|page> ...")
+        return {"new-id": cmd_new_id, "validate": cmd_validate, "page": cmd_page}[argv[0]](argv[1:], root)
     except (ValueError, OSError, records.RecordError, jsonio.jsonload.DuplicateKeyError) as e:
         print("engctl: %s" % e, file=sys.stderr)
         return 2
