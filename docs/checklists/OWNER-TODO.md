@@ -22,5 +22,14 @@ See `docs/checklists/OWNER-TODO-01b.md` and the recording form `docs/checklists/
 
 ## Further owner steps (from specs built so far) are appended below by each spec.
 
+## Spec 04b (built and merged; every item owner-run, nothing marked done)
+See `docs/checklists/04b.md`: the positive path of each `eng approve` form at a real terminal, and `eng doctor --online`. The pre-push hook and the doctor are tested against fixtures only; a live Claude session running the two agent hooks (`systemMessage` display, Stop `decision: block`) was not run.
+
+## Spec 08a (built and merged; owner-run)
+See `docs/checklists/08a.md`: the first `eng approve --consent` at a real terminal (item 2, world built by `spikes/owner/make_crm_world.py`). Item 6 leaves one untracked `brain/tombstones/ts_*.json` in the owner's checkout; the checklist says to delete it.
+
+## Spec 07a (PR1 merged; owner-run, nothing marked done)
+Run `eng new` at a real terminal once; G1 attestation (`eng approve --attest G1`) and the first consent record (`eng intake --prep`, PR2) are owner-run. The checklist `docs/checklists/07a.md` arrives with PR6.
+
 ## Spec 05a (context shop core; built, awaiting owner verification)
 See `docs/checklists/05a.md`. Four items in a FREE session (no client data): the `ctx` binary by absolute path, the first-guess basket in a live session, a REAL compaction resetting the context epoch (`SessionStart` with source `compact`: the one thing no headless test can do), and `/clear`. Run `./machinery/bin/eng admin repin` first: this spec added control-plane files. A failure of item 3 means the epoch never resets in a compacted session; spec 05b must not rely on it until it passes.
