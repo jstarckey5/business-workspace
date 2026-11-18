@@ -6,8 +6,8 @@ import sys
 from pathlib import Path
 
 from . import (VERSION, approve, audit, brain, budgets, checks, clock, close, container, contextmd, controlfiles,
-               crm, doctor, engctl, identifiers, index, intake, jsonio, launcher, maintenance, memory, paths, people,
-               pieces, pin, prepush, records, scan, sentinel, skillsgen, status, tools, vendorsums)
+               crm, doctor, engctl, identifiers, index, intake, jsonio, launcher, maintenance, memory, outreachboard, paths,
+               people, pieces, pin, prepush, records, scan, sentinel, skillsgen, status, tools, vendorsums)
 
 GIT_FALLBACK = "/usr/bin/git"
 REMOVED_INTAKE_FORMS = {
@@ -314,6 +314,8 @@ def cmd_index(argv):
         path = index.write_atomic(target, index.INDEX_NAME, index.serialize(idx))
         if container.read(target).kind == "crm":
             crm.write_board(target, people=people.ids(paths.tool_root()))
+        elif container.read(target).kind == "outreach":
+            outreachboard.write_board(target, people=people.ids(paths.tool_root()))
     except (container.ContainerError, index.IndexWriteError, people.PeopleError, ValueError, OSError) as e:
         return _refusal("eng index", e, "run it in a container folder (one with .bw-container.json)")
     print("index: %d card(s) written to %s" % (len(idx["cards"]), os.path.join(index.DERIVED_DIR, path.name)))
@@ -475,6 +477,7 @@ def main(argv):
     if argv[0] == "--version":
         print("business-workspace eng %s" % VERSION)
         return 0
+    tools.apply_gh_config_dir()
     verbs = {"check-staged": cmd_check_staged, "test": cmd_test, "vendor": cmd_vendor, "doctor": cmd_doctor,
              "setup-record": cmd_setup_record, "repin": cmd_repin, "engctl": engctl.main, "config-get": cmd_config_get,
              "pieces": cmd_pieces, "status": cmd_status, "intake": cmd_intake, "index": cmd_index,

@@ -91,6 +91,15 @@ def _piece_dir(root, pieces, pid):
     raise LaunchError("registry has no piece %s" % pid)
 
 
+def extra_read_dirs(root, pieces, prof):
+    """The other pieces a profile reads as READ-ONLY `--add-dir` directories (spec 09a: `drafting` reads the CRM; the wall denies
+    every write there). A name the registry does not know is a refusal, never skipped."""
+    out = []
+    for pid in prof.get("read_only_pieces", ()):
+        out.append(str(_piece_dir(root, pieces, pid)))
+    return out
+
+
 def _pinned_binary(cfg, key, label, version=None):
     """The recorded agent binary, checked against its recorded sha256 (through the real path). `version`, when given, is the
     exact build the adapter's facts are for."""
@@ -286,6 +295,7 @@ def build_plan(root, profile, room, cfg, config_dir, state_dir, environ, proc_ta
     else:
         prompt = PROMPTS[profile] % ((phase, room) if profile == "room" else ())
     add_dirs = [str(root / r) for r in prof["reads"] if r.startswith("brain/") and (root / r).is_dir()]
+    add_dirs += extra_read_dirs(root, env.pieces, prof)
     argv = claude_adapter.build_argv(c["path"], wall, str(sfile), str(mfile), str(cfile), cfg.get("model_pin"), prompt,
                                      mode=mode, add_dirs=add_dirs, effort=cfg.get("effort"))
     notes = list(hook_notes)

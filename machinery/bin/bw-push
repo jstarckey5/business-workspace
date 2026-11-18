@@ -28,6 +28,10 @@ gh=$("$jq" -r '.gh.path // empty' "$tools" 2>/dev/null)
 git=$("$jq" -r '.git.path // empty' "$tools" 2>/dev/null)
 email=$("$jq" -r '.commit_email // empty' "$tools" 2>/dev/null)
 rewrite_ok=$("$jq" -r '.push_url_rewrite_ok // false' "$tools" 2>/dev/null)
+# this project's own gh config folder (owner setup 2026-11-18): the account check and the push credentials then ignore a
+# machine-wide `gh auth switch` made elsewhere
+ghcfg=$("$jq" -r '.gh_config_dir // empty' "$tools" 2>/dev/null)
+[ -z "$ghcfg" ] || export GH_CONFIG_DIR="$ghcfg"
 [ -x "$gh" ] && [ -x "$git" ] && [ -n "$email" ] || die "the tools file lacks gh, git or the commit email. Next: run ./setup.sh"
 
 current=$("$git" symbolic-ref --short -q HEAD) || die "detached HEAD: check out a branch first"

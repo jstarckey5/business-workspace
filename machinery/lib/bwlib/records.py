@@ -47,7 +47,8 @@ TYPES = {
     "interaction": dict(prefix="ix", dir="interactions", kinds=("crm",), human_act=False),
     "next-action": dict(prefix="na", dir="next-actions", kinds=("crm",), human_act=False),
     "consent": dict(prefix="cs", dir="consent", kinds=("crm",), human_act=True, verbs=("eng approve --consent",)),
-    "claim": dict(prefix="cl", dir="claims", kinds=("outreach",), human_act=False),
+    # a claim is a fact about a PROSPECT with its source: it lives under prospect-research/, which is in the outreach B' set (09a)
+    "claim": dict(prefix="cl", dir="prospect-research/claims", kinds=("outreach",), human_act=False),
     "draft": dict(prefix="dr", dir="drafts", kinds=("outreach",), human_act=False, body_ext=(".md",)),
     "send-log": dict(prefix="sl", dir="send-log", kinds=("outreach",), human_act=True, verbs=("eng approve --sent",)),
 }
@@ -295,9 +296,10 @@ def _cycles(tasks):
     return out
 
 
-def validate(root, kind, people=None, author_of=None, session_emails=None, loaded=None):
+def validate(root, kind, people=None, author_of=None, session_emails=None, loaded=None, crm_root=None):
     """`loaded` is an optional (recs, problems) from `load_all`, so a caller that also digests the files judges the
-    very snapshot it read instead of a second, possibly different, read."""
+    very snapshot it read instead of a second, possibly different, read. `crm_root` (an outreach container only) is the CRM
+    folder the drafts' contacts resolve against: None finds it beside the outreach folder, False says there is none."""
     recs, problems = loaded if loaded is not None else load_all(root, kind)
     problems = list(problems)
     rel = lambda name, rid: os.path.join(TYPES[name]["dir"], rid + ".json")
@@ -334,6 +336,9 @@ def validate(root, kind, people=None, author_of=None, session_emails=None, loade
                     problems.append(Problem("error", where, "stored_as must be inputs/<this id>.<ext> (inputs/diagrams/ for a diagram)"))
     if kind == "crm":
         problems += _crm_problems(recs, problems, rel, root)
+    if kind == "outreach":
+        from . import outreach          # imported here: outreach reads the CRM through this module
+        problems += outreach.assess(root, recs, people=people, crm_root=crm_root).problems
     if kind == "room":
         for rid, r in recs["requirement"].items():
             words = len((r.get("quote") or "").split())
