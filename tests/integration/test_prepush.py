@@ -225,6 +225,18 @@ class MergeInheritedContentTests(PushWorld):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.push(to="feat").returncode, 0)
 
+    def test_updating_an_existing_remote_branch_does_not_rescan_commits_main_already_has(self):
+        """The range of an UPDATE is `old..new`: after a merge of main it also holds every commit of main since `old`, which are
+        already on the remote under another ref and are not sent again."""
+        G(self.repo, "checkout", "-q", "-b", "feat", env=self.env)
+        self.commit("branch work", files={"rm_0001/records/note.txt": "plain\n"})
+        self.assertEqual(self.push(to="feat").returncode, 0)
+        self.publish_leaky_file_to_main_from_a_second_clone()
+        G(self.repo, "fetch", "-q", "origin", env=self.env)
+        r = support.run([support.GIT, "merge", "-q", "--no-edit", "--no-verify", "origin/main"], cwd=self.repo, env=self.env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.push(to="feat").returncode, 0)
+
     def test_an_evil_merge_that_adds_its_own_secret_is_still_blocked(self):
         self.publish_leaky_file_to_main_from_a_second_clone()
         G(self.repo, "checkout", "-q", "-b", "feat", env=self.env)
