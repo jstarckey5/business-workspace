@@ -51,14 +51,17 @@ class PlanHarness:
         return r
 
 
-def plan_for(canary_world, profile, room=None):
+def plan_for(canary_world, profile, room=None, enforce="os"):
+    """The launch plan for a canary world. `enforce="os"` (the default HERE) keeps the agent-tier kernel tests meaning what they
+    always meant: since CR-20 the product default is `rules`, so a test of the sandbox must turn it on. Pass `enforce=None` for the
+    product default (tests/agent/test_rules_wall.py)."""
     cfg = real_cfg()
     pin.repin(canary_world.root, canary_world.policy_env().pieces, canary_world.config_dir, "f" * 64,
               lambda d, s: d[:12])
     env = dict(os.environ)
     return launch.build_plan(root=canary_world.root, profile=profile, room=room, cfg=cfg,
                              config_dir=canary_world.config_dir, state_dir=canary_world.state_dir, environ=env,
-                             pieces_env=canary_world.policy_env(room=room), mode="headless")
+                             pieces_env=canary_world.policy_env(room=room, enforce=enforce), mode="headless")
 
 
 def run_probes(plan, label, commands):

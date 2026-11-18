@@ -1,7 +1,10 @@
-"""Launcher session registry in the (model-denied) state directory, and the concurrency refusal (W20, DESIGN 2.3).
+"""Launcher session registry in the (model-denied) state directory (DESIGN 2.3).
 
-A sealed session and a web-capable session of the same user never run together: another process can read the
-sealed session's argv and environment, and a web-capable one is a way out.
+Sessions of one user may run together (CR-1: every profile has web). The registry is for the things that need to know who is
+live: the unclosed-session handoff (T10a), `eng doctor`'s list of sessions, the context hook, and the shared-temp purge
+(`tmpguard.before_launch`). `locked` stays only so that the purge decision and the registration of a new session are one step. The residual risk of a shell
+that reads another process's arguments and environment is handled by what the launcher puts there (opaque ids only), not by
+refusing to run two sessions.
 """
 import contextlib
 import fcntl
@@ -9,13 +12,6 @@ import json
 import os
 import secrets
 from pathlib import Path
-
-WEB_PROFILES = ("free", "research")
-SEALED_PROFILES = ("room",)
-
-
-class ConflictError(Exception):
-    pass
 
 
 _KINFO_SIZE = 648          # sizeof(struct kinfo_proc) on macOS (arm64 and x86_64)
@@ -90,26 +86,27 @@ def register(state_dir, profile, web, pid, start, cwd, sid=None):
         with os.fdopen(fd, "w") as fh:
             json.dump({"id": s, "profile": profile, "web": bool(web), "pid": pid, "start": start, "cwd": str(cwd)}, fh)
         return s
-    raise ConflictError("could not allocate a session id")
+    raise OSError("could not allocate a session id")
 
 
 def live(state_dir, table_fn=ps_table):
+    """The launcher sessions whose process is still running (a dead one is moved to `unclosed/`, T10a). Returns None when it
+    cannot tell (the process table or a session file cannot be read): a caller that would act on "nobody else is live" (the
+    temp purge) must treat None as "somebody may be", and the callers that only want the dead ones retired ignore it."""
     d = Path(state_dir) / "sessions"
     if not d.is_dir():
         return []
     try:
         table = table_fn()
     except OSError:
-        raise ConflictError("the process table cannot be read, so concurrent sessions cannot be ruled out. "
-                            "Next: run ./machinery/bin/eng doctor") from None
+        return None
     out = []
     for f in sorted(d.glob("*.json")):
         try:
             rec = json.loads(f.read_text())
             pid, start = rec["pid"], rec["start"]
         except (ValueError, KeyError, OSError):
-            raise ConflictError("a launcher session file is unreadable, so concurrent sessions cannot be ruled out. "
-                                "Next: run ./machinery/bin/eng doctor") from None
+            return None
         if table.get(pid) == start:
             out.append(rec)
         else:
@@ -157,15 +154,6 @@ def clear_unclosed(state_dir, sid):
         (Path(state_dir) / "unclosed" / (sid + ".json")).unlink()
     except OSError:
         pass
-
-
-def check_conflict(state_dir, profile, table_fn=ps_table):
-    recs = live(state_dir, table_fn)
-    if profile in SEALED_PROFILES and any(r["web"] for r in recs):
-        raise ConflictError("a web-capable session of yours is running (%s). Next: close it first; a sealed room never "
-                            "runs beside a web-capable session" % ", ".join(sorted({r["profile"] for r in recs if r["web"]})))
-    if profile in WEB_PROFILES and any(r["profile"] in SEALED_PROFILES for r in recs):
-        raise ConflictError("a sealed-room session is running. Next: close it before starting a web-capable session")
 
 
 @contextlib.contextmanager

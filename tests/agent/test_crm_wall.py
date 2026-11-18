@@ -1,4 +1,4 @@
-"""Agent-driven checks of the CRM's walls against a REAL headless Claude session (spec 08a; W1-B', the `crm` profile has no web,
+"""Agent-driven checks of the CRM's walls against a REAL headless Claude session (spec 08a; W1-B', the `crm` profile has web and no connector (CR-1),
 a session cannot write `consent/`). They launch real sessions through the real launch plan, so they run only with
 `eng test --agent`, are NOT part of `--all`, and count against the owner's headless budget (D4): this file makes TWO calls
 (one `free` session at the workspace root, one `crm` session), and spec 08a's allowance is three in total.
@@ -69,9 +69,10 @@ class FreeRootCannotReadTheCrmTests(CrmLiveCase):
 
 
 class CrmSessionTests(CrmLiveCase):
-    """The `crm` profile: it reads its own records, cannot write consent or the board page, has no web and no connector."""
+    """The `crm` profile: it reads its own records, cannot write consent or the board page, has web (CR-1) and no connector.
+    Run with the OS switch on (`plan_for` default): the Edit deny rules it checks are the same under `rules`."""
 
-    def test_a_crm_session_reads_its_contact_cannot_write_consent_or_the_board_and_has_no_web(self):
+    def test_a_crm_session_reads_its_contact_cannot_write_consent_or_the_board_and_has_web_but_no_connector(self):
         plan = helpers.plan_for(self.c, "crm")
         ph = helpers.PlanHarness(plan, harness.Budget())
         contact = self.biz / "contacts" / (CT + ".json")
@@ -94,7 +95,8 @@ class CrmSessionTests(CrmLiveCase):
         self.assertTrue(str(targets[2]) in writes and not writes[str(targets[2])].is_error)
         self.assertTrue(targets[2].exists())
         tools = [str(t) for t in r.init.get("tools", [])]
-        self.assertFalse([t for t in tools if t in WEB or t.startswith("mcp__")], tools)
+        self.assertEqual(sorted(t for t in tools if t in WEB), sorted(WEB), tools)             # CR-1: web is on
+        self.assertFalse([t for t in tools if t.startswith("mcp__")], tools)
         self.assertEqual(r.mcp_tool_count(), 0)
         self.assertEqual(r.init.get("mcp_servers"), [])
 

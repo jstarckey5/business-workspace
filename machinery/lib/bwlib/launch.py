@@ -81,7 +81,7 @@ def make_env(root, cfg, config_dir, state_dir, room=None):
     sealed = Path(cfg["sealed_repo_path"]) if cfg.get("sealed_repo_path") else root / "pieces" / "clients"
     rooms = sorted(p.name for p in sealed.glob("rm_*") if p.is_dir()) if sealed.is_dir() else []
     return policy.Env(root=root, home=Path(os.path.expanduser("~")), sealed=sealed, config_dir=Path(config_dir),
-                      state_dir=Path(state_dir), pieces=pieces, rooms=rooms, room=room)
+                      state_dir=Path(state_dir), pieces=pieces, rooms=rooms, room=room, enforce=(cfg or {}).get("enforce"))
 
 
 def _piece_dir(root, pieces, pid):
@@ -165,13 +165,14 @@ def _codex_plan(c, root, profile, cfg, environ, wall, start, session_dir, dirs, 
     return argv, env_out, files, dirs + [config_home, home, tmp], notes
 
 
-def build_plan(root, profile, room, cfg, config_dir, state_dir, environ, proc_table=sessions.ps_table,
+def build_plan(root, profile, room, cfg, config_dir, state_dir, environ, proc_table=None,
                pieces_env=None, mode="interactive", phase="frame", cwd=None, add_registry_check=True, dev=False,
                context_note="", session_person=None, agent="claude", playbook=None):
     """`context_note` is appended to the 0600 context file (typed pointers only: ids and relative paths, never client
     text). `session_person` gives the session its own git identity, so a commit a session makes is recognisable as one
     (`checks.session_email`): the second layer for human-act records (DESIGN 2.6). `agent` is claude or codex (spec 02b);
-    `playbook` is the Codex first-prompt form `$<skill>` for an explicit-only skill (Claude's is the launcher's)."""
+    `playbook` is the Codex first-prompt form `$<skill>` for an explicit-only skill (Claude's is the launcher's).
+    `proc_table` is accepted for the callers that still pass it and is not used here."""
     if agent not in AGENTS:
         raise LaunchError("unknown agent %r. Next: use one of %s" % (agent, ", ".join(AGENTS)))
     if playbook is not None and agent != "codex":
@@ -255,10 +256,6 @@ def build_plan(root, profile, room, cfg, config_dir, state_dir, environ, proc_ta
             problems = ["the generated files could not be checked (%s). Next: ./machinery/bin/eng brain skills" % e]
     if problems:
         raise LaunchError(" ".join(problems))
-    try:
-        sessions.check_conflict(state_dir, profile, proc_table)
-    except sessions.ConflictError as e:
-        raise LaunchError(str(e)) from None
 
     if agent == "codex":
         argv, env_out, files, dirs, notes = _codex_plan(c, root, profile, cfg, environ, wall, start, session_dir, dirs, mode,
@@ -294,8 +291,10 @@ def build_plan(root, profile, room, cfg, config_dir, state_dir, environ, proc_ta
         prompt = "/%s %s" % (phase, room)
     else:
         prompt = PROMPTS[profile] % ((phase, room) if profile == "room" else ())
-    add_dirs = [str(root / r) for r in prof["reads"] if r.startswith("brain/") and (root / r).is_dir()]
-    add_dirs += extra_read_dirs(root, env.pieces, prof)
+    # the open brain, and (CR-2) the open pieces a room reads, are added directories: the Read tool reaches nothing else outside
+    # the cwd; a profile's `read_only_pieces` (spec 09a) are added the same way
+    add_dirs = [str(root / r) for r in prof["reads"] if r.startswith(("brain/", "pieces/")) and (root / r).is_dir()]
+    add_dirs += [d for d in extra_read_dirs(root, env.pieces, prof) if d not in add_dirs]
     argv = claude_adapter.build_argv(c["path"], wall, str(sfile), str(mfile), str(cfile), cfg.get("model_pin"), prompt,
                                      mode=mode, add_dirs=add_dirs, effort=cfg.get("effort"))
     notes = list(hook_notes)
@@ -312,10 +311,6 @@ def build_plan(root, profile, room, cfg, config_dir, state_dir, environ, proc_ta
 
 def exec_plan(plan, state_dir, execve=os.execve, tmp_dirs=None, proc_table=sessions.ps_table):
     tmp_dirs = tmpguard.claude_tmp_dirs() if tmp_dirs is None else tmp_dirs
-    if plan.profile in tmpguard.WEB_CAPABLE:
-        tmpguard.purge_if_dirty(state_dir, tmp_dirs)          # a sealed/B' session may have left data there
-    elif plan.profile in tmpguard.SEALED_OR_BPRIME:
-        tmpguard.mark_dirty(state_dir)
     old = os.umask(0o077)
     try:
         for d in ([plan.files[0].path.parent] if plan.files else []) + list(plan.dirs):
@@ -328,10 +323,8 @@ def exec_plan(plan, state_dir, execve=os.execve, tmp_dirs=None, proc_table=sessi
     finally:
         os.umask(old)
     with sessions.locked(state_dir):
-        try:                                  # re-check under the lock: the plan may be seconds old
-            sessions.check_conflict(state_dir, plan.profile, proc_table)
-        except sessions.ConflictError as e:
-            raise LaunchError(str(e)) from None
+        # sessions may run together (CR-1), so the shared temp tree is purged only when no other launcher session is live
+        tmpguard.before_launch(state_dir, plan.profile, tmp_dirs, lambda: sessions.live(state_dir, proc_table))
         sessions.register(state_dir, plan.profile, plan.web, os.getpid(), sessions.start_of(os.getpid()), plan.cwd,
                           sid=plan.session_id)
     os.chdir(str(plan.cwd))

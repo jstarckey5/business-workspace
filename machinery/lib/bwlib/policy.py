@@ -8,7 +8,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import jsonio, records
+from . import bashrules, jsonio, records
 import schemacheck
 
 PROFILES = ("free", "research", "crm", "drafting", "room", "admin")
@@ -57,6 +57,13 @@ HUMAN_ACT = ("approvals", "client-events", "runs", "consent", "send-log")
 # `records/client-events` has no record type yet (07a); DESIGN 2.6 names the directory, so it is denied from the start
 ROOM_HUMAN_ACT = ("approvals", "client-events", "runs", "records/approvals", "records/client-events", "records/runs")
 SEALED_REGISTRY = ("registry", "rates.yaml")
+# `enforce` (CR-20): `rules` is the default for every profile: deny rules and hooks, no OS sandbox. `os` also renders the same
+# lists as sandbox read and write denies (the generator and its kernel tests are kept, opt-in). A per-machine setting
+# (`tools.json` key `enforce`, {profile: "os"}) may RAISE a profile to `os` and can never lower one that its policy file says is `os`.
+ENFORCE = ("rules", "os")
+# a room may not READ these parts of the control plane (CR-2: it reads the open brain, which is also in CONTROL_PLANE, and the
+# open pieces); they get `Read` deny rules only, because a Bash substring rule on `machinery` would stop `ctx` itself
+ROOM_READ_DENY_CONTROL = ("brain/policy", "machinery", "registry", ".githooks", "setup.sh")
 # written only by `eng intake` (spec 07a): the provenance records hold the digests a gate checks the filed inputs against,
 # and the raw originals are never edited. A session that could rewrite them could make a quote exist.
 ROOM_MACHINE_WRITTEN = ("inputs/provenance", "inputs/raw")
@@ -94,6 +101,7 @@ class Env:
     pieces: list
     rooms: list = field(default_factory=list)
     room: object = None
+    enforce: dict = field(default_factory=dict)       # per-machine raises: {profile: "os"} (never a lowering)
 
 
 @dataclass
@@ -115,6 +123,10 @@ class Wall:
     # entry means "no access at all") expands them over the directories that exist
     deny_write_globs: list = field(default_factory=list)
     write_protections: object = None            # the `WriteDenies` the two lists above were made from (see `write_denies`)
+    enforce: str = "rules"                      # "rules" (deny rules and hooks, no sandbox) or "os" (the same lists also as sandbox entries)
+    rule_read_denies: list = field(default_factory=list)    # the paths rendered as `Read` deny rules, for every profile
+    bash_read_paths: list = field(default_factory=list)     # the subset that also gets a Bash substring rule (not control-plane code)
+    home: str = ""                              # for the `~` and `$HOME` spellings of a Bash path rule
 
 
 def human_act_dirs(kind):
@@ -168,8 +180,26 @@ def _piece_base(root, piece):
     return _norm(Path(root) / rel)
 
 
+def effective_enforce(profile, override=None):
+    """The enforcement layer of a profile: its policy file's value, raised (never lowered) by the per-machine `override`
+    ({profile: "rules"|"os"}). Anything else fails closed."""
+    name = profile["profile"]
+    own = profile.get("enforce", "rules")
+    if own not in ENFORCE:
+        raise PolicyError("policy %s has enforce=%r (rules or os)" % (name, own))
+    if override is None:
+        return own
+    if not isinstance(override, dict):
+        raise PolicyError("the per-machine `enforce` setting must be an object of {profile: rules|os}")
+    bad = sorted(str(k) for k, v in override.items() if k not in PROFILES or v not in ENFORCE)
+    if bad:
+        raise PolicyError("the per-machine `enforce` setting names an unknown profile or value: %s" % ", ".join(bad))
+    return "os" if "os" in (own, override.get(name)) else "rules"      # raise-only: `os` in either place wins
+
+
 def generate(profile, env):
     name = profile["profile"]
+    enforce = effective_enforce(profile, env.enforce)
     if name == "room":
         if not isinstance(env.room, str) or not ROOM_ID.match(env.room):
             raise PolicyError("the room profile needs an opaque room id like rm_0001")
@@ -251,6 +281,20 @@ def generate(profile, env):
     for n in GIT_INTERNALS:
         add(deny_write, root / n, "git-internals")
 
+    # the list that is rendered as `Read` deny rules (every profile, both layers): the same paths as the sandbox's `denyRead`, except
+    # that a room cannot express "deny the sealed repo, allow my room" as rules (a deny beats an allow), so it gets the other
+    # rooms, the registry and rates files, the sealed repo's history and, as control-plane READ denies (CR-2), the code it never reads
+    sealed_spellings = set(dict.fromkeys((_norm(sealed), os.path.realpath(_norm(sealed)))))
+    rule_reads = [q for q in deny_read if not (profile["sealed"] == "room" and q in sealed_spellings)]
+    rule_reads += [q for q in tool_reads if q not in rule_reads]
+    bash_reads = list(rule_reads)
+    if profile["sealed"] == "room":
+        for n in ROOM_READ_DENY_CONTROL:
+            for q in dict.fromkeys((_norm(root / n), os.path.realpath(_norm(root / n)))):
+                if q not in rule_reads:
+                    rule_reads.append(q)
+                    cats[q] = "control-plane"
+
     # the second cold review's write protections come from ONE function and are emitted here as sandbox entries
     # (`Wall.deny_write`, `Wall.deny_write_globs`); `permission_denies` renders the same object as `Edit` rules
     wd = write_denies(profile, env)
@@ -273,7 +317,9 @@ def generate(profile, env):
                 deny_commands=list(profile["deny_commands"]), allow_commands=sorted(set(cmds.values())),
                 tools=list(profile["tools"]), web=profile["web"], categories=cats,
                 bash_auto_allow=bool(profile["bash_auto_allow"]),
-                edit_deny_globs=list(wd.relative_globs), deny_write_globs=sorted(globs), write_protections=wd)
+                edit_deny_globs=list(wd.relative_globs), deny_write_globs=sorted(globs), write_protections=wd,
+                enforce=enforce, rule_read_denies=sorted(set(rule_reads)), bash_read_paths=sorted(set(bash_reads)),
+                home=_norm(home))
     return wall
 
 
@@ -337,7 +383,10 @@ def instruction_globs(base):
     return out
 
 
-def permission_denies(wall):
+def permission_denies_os(wall):
+    """The `permissions.deny` list of the `enforce: os` emission, BYTE FOR BYTE what the sandbox renderer has always produced
+    (tests/golden/claude-os-settings.json): the sandbox carries the path protections, the rules are the Edit tool's and the
+    Read tool's."""
     rules = []
     for p in wall.deny_write:
         rules += ["Edit(/%s)" % p, "Edit(/%s/**)" % p]
@@ -349,6 +398,40 @@ def permission_denies(wall):
     for p in (wall.tool_read_denies or wall.deny_read):
         rules += ["Read(/%s)" % p, "Read(/%s/**)" % p]
     return list(dict.fromkeys(rules + bash_deny_rules(wall)))       # the list's paths are also in deny_write: no duplicates
+
+
+def permission_denies(wall):
+    """The `permissions.deny` list of the `enforce: rules` emission (the default for every profile): `Edit` rules for the write
+    protections, `Read` rules for the read protections (`rule_read_denies`), the bare-name command denies and the Bash rules that
+    name a path (`bashrules`). Nothing else holds the wall but the hooks and review."""
+    rules = []
+    for p in wall.deny_write:
+        rules += ["Edit(/%s)" % p, "Edit(/%s/**)" % p]
+    if wall.write_protections is not None:
+        rules += write_deny_rules(wall.write_protections)
+    else:
+        rules += ["Edit(%s)" % g for g in wall.edit_deny_globs]
+        rules += ["Edit(/%s)" % g for g in wall.deny_write_globs]
+    for p in (wall.rule_read_denies or wall.tool_read_denies or wall.deny_read):
+        rules += ["Read(/%s)" % p, "Read(/%s/**)" % p]
+    return list(dict.fromkeys(rules + bash_deny_rules(wall) + bash_path_rules(wall)[0]))
+
+
+# write-protected categories a session may still READ: they get writer-command rules, not a substring rule (`bashrules`)
+WRITER_RULE_CATEGORIES = ("control-plane", "extra-write-deny")
+
+
+def bash_path_rules(wall):
+    """([Bash rules naming a path], [paths that cannot be put in a rule]) for a wall: a substring rule for every read-protected
+    path and for every write-protected path that no command has a reason to mention, and writer-command rules for the control
+    plane (`bashrules` has the verified form and its limits)."""
+    reads = list(wall.bash_read_paths or wall.rule_read_denies or wall.tool_read_denies or wall.deny_read)
+    writer_paths = [p for p in wall.deny_write if wall.categories.get(p) in WRITER_RULE_CATEGORIES]
+    mention = reads + [p for p in wall.deny_write if p not in writer_paths]
+    m_rules, m_bad = bashrules.read_rules(mention, wall.home)
+    names = bashrules.INSTRUCTION_NAMES if (wall.edit_deny_globs or wall.deny_write_globs) else ()
+    w_rules, w_bad = bashrules.writer_rules(writer_paths, wall.home, covered_by=mention, instruction_names=names)
+    return m_rules + w_rules, sorted(set(m_bad + w_bad))
 
 
 def bash_allow_rules(wall):

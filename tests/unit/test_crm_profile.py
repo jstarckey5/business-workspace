@@ -1,4 +1,4 @@
-"""Spec 08a: the `crm` profile (DESIGN 2.4) at the policy level: no web, B' readable only by `crm` and `drafting`,
+"""Spec 08a: the `crm` profile (DESIGN 2.4) at the policy level: web allowed (CR-1), B' readable by `crm`, `drafting` and `room`,
 a session can mint ids and validate (engctl) but cannot reach `eng`, human-act records and `brain/tombstones` are
 write-denied. The same properties enforced by the real kernel sandbox, and by a live session, are in
 tests/integration/test_crm_wall.py and tests/agent/test_crm_wall.py."""
@@ -22,37 +22,39 @@ class ProfileCase(support.TempCase):
         return jsonio.load_json(ROOT / "brain" / "policy" / ("%s.yaml" % name))
 
 
-class NoWebTests(ProfileCase):
-    def test_the_crm_profile_has_no_web_and_no_connector_and_no_web_tool(self):
-        d = self.data("crm")
-        self.assertEqual((d["web"], d["connectors"]), ("none", "none"))
-        self.assertFalse(set(WEB_TOOLS) & set(d["tools"]))
-        w, e = self.wall("crm")
-        self.assertEqual(w.web, "none")
-        self.assertFalse(set(WEB_TOOLS) & set(w.tools))
+class WebAllowedTests(ProfileCase):
+    """CR-1: web is allowed in every profile (`crm` included); connectors stay off. The earlier "no web in policy, argv, live"
+    tests are inverted here (W22)."""
 
-    def test_the_launch_argv_of_a_crm_session_lists_no_web_tool_and_no_connector(self):
+    def test_the_crm_profile_has_web_and_no_connector(self):
+        d = self.data("crm")
+        self.assertEqual((d["web"], d["connectors"]), ("yes", "none"))
+        self.assertEqual(set(WEB_TOOLS) & set(d["tools"]), set(WEB_TOOLS))
+        w, e = self.wall("crm")
+        self.assertEqual(w.web, "yes")
+        self.assertEqual(set(WEB_TOOLS) & set(w.tools), set(WEB_TOOLS))
+
+    def test_the_launch_argv_of_a_crm_session_lists_the_web_tools_and_no_connector(self):
         w, e = self.wall("crm")
         argv = claude_adapter.build_argv("/opt/x/claude", w, "/s/settings.json", "/s/mcp.json", "/s/context.md",
                                          "claude-sonnet-5-5", "CRM session.")
         tools = [a for a in argv if a.startswith("--tools=")]
         self.assertEqual(len(tools), 1)
-        self.assertFalse([t for t in WEB_TOOLS if t in tools[0]])
+        self.assertEqual([t for t in WEB_TOOLS if t in tools[0]], list(WEB_TOOLS))
         self.assertIn("--strict-mcp-config", argv)
         settings = claude_adapter.build_settings(w, cwd=e.root / "pieces" / "business", root=e.root)
         self.assertTrue(settings["disableClaudeAiConnectors"])
-        self.assertFalse(settings["sandbox"]["allowUnsandboxedCommands"])
+        self.assertNotIn("sandbox", settings)                      # CR-20: rules, not the OS sandbox
+        self.assertIn("WebFetch", settings["permissions"]["allow"])
 
-    def test_rule_of_two_no_web_capable_profile_may_hold_b_prime_in_any_policy_file(self):
-        """DESIGN 2.4: no web-capable session may hold B'. A property over every profile, so a future edit that gives
-        the free or research profile a piece's B' (or the crm profile the web) fails here."""
+    def test_b_prime_readers_and_the_web_are_independent_in_every_policy_file(self):
+        """The earlier "rule of two" (no web-capable profile holds B') is dropped (CR-1, CR-20). What stays a property: `free`
+        and `research` keep the B' deny rules as accident catchers (RP-2 item 2), and the three profiles that hold B' hold
+        exactly the pieces their work needs."""
+        want = {"free": [], "research": [], "admin": [], "crm": ["pc_business"], "drafting": ["pc_outreach", "pc_business"],
+                "room": ["pc_business", "pc_outreach"]}
         for name in PROFILES:
-            d = self.data(name)
-            if d["web"] != "none":
-                self.assertEqual(d["b_prime_allowed"], [], name)
-            if d["b_prime_allowed"]:
-                self.assertEqual(d["web"], "none", name)
-                self.assertFalse(set(WEB_TOOLS) & set(d["tools"]), name)
+            self.assertEqual(self.data(name)["b_prime_allowed"], want[name], name)
 
     def test_the_crm_session_has_no_sealed_access_and_no_other_pieces_bprime(self):
         d = self.data("crm")
@@ -61,14 +63,15 @@ class NoWebTests(ProfileCase):
 
 
 class BPrimeReadersTests(ProfileCase):
-    def test_the_crm_folder_is_readable_only_by_crm_and_drafting_sessions(self):
+    def test_the_crm_folder_is_readable_by_crm_drafting_and_room_sessions(self):
+        """CR-2: a room reads the open pieces, the CRM and outreach included."""
         for name in PROFILES:
             w, e = self.wall(name)
-            readable = str(e.root / "pieces" / "business") not in w.deny_read
-            self.assertEqual(readable, name in ("crm", "drafting"), name)
+            readable = str(e.root / "pieces" / "business") not in w.rule_read_denies
+            self.assertEqual(readable, name in ("crm", "drafting", "room"), name)
 
     def test_where_the_crm_folder_is_denied_its_history_is_denied_too(self):
-        for name in ("free", "research", "room", "admin"):
+        for name in ("free", "research", "admin"):
             w, e = self.wall(name)
             self.assertIn(str(e.root / "pieces" / "business" / ".git"), w.deny_read, name)
 

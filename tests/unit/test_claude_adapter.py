@@ -23,15 +23,26 @@ class AdapterCase(support.TempCase):
     def cwd(self, name):
         return {"room": self.c.sealed / "rm_0001", "crm": self.c.business, "drafting": self.c.outreach}.get(name, self.c.root)
 
-    def settings(self, name):
-        w, _ = self.wall(name)
+    def settings(self, name, enforce=None):
+        """`enforce="os"` is the opt-in kernel emission (CR-20); the default is rules."""
+        room = "rm_0001" if name == "room" else None
+        w = policy.generate(policy.load_profile(self.c.root, name), self.c.policy_env(room=room, enforce=enforce))
         return claude_adapter.build_settings(w, cwd=self.cwd(name), root=self.c.root), w
 
 
 class SettingsTests(AdapterCase):
-    def test_sandbox_section_mirrors_the_wall_for_every_profile(self):
+    def test_the_default_emits_no_sandbox_keys_at_all_for_every_profile(self):
+        """CR-20: no profile keeps the OS sandbox by default: deny rules and hooks, nothing for the kernel."""
         for name in PROFILES:
             s, w = self.settings(name)
+            self.assertEqual(w.enforce, "rules", name)
+            self.assertNotIn("sandbox", s, name)
+            self.assertTrue(s["permissions"]["deny"], name)
+
+    def test_os_switch_sandbox_section_mirrors_the_wall_for_every_profile(self):
+        for name in PROFILES:
+            s, w = self.settings(name, enforce="os")
+            self.assertEqual(w.enforce, "os", name)
             sb = s["sandbox"]
             self.assertTrue(sb["enabled"], name)
             self.assertEqual(sb["autoAllowBashIfSandboxed"], name in ("free", "research", "admin"), name)
@@ -57,15 +68,41 @@ class SettingsTests(AdapterCase):
 
     def test_permission_deny_is_the_policy_rule_list(self):
         for name in PROFILES:
-            s, w = self.settings(name)
-            self.assertEqual(s["permissions"]["deny"], policy.permission_denies(w), name)
+            for enforce in (None, "os"):
+                s, w = self.settings(name, enforce=enforce)
+                want = policy.permission_denies_os(w) if enforce == "os" else policy.permission_denies(w)
+                self.assertEqual(s["permissions"]["deny"], want, (name, enforce))
 
-    def test_allow_rules_are_never_bare_tool_names(self):
+    def test_allow_rules_are_never_a_bare_file_or_shell_tool_name(self):
+        """A bare `Read`, `Edit`, `Write`, `Bash`, `Glob` or `Grep` allow lifts the working-directory confinement. `Bash(*)` is the
+        one allow of any command (free and admin under `rules`, where there is no sandbox to auto-allow), and the web tools are
+        allowed by their bare names where the profile has web (dontAsk refuses a tool that is not allowed)."""
         for name in PROFILES:
-            s, _ = self.settings(name)
-            for rule in s["permissions"].get("allow", []):
-                self.assertNotIn(rule, FORBIDDEN_BARE, (name, rule))
-                self.assertIn("(", rule, (name, rule))
+            for enforce in (None, "os"):
+                s, _ = self.settings(name, enforce=enforce)
+                for rule in s["permissions"].get("allow", []):
+                    self.assertNotIn(rule, FORBIDDEN_BARE, (name, rule))
+                    self.assertTrue("(" in rule or rule in ("WebSearch", "WebFetch"), (name, rule))
+
+    def test_under_rules_free_and_admin_may_run_any_command_and_the_others_only_their_list(self):
+        for name in PROFILES:
+            s, w = self.settings(name)
+            bash = [r for r in s["permissions"]["allow"] if r.startswith("Bash(")]
+            if name in ("free", "admin"):
+                self.assertEqual(bash, ["Bash(*)"], name)
+            elif name == "research":                                     # no shell tool: nothing to allow
+                self.assertEqual(bash, [], name)
+            else:
+                self.assertEqual(bash, policy.bash_allow_rules(w), name)
+                self.assertNotIn("Bash(*)", bash)
+        s, w = self.settings("free", enforce="os")                      # under os the sandbox auto-allows: the list as before
+        self.assertNotIn("Bash(*)", s["permissions"]["allow"])
+
+    def test_web_is_allowed_by_name_where_the_profile_has_web_and_nowhere_else(self):
+        for name in PROFILES:
+            s, w = self.settings(name)
+            allowed = [r for r in s["permissions"]["allow"] if r in ("WebSearch", "WebFetch")]
+            self.assertEqual(sorted(allowed), ["WebFetch", "WebSearch"] if w.web == "yes" else [], name)
 
     def test_edit_allow_is_scoped_to_the_working_directory_only(self):
         for name in ("free", "crm", "drafting", "room", "admin"):
@@ -78,19 +115,20 @@ class SettingsTests(AdapterCase):
     def test_bash_allow_rules_use_the_quoted_absolute_form(self):
         s, w = self.settings("room")
         self.assertEqual([r for r in s["permissions"]["allow"] if r.startswith("Bash(")], policy.bash_allow_rules(w))
-        s, w = self.settings("free")                     # spec 05a: the free session may shop, and nothing else is listed
-        self.assertEqual([r for r in s["permissions"]["allow"] if r.startswith("Bash(")], policy.bash_allow_rules(w))
+        s, w = self.settings("free", enforce="os")       # spec 05a: under os the free session lists `ctx` and the sandbox runs the rest
         self.assertEqual(len(policy.bash_allow_rules(w)), 1)
         self.assertTrue(policy.bash_allow_rules(w)[0].endswith('/machinery/bin/ctx":*)'))
 
-    def test_web_tools_only_where_the_profile_allows_web(self):
+    def test_web_tools_in_every_profile_but_admin(self):
         for name in PROFILES:
             w, _ = self.wall(name)
-            self.assertEqual(any(t in w.tools for t in ("WebSearch", "WebFetch")), name in ("free", "research"), name)
+            self.assertEqual(any(t in w.tools for t in ("WebSearch", "WebFetch")), name != "admin", name)
 
     def test_paths_with_spaces_are_preserved(self):
-        s, w = self.settings("free")
+        s, w = self.settings("free", enforce="os")
         self.assertTrue(any(" " in p for p in s["sandbox"]["filesystem"]["denyRead"]))
+        s, w = self.settings("free")
+        self.assertTrue(any(" " in r for r in s["permissions"]["deny"] if r.startswith("Read(")))
 
     def test_is_json_serialisable_and_deterministic(self):
         a, _ = self.settings("room")
@@ -110,7 +148,9 @@ class SettingsTests(AdapterCase):
         for needle in ("/Users", "/home", "/var/", "/private"):
             self.assertNotIn(needle, text)
         data = json.loads(text)
-        self.assertIs(data["sandbox"]["allowUnsandboxedCommands"], False)
+        # CR-20: a project settings file is loaded with `--setting-sources project`, so a sandbox block here would turn the OS
+        # sandbox on for EVERY launch directory that carries it (a room's baseline): the sandbox belongs to the `os` emission only
+        self.assertNotIn("sandbox", data)
         self.assertNotIn("hooks", data)  # hooks arrive with spec 04b, referenced as "$CLAUDE_PROJECT_DIR"/...
 
 

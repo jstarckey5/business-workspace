@@ -119,6 +119,23 @@ class ModeTests(Case):
         self.assertEqual(m.returncode, 0, m.stderr)
         self.assertEqual(parse_lines(m.stdout)[0]["ctx"], "more")
 
+    def test_a_room_fetches_a_crm_card_and_never_another_rooms_card_cr2_w23(self):
+        """CR-2: the room's index holds the open pieces' cards, and `ctx fetch` resolves their files under the piece folders."""
+        r = self.ctx("fetch", "ct_00000001", cwd=self.w.room_a)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("ITEM ct_00000001", r.stdout)
+        other = [c["id"] for c in ctxindex.build(self.w.root, "room", room=self.w.room_b)["cards"]
+                 if c["sealed"] and c["id"] not in self.room_ids()]
+        for i in other[:3]:
+            self.assertEqual(self.ctx("fetch", i, cwd=self.w.room_a).returncode, 3)
+
+    def test_known_gap_a_free_session_that_runs_ctx_from_a_room_folder_gets_that_rooms_universe(self):
+        """Without the OS sandbox nothing hides a room's marker from `ctx` (an unsandboxed process that reads no environment, so it
+        cannot know the caller's profile). Under rules this is the accepted limit (DESIGN 2.4): the path rules stop the spelling
+        `cd "<room folder>"`, not a relative `cd`. Recorded in specs/NEXT.md RP-3; this test keeps it from being a surprise."""
+        r = self.ctx("fetch", "rq_00000001", cwd=self.w.room_a)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
     def test_the_budget_can_be_lowered(self):
         r = self.ctx("plan", "--need", "type=requirement", "--budget", "items=1", cwd=self.w.room_a)
         h = parse_lines(r.stdout)[0]

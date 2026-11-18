@@ -23,7 +23,7 @@ NEXT = "eng brain context --write"
 KNOWN = {
     "pc_clients": "one room per client, rooms named by opaque id. Entered only through the launcher; names live only in "
                   "its own registry.",
-    "pc_business": "the in-house CRM and internal operations. Holds personal data, so its sessions have no web.",
+    "pc_business": "the in-house CRM and internal operations. Holds personal data.",
     "pc_outreach": "prospect research, email drafts and marketing. Drafts only; a person sends.",
 }
 GENERIC_OPEN = "a registered piece. Read its own AGENTS.md; the profile decides what a session may do there."

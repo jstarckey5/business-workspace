@@ -259,9 +259,9 @@ class ConfigTests(Case):
                 self.assertIs(cfg["features"][f], False, (name, f))
 
     def test_web_search_is_off_exactly_where_the_profile_has_no_web(self):
-        for name in ("crm", "drafting", "admin"):
-            self.assertEqual(self.config(name)["web_search"], "disabled", name)
-        for name in ("free", "research"):
+        """CR-1: web is on in every profile but `admin`, so Codex stops disabling it for crm and drafting."""
+        self.assertEqual(self.config("admin")["web_search"], "disabled")
+        for name in ("crm", "drafting", "free", "research"):
             self.assertNotIn("web_search", self.config(name), name)
 
     def test_no_project_trust_entry_a_planted_dot_codex_stays_inert(self):
@@ -316,12 +316,16 @@ class ArgvTests(Case):
         self.assertEqual(sorted(self.pairs(a, "--disable")), sorted(["apps", "plugins", "browser_use", "computer_use", "remote_plugin"]))
         overrides = self.pairs(a, "-c")
         for kv in ('default_permissions="bw"', "agents.enabled=false", "skills.bundled.enabled=false",
-                   "features.multi_agent=false", "features.multi_agent_v2=false", 'web_search="disabled"'):
+                   "features.multi_agent=false", "features.multi_agent_v2=false"):
             self.assertIn(kv, overrides)
+        self.assertNotIn('web_search="disabled"', overrides)          # CR-1: the crm profile has web
 
     def test_web_search_flag_only_where_the_profile_has_no_web(self):
-        self.assertIn('web_search="disabled"', self.pairs(self.argv("crm"), "-c"))
+        from bwlib import codex_adapter, policy
+        self.assertNotIn('web_search="disabled"', self.pairs(self.argv("crm"), "-c"))
         self.assertNotIn('web_search="disabled"', self.pairs(self.argv("free"), "-c"))
+        admin = policy.generate(policy.load_profile(self.c.root, "admin"), self.c.policy_env())
+        self.assertIn("web_search", " ".join(codex_adapter.config_flags(admin)))
 
     def test_nothing_that_widens_the_session_is_ever_passed(self):
         for name in OPEN:

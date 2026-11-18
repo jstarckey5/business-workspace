@@ -1,6 +1,9 @@
 """Spec 04b: the sandbox sentinel (DESIGN 2.6 layer 2; ADR 0005). A hard-coded file in the per-machine config
 directory that every model profile denies; a verb that cannot read it refuses. Fail closed: only a successful read
-of a non-empty, regular, recognisable file proceeds."""
+of a non-empty, regular, recognisable file proceeds.
+
+Accident protection plus two-developer review (CR-20): the check keeps what still holds (a failed or malformed read refuses), and
+is meaningful as a boundary only under `enforce: os`; under `rules` a session's own shell can read the file."""
 import os
 import unittest
 

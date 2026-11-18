@@ -1,8 +1,9 @@
 """Spec 04b / W16 (unit part): every human-act verb runs the checks in order, and every refusal writes NOTHING.
 
 Order: sandbox sentinel, then ancestry (accident protection, an INJECTED process table), then the form's own
-validation, then the typed challenge on /dev/tty, then the record. The ancestry check is never relied on as the
-control (DESIGN 2.6): the OS write-deny is (tests/integration/test_w16_writedeny.py)."""
+validation, then the typed challenge on /dev/tty, then the record. Accident protection plus two-developer review (CR-20,
+DESIGN 2.6): the ancestry check and the sentinel are never relied on as a seal; under the opt-in `enforce: os` the OS write-deny
+adds one (tests/integration/test_w16_writedeny.py, `BW_KERNEL_TESTS=1`)."""
 import unittest
 
 from tests import support, approvefix as fx

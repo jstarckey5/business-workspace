@@ -6,8 +6,8 @@ with any error is left out), every file is read without following a symlink, eve
 
 What a class's index holds (the universe of the profile that reads it; DESIGN 6.4):
  - `free`:      the open brain's cards (lenses, symptom notes, maps, lessons, facts) and nothing else;
- - `room`:      that ONE room's cards, plus a COPY of the open cards (a room's `reads` list excludes the open pieces);
-                other rooms are ABSENT, not filtered, so there is nothing to filter wrongly;
+ - `room`:      that ONE room's cards, a COPY of the open cards, and (CR-2: a room reads the open pieces) the CRM's and the
+                outreach piece's cards; other rooms are ABSENT, not filtered, so there is nothing to filter wrongly (W7b, W23);
  - `crm`:       the CRM's cards (B') plus the open cards;
  - `drafting`:  the outreach piece's cards plus the CRM's contact, organisation and consent cards (B'), plus the open cards.
 Recipe templates (control plane: `machinery/templates/recipes/`) are copied into each index for the pieces of that class, so a
@@ -189,7 +189,8 @@ def _kind(folder, want):
 
 
 def build(root, cls, room=None, crm=None, outreach=None, people_ids=None):
-    """The index dict for one class. The arguments are the container folders the class needs (see the module doc)."""
+    """The index dict for one class. The arguments are the container folders the class needs (see the module doc). A room index
+    also takes the CRM and outreach folders when they are given (CR-2); another room's folder is never an argument."""
     if cls not in ctxcards.CLASSES:
         raise CompileError("unknown index class")
     cards = list(open_cards(root))
@@ -202,6 +203,11 @@ def build(root, cls, room=None, crm=None, outreach=None, people_ids=None):
         mine, _k = container_cards(root, room, people_ids)
         info = container.read(room)
         universe, cards = info.scope, cards + mine
+        for folder, kind in ((crm, "crm"), (outreach, "outreach")):
+            if folder is not None:
+                _kind(folder, kind)
+                theirs, _k = container_cards(root, folder, people_ids)
+                cards += theirs
     elif cls == "crm":
         if crm is None:
             raise CompileError("a crm index needs the CRM folder")
@@ -317,7 +323,16 @@ def refresh(root, profile, target, people_ids=None):
         idx = build(root, "free")
         return write(root, "free", root, serialize(idx))
     if profile == "room":
-        idx = build(root, "room", room=target, people_ids=people_ids)
+        open_pieces = {}
+        for key, pid, kind in (("crm", "pc_business", "crm"), ("outreach", "pc_outreach", "outreach")):
+            d = _piece_dir(root, pid)
+            try:
+                if d is not None:
+                    _kind(d, kind)
+                    open_pieces[key] = d
+            except CompileError:
+                pass                           # a piece that is not set up yet has no cards to add
+        idx = build(root, "room", room=target, people_ids=people_ids, **open_pieces)
     elif profile == "crm":
         idx = build(root, "crm", crm=target, people_ids=people_ids)
     else:

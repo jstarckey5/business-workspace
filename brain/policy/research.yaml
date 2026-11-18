@@ -1,6 +1,6 @@
 {
   "profile": "research",
-  "description": "Web research in an empty directory from a typed brief; reads nothing in the tree.",
+  "description": "Web research in an empty directory from a typed brief; reads nothing in the tree (kept as hygiene, not a safety rule).",
   "started": "an empty directory, headless or web-only",
   "reads": [],
   "writes": [],
@@ -31,5 +31,6 @@
   "bash_auto_allow": true,
   "env": {
     "telemetry": "off"
-  }
+  },
+  "enforce": "rules"
 }

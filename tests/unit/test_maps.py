@@ -72,7 +72,8 @@ class CheckTests(support.TempCase):
 
     @staticmethod
     def profile_webs():
-        return {"free": "yes", "research": "allowlist", "crm": "none", "drafting": "none", "room": "none", "admin": "none"}
+        # CR-1: web in every profile; `research` keeps its allowlist; `admin` is `none` by default
+        return {"free": "yes", "research": "allowlist", "crm": "yes", "drafting": "yes", "room": "yes", "admin": "none"}
 
     def check(self, **kw):
         kw.setdefault("clones", ALL_PRESENT)
@@ -128,10 +129,18 @@ class CheckTests(support.TempCase):
         self.assertIn("map-drift", [i.code for i in self.check()])
 
     def test_flows_web_value_must_match_the_policy_file(self):
-        brainfix.edit(self.root / "brain" / "maps" / "FLOWS.md", "- crm: started=x web=none", "- crm: started=x web=yes")
+        brainfix.edit(self.root / "brain" / "maps" / "FLOWS.md", "- crm: started=x web=yes", "- crm: started=x web=none")
         got = self.check()
         self.assertEqual([i.code for i in got], ["map-drift"])
         self.assertIn("crm", got[0].message)
+
+    def test_the_committed_flows_and_policy_files_agree_that_web_is_in_every_profile_but_admin(self):
+        """The real tree (not a fixture): CR-1 in the map and in the six policy files, and `eng audit`'s drift check passes."""
+        from tests import support
+        flows = maps.parse_flows((support.ROOT / "brain" / "maps" / "FLOWS.md").read_text())
+        self.assertEqual({n: flows[n]["web"] for n in policy.PROFILES}, self.profile_webs())
+        self.assertEqual([i for i in maps.check(support.ROOT, clones=ALL_PRESENT) if i.code == "map-drift"
+                          and "FLOWS" in i.where], [])
 
     def test_impact_unknown_piece_is_dangling(self):
         brainfix.edit(self.root / "brain" / "maps" / "CHANGE-IMPACT.md", "pc_business interactions", "pc_nowhere interactions")

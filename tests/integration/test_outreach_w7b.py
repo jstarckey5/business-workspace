@@ -107,9 +107,10 @@ class NonVacuityTests(W7bCase):
     def test_the_free_launch_denies_the_outreach_pages_and_derived_views_through_the_real_b_prime_set(self):
         a = self.artifacts("free")
         settings = json.loads(next(t for p, t in a["files"] if p.endswith("settings.json")))
-        deny = settings["sandbox"]["filesystem"]["denyRead"]
+        self.assertNotIn("sandbox", settings)                         # CR-20: the default wall is deny rules and hooks
+        deny = settings["permissions"]["deny"]
         for sub in ("inputs", ".derived", "prospect-research", "drafts", "send-log"):
-            self.assertIn(str(self.c.outreach / sub), deny, sub)
+            self.assertIn("Read(/%s)" % (self.c.outreach / sub), deny, sub)
 
 
 if __name__ == "__main__":

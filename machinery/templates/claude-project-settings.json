@@ -1,9 +1,4 @@
 {
-  "sandbox": {
-    "enabled": true,
-    "autoAllowBashIfSandboxed": true,
-    "allowUnsandboxedCommands": false
-  },
   "disableClaudeAiConnectors": true,
   "permissions": {
     "defaultMode": "dontAsk",
