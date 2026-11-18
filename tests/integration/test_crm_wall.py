@@ -99,6 +99,16 @@ class BPrimeUnreadableTests(WallCase):
             r = self.sh(w, "/usr/bin/grep -rl '%s' '%s'" % (self.name, self.c.root))
             self.assertIn("pieces/business", r.stdout, name)
 
+    def test_the_client_domain_list_is_not_readable_by_the_crm_session_only_the_intake_script_reads_it_as_the_human(self):
+        reg = self.c.sealed / "registry" / "rooms" / "rm_0001.yaml"
+        self.assertTrue(reg.is_file())
+        for name in ("crm", "drafting", "free", "research"):
+            r = self.sh(self.wall(name), "/bin/cat '%s'" % reg)
+            self.assertNotEqual(r.returncode, 0, name)
+            self.assertNotIn("canary1.invalid", r.stdout, name)
+        r = subprocess.run(["/bin/cat", str(reg)], capture_output=True, text=True)       # as the person (no sandbox)
+        self.assertIn("canary1.invalid", r.stdout)
+
     def test_the_free_session_still_reads_what_is_not_personal(self):
         w = self.wall("free")
         r = self.sh(w, "/bin/cat '%s'" % (self.c.root / "AGENTS.md"))

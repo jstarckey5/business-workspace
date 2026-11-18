@@ -97,6 +97,12 @@ class CrmProfileTests(W7bCase):
         self.assertNotIn(self.c.canary["room_a"], json.dumps(after))
         self.assertNotIn("planted-rm_0003", json.dumps(after))
 
+    def test_the_crm_launch_artifacts_are_byte_identical_with_and_without_a_planted_contact_too(self):
+        """The spec's literal row: the crm profile MAY read the contact, but through its tools, never through the launch."""
+        before = self.artifacts("crm")
+        self.plant_contact()
+        self.assertEqual(before, self.artifacts("crm"))
+
     def test_the_crm_launch_holds_no_contact_either_it_reads_records_through_tools_not_the_launch_text(self):
         name = self.plant_contact()
         a = self.artifacts("crm")
