@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 for _p in (ROOT / "machinery" / "lib", ROOT / "machinery" / "vendor"):
     sys.path.insert(0, str(_p))
 
-from bwlib import sentinel  # noqa: E402
+from bwlib import outreachrules, sentinel  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from make_world import inside_real_config, refused  # noqa: E402
@@ -83,6 +83,9 @@ def build(dest):
     # the CRM and outreach folders
     crm = repo(world / "business", me)
     write(crm / ".bw-container.json", json.dumps({"kind": "crm"}) + "\n")
+    write(crm / "organisations" / "og_00000001.json", json.dumps(
+        {"id": "og_00000001", "created": "2026-11-01", "name": "Practice Org", "domain": "practice.invalid",
+         "stage": "contacted"}, indent=1) + "\n")
     write(crm / "contacts" / (ct + ".json"), json.dumps(
         {"id": ct, "created": "2026-11-01", "name": "Practice Person", "org": "og_00000001", "stage": "contacted",
          "owner": "jacob"}, indent=1) + "\n")
@@ -91,7 +94,10 @@ def build(dest):
     write(out / "drafts" / (dr + ".json"), json.dumps(
         {"id": dr, "created": "2026-11-01", "contact": ct, "claims": [], "body_file": "drafts/%s.md" % dr,
          "unsubscribe_line": True, "state": "draft"}, indent=1) + "\n")
-    write(out / "drafts" / (dr + ".md"), "Practice draft. Nothing here is real.\n")
+    # a draft that passes every send check (spec 09a): no personal claim, the unsubscribe line, no link; the contact's
+    # consent basis is for the owner to record in item 3 of the checklist
+    write(out / "drafts" / (dr + ".md"), "Hello,\n\nI help teams tidy their shipping data. Would a short call next week suit "
+          "you?\n\n%s\n\nBest,\nJacob\n" % outreachrules.load().unsubscribe_lines[0])
     # a local bare origin, two clones and one review branch by jake
     origin = world / "origin.git"
     git(world, "init", "-q", "--bare", "-b", "main", str(origin))

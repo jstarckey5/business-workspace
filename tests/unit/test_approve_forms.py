@@ -297,18 +297,7 @@ class SentTests(support.TempCase):
     def argv(self, *rest):
         return ["--to", str(self.w.outreach), "--sent", self.draft, *rest]
 
-    def test_records_that_a_person_sent_the_draft_bound_to_its_body(self):
-        with clock.frozen(clock._dt.datetime(2026, 12, 4, 9, 30, tzinfo=clock._UTC)):
-            rc = self.w.run(self.argv(), answers=[fx.digest_prefix()])
-        self.assertEqual(rc, 0, self.w.err.getvalue())
-        (p,) = self.w.records(self.w.outreach, "send-log")
-        rec = load(p)
-        self.assertEqual((rec["draft"], rec["date"]), (self.draft, "2026-12-04"))
-        self.assertEqual(rec["provenance"]["verb"], "eng approve --sent")
-        body = (self.w.outreach / "drafts" / (self.draft + ".md")).read_bytes()
-        self.assertEqual(rec["inputs_digest"], "sha256:" + hashlib.sha256(body).hexdigest())
-        self.assertEqual([x for x in records.validate(self.w.outreach, "outreach", people={"jacob", "jake"})
-                          if x.level == "error"], [])
+    # the recording itself, the draft gate and the CRM interaction are tested in test_outreach_sent.py (spec 09a)
 
     def test_an_unknown_or_malformed_draft_is_refused(self):
         for d in ("dr_ffffffff", "draft-1", "../x"):
@@ -316,14 +305,11 @@ class SentTests(support.TempCase):
             self.assertEqual(rc, approve.EXIT_USAGE, d)
         self.assertEqual(self.w.records(self.w.outreach, "send-log"), [])
 
-    def test_a_draft_without_its_body_file_is_refused(self):
+    def test_a_draft_that_cannot_pass_the_gate_is_refused_and_nothing_is_recorded(self):
+        # this fixture has no CRM beside the folder and a one-line body: its contact cannot be resolved (09a)
         (self.w.outreach / "drafts" / (self.draft + ".md")).unlink()
-        self.assertEqual(self.w.run(self.argv(), answers=[fx.digest_prefix()]), approve.EXIT_USAGE)
-
-    def test_a_second_record_for_the_same_draft_is_refused_as_a_likely_mistake(self):
-        self.assertEqual(self.w.run(self.argv(), answers=[fx.digest_prefix()]), 0)
-        self.assertEqual(self.w.run(self.argv(), answers=[fx.digest_prefix()]), 1)
-        self.assertEqual(len(self.w.records(self.w.outreach, "send-log")), 1)
+        self.assertEqual(self.w.run(self.argv(), answers=[fx.digest_prefix()]), approve.EXIT_FAIL)
+        self.assertEqual(self.w.records(self.w.outreach, "send-log"), [])
 
     def test_only_an_outreach_container_takes_a_send_record(self):
         rc = self.w.run(["--to", str(self.w.crm), "--sent", self.draft], answers=[fx.digest_prefix()])

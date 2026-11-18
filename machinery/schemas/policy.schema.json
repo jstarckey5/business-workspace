@@ -95,6 +95,13 @@
         "pattern": "^pc_[a-z0-9_]+$"
       }
     },
+    "read_only_pieces": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^pc_[a-z0-9_]+$"
+      }
+    },
     "control_plane_writes": {
       "enum": [
         "deny",

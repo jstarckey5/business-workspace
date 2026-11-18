@@ -70,7 +70,7 @@ TAG_FIELDS = {
 REQUIRES = {
     "task": ("depends_on",), "triage": ("finding",), "handoff": ("based_on_handoffs",), "contact": ("org",),
     "interaction": ("contact",), "next-action": ("contact",), "consent": ("contact",), "intake": ("consent_prep",),
-    "draft": ("contact", "claims"), "send-log": ("draft",),
+    "draft": ("contact", "claims"), "send-log": ("draft",), "claim": ("source_input",),
 }
 _SAFE_TOKEN = re.compile(r"[A-Za-z0-9_.:+-]{1,40}")
 _ID = re.compile(r"[a-z]{2}_[0-9a-f]{8}")

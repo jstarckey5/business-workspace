@@ -30,8 +30,8 @@ from typing import Callable, Optional, TextIO
 
 import jsonload
 
-from . import (checks, claude_adapter, clock, container, crm, handoff, index, launch, paths, people, pieces, policy, records,
-               roomgates, sessions, status, terminal, tools)
+from . import (checks, claude_adapter, clock, container, crm, handoff, index, launch, outreachboard, paths, people, pieces,
+               policy, records, roomgates, sessions, status, terminal, tools)
 from . import ctxindex
 
 EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_LAUNCH, EXIT_NO_TTY = 0, 1, 2, 3, 4
@@ -397,6 +397,8 @@ def _run(o, deps):
             status.write(target, text)
             if info.kind == "crm":
                 crm.write_board(target, people=ids)
+            elif info.kind == "outreach":
+                outreachboard.write_board(target, people=ids)
             deps.out.write(text)
         except (OSError, ValueError, container.ContainerError, records.RecordError):
             deps.err.write("note: STATUS.md could not be built here. Next: eng doctor, then engctl validate in the folder\n")

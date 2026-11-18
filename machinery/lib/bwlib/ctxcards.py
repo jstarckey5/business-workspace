@@ -62,7 +62,7 @@ RECORD_DIRS = {
     "approval": ("ap", "records/approvals"), "run": ("rn", "records/runs"), "intake": ("in", "inputs/provenance"),
     "finding": ("fd", "records/findings"), "triage": ("tr", "records/triage"), "contact": ("ct", "contacts"),
     "organisation": ("og", "organisations"), "interaction": ("ix", "interactions"),
-    "next-action": ("na", "next-actions"), "consent": ("cs", "consent"), "claim": ("cl", "claims"),
+    "next-action": ("na", "next-actions"), "consent": ("cs", "consent"), "claim": ("cl", "prospect-research/claims"),
     "draft": ("dr", "drafts"), "send-log": ("sl", "send-log"),
 }
 # the open brain's card types: (id prefix, directory in the main repo, file suffix, how the id is formed)

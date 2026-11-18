@@ -1,13 +1,13 @@
 {
   "profile": "drafting",
-  "description": "Outreach drafting: reads outreach and CRM contact and consent records (B'); no web; a person sends.",
+  "description": "Outreach drafting: reads outreach and CRM contact and consent records (B'), the CRM read-only; no web; a person sends.",
   "started": "pieces/outreach",
   "reads": [
     "the outreach piece",
     "CRM contact and consent records"
   ],
   "writes": [
-    "the outreach piece outside human-act records"
+    "the outreach piece outside human-act records and filed inputs"
   ],
   "tools": [
     "Read",
@@ -17,7 +17,10 @@
     "Glob"
   ],
   "commands": [
-    "ctx"
+    "ctx",
+    "engctl new-id",
+    "engctl validate",
+    "engctl page"
   ],
   "deny_commands": [
     "osascript",
@@ -45,6 +48,9 @@
   "sealed": "deny",
   "b_prime_allowed": [
     "pc_outreach",
+    "pc_business"
+  ],
+  "read_only_pieces": [
     "pc_business"
   ],
   "control_plane_writes": "deny",
