@@ -118,8 +118,13 @@ def _guard(deps):
     if name is None:
         # p_comm is the RESOLVED file's name (a symlink `claude -> x` reads as `x`), so when no name matched the ancestors'
         # executable identities are read too (cold review, minor 12)
+        # (a verb with its own Deps and no `idents` field reads them only with the REAL table: an injected table's pids
+        # may be real pids on this machine)
+        idents_fn = getattr(deps, "idents", None)
+        if idents_fn is None:
+            idents_fn = procs.identities if getattr(deps, "table", None) is procs.table else (lambda pids: {})
         try:
-            idents = deps.idents([p for p, _n in procs.ancestors(tbl, deps.pid)])
+            idents = idents_fn([p for p, _n in procs.ancestors(tbl, deps.pid)])
         except OSError:
             print("note: the executable names of the ancestor processes could not be read, so the agent-ancestry check "
                   "used process names only (accident protection only; the sandbox sentinel and the OS write-deny are the "
