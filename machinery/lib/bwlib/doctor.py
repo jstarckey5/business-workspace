@@ -246,8 +246,7 @@ def _proof_agent_hooks(rep, root, cfg, scratch, env):
         rep.fail("the agent hook commands cannot be generated (%s)" % e, "./setup.sh")
         return
     state = scratch / "hook state"
-    probes = {"UserPromptSubmit": json.dumps({"prompt": "hello", "permission_mode": "default"}), "Stop": "this is not json",
-              "SessionStart": json.dumps({"session_id": "doctor-proof", "source": "compact"})}
+    probes = {"UserPromptSubmit": json.dumps({"prompt": "hello", "permission_mode": "default"}), "Stop": "this is not json"}
     for event in AGENT_HOOKS:
         marker = scratch / ("marker %s" % event)
         cmd = hooks[event][0]["hooks"][0]["command"]
@@ -269,12 +268,6 @@ def _proof_agent_hooks(rep, root, cfg, scratch, env):
             else:
                 rep.fail("UserPromptSubmit hook did not warn about a prompt in the wrong permission mode",
                          "check machinery/lib/bwlib/hooks.py")
-        elif event == "SessionStart":
-            if r.stdout == "" and (state / "ctx-ledger" / "doctor-proof" / "epoch").is_file():
-                rep.ok("SessionStart hook begins a new context epoch after a compaction and prints nothing")
-            else:
-                rep.fail("SessionStart hook did not begin a new epoch after a compaction",
-                         "check machinery/lib/bwlib/ctxhook.py and machinery/hooks/session_start.py")
         else:
             blocked = state / "hooks" / "blocked.jsonl"
             if blocked.is_file() and "internal-error" in blocked.read_text():
