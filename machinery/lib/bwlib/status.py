@@ -317,7 +317,8 @@ def collect(root, kind=None, *, today=None, people=None, author_check=None, gate
                 registry_error = "no registry entry is readable beside this room (the sealed repo's registry/rooms)"
         except rooms.RoomError as e:
             registry, registry_error = None, str(e)
-        facts["late"] = roomgates.late_info(valid["frame"], valid["intake"], digest)   # CR-7: what arrived after the frame
+        facts["late"] = roomgates.late_info(valid["frame"], valid["intake"], digest,       # CR-7: what arrived after the frame
+                                            built=bool(valid["option"] or valid["cost-line"]))
         ctx = {"stale_plan": facts["stale_plan"], "cycles": facts["cycles"], "requirements_digest": digest,
                "root": root, "records": valid, "people": people, "approvals": facts["approvals"],
                "registry": registry, "registry_error": registry_error}
