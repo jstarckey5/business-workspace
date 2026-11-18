@@ -199,19 +199,32 @@ class WallProbeTests(support.TempCase):
                 self.assertIn("Bash(%s:*)" % name, s["permissions"]["deny"], (profile, name))
             self.assertIn(s["sandbox"]["autoAllowBashIfSandboxed"], (False,))
 
-    def test_only_the_quoted_absolute_ctx_is_allowed_to_every_shopping_profile_and_no_eng_form_anywhere(self):
+    def test_only_the_quoted_absolute_ctx_and_engctl_are_ever_allowed_and_no_eng_form_anywhere(self):
         for profile, room in (("free", None), ("room", ctxfix.ROOM_A), ("drafting", None), ("crm", None)):
             w, s = self.settings(profile, room)
             allow = [r for r in s["permissions"]["allow"] if r.startswith("Bash(")]
             self.assertIn('Bash("%s":*)' % (w.root / "machinery" / "bin" / "ctx"), allow, profile)
+            wanted = {c.split(" ")[0] for c in policy.load_profile(w.root, profile)["commands"]}
+            self.assertLessEqual(wanted, {"ctx", "engctl"}, profile)                # the policy lists nothing else
+            self.assertEqual(sorted(allow), sorted('Bash("%s":*)' % (w.root / "machinery" / "bin" / b) for b in wanted), profile)
             for rule in allow:
                 self.assertNotRegex(rule, r"/eng(-approve)?\"", (profile, rule))
-            if profile != "room":
-                self.assertEqual(len(allow), 1, (profile, allow))
-            else:
-                self.assertEqual(len(allow), 2, allow)                       # ctx, and engctl (new-id and validate, one path)
-                self.assertIn('Bash("%s":*)' % (w.root / "machinery" / "bin" / "engctl"), allow)
 
+    def test_a_free_session_under_the_real_sandbox_gets_a_usage_error_for_every_eng_verb_through_ctx(self):
+        w = self.world
+        free = self.wall_for(w, "free")
+        for verb in ("status", "approve", "open", "close", "admin", "new", "intake", "doctor", "repin", "index"):
+            r = subprocess.run(["/usr/bin/sandbox-exec", "-p", sb_profile(free), sys.executable, "-I",
+                                str(w.root / "machinery" / "lib" / "ctx.py"), verb], cwd=str(w.root), capture_output=True,
+                               text=True, timeout=60, env={"PATH": "/usr/bin:/bin", "HOME": str(self.tmp / "home dir")})
+            self.assertEqual((r.returncode, r.stdout), (2, ""), verb)
+            self.assertIn("usage: ctx", r.stderr, verb)
+
+    def wall_for(self, w, profile):
+        pieces = json.loads((w.root / "registry" / "pieces.yaml").read_text())
+        env = policy.Env(root=w.root, home=self.tmp / "home dir", sealed=w.sealed, config_dir=self.tmp / "cfg",
+                         state_dir=self.tmp / "state", pieces=pieces, rooms=[ctxfix.ROOM_A], room=None)
+        return policy.generate(policy.load_profile(w.root, profile), env)
 
 if __name__ == "__main__":
     unittest.main()
