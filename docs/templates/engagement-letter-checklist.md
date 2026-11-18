@@ -29,4 +29,4 @@ Record only **references** in the room's registry entry (a letter number or a ha
 
 ## Before the first work
 - [ ] Counsel has answered the items marked for counsel, or the owner records in `docs/decisions.md` that the risk is accepted.
-- [ ] `contract_ref` and `letter_ref` are set in the registry entry; `eng status` shows G0 passing.
+- [ ] `contract_ref` and `letter_ref` are set in the registry entry; `eng status` shows G0 passing (without them G0 fails and the client playback is held back).

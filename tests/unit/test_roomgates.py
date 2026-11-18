@@ -69,7 +69,8 @@ class G0Tests(GateCase):
         self.assertIn("raw_policy", g["note"])
 
     def test_g0_fails_for_a_real_room_without_a_letter_ref_and_passes_once_it_is_set(self):
-        """07d: a room that is not synthetic needs its contract and engagement letter on file (a block, not a warning)."""
+        """07d: a room that is not synthetic needs its contract and engagement letter on file. G0 FAILS (severity warn, CR-10: it
+        shows, it stops no work); what BLOCKS is the client-facing output, the playback gate G2P (PlaybackGateTests)."""
         p = self.w.sealed / "registry" / "rooms" / (self.room.name + ".yaml")
         e = json.loads(p.read_text())
         e["synthetic"] = False
@@ -77,7 +78,7 @@ class G0Tests(GateCase):
         e.pop("letter_ref", None)
         p.write_text(json.dumps(e))
         g = self.states()["G0"]
-        self.assertEqual(g["state"], "FAIL")
+        self.assertEqual((g["state"], g["severity"]), ("FAIL", "warn"))
         self.assertIn("letter_ref", g["note"])
         self.assertIn("contract_ref", g["note"])
         e["contract_ref"], e["letter_ref"] = "c-ref-1", "l-ref-1"
@@ -598,6 +599,54 @@ class PlaybackGateTests(GateCase):
         recfix.put(self.room, "requirement", 1, rec=rec)
         roomfix.stamp_frame(self.room)
         self.assertEqual(self.states()["G2P"]["state"], "FAIL")
+
+    def set_registry(self, **over):
+        p = self.w.sealed / "registry" / "rooms" / (self.room.name + ".yaml")
+        e = json.loads(p.read_text())
+        for k, v in over.items():
+            if v is None:
+                e.pop(k, None)
+            else:
+                e[k] = v
+        p.write_text(json.dumps(e))
+
+    def test_a_real_room_without_its_letter_or_contract_reference_blocks_the_playback_but_not_the_work(self):
+        """07d x CR-10: no engagement letter on file is a block only before anything client-facing."""
+        self.set_registry(synthetic=False, contract_ref=None, letter_ref=None)
+        st = self.states()
+        self.assertEqual((st["G2P"]["state"], st["G2P"]["severity"]), ("FAIL", "block"))
+        self.assertIn("letter_ref", st["G2P"]["note"])
+        self.assertIn("contract_ref", st["G2P"]["note"])
+        self.assertEqual((st["G0"]["state"], st["G0"]["severity"]), ("FAIL", "warn"))
+        self.assertEqual([g["id"] for g in gates.blocking(list(st.values()))], ["G2P"])
+
+    def test_either_missing_reference_alone_blocks_and_both_present_pass(self):
+        for keep, other in (("contract_ref", "letter_ref"), ("letter_ref", "contract_ref")):
+            self.set_registry(synthetic=False, **{keep: "ref-1", other: None})
+            g = self.states()["G2P"]
+            self.assertEqual(g["state"], "FAIL", keep)
+            self.assertIn(other, g["note"])
+            self.assertNotIn(keep, g["note"])
+        self.set_registry(synthetic=False, contract_ref="c-1", letter_ref="l-1")
+        self.assertEqual(self.states()["G2P"]["state"], "PASS")
+
+    def test_a_synthetic_room_without_references_still_shows_the_playback(self):
+        self.set_registry(synthetic=True, contract_ref=None, letter_ref=None)
+        self.assertEqual(self.states()["G2P"]["state"], "PASS")
+
+    def test_an_unreadable_registry_is_g0s_finding_and_not_a_second_playback_block(self):
+        p = self.w.sealed / "registry" / "rooms" / (self.room.name + ".yaml")
+        p.write_text("{broken")
+        st = self.states()
+        self.assertEqual(st["G0"]["state"], "FAIL")
+        self.assertEqual(st["G2P"]["state"], "PASS")
+
+    def test_the_playback_note_names_fields_and_never_a_value(self):
+        self.set_registry(synthetic=False, contract_ref=None, letter_ref="a-reference-xyz")
+        note = self.states()["G2P"]["note"]
+        self.assertNotIn("a-reference-xyz", note)
+        for v in self.w.names.values():
+            self.assertNotIn(v, note)
 
     def test_the_playback_note_never_prints_client_text(self):
         recfix.put(self.room, "requirement", 1, kind="need", statement=recfix.CANARY, quote=recfix.CANARY,

@@ -89,7 +89,7 @@ Every test has **one owner spec** (where it is written and made to pass; a few r
 | T40 encrypted backup: no plaintext, no passphrase on argv or in the environment, MAC before decrypt (wrong passphrase, flipped, truncated, swapped, missing files, edited or weakened manifest refused), whole-or-nothing generation, restore only into a fresh folder, fsck and record validation of the restored repositories | 07d | 11 | n/a |
 | T41 subprocessor register and client disclosure schedule: schema and plain-text rules, only parties that touch client material, "How sure we are" per party, the committed register equals the generator's output | 07d | 11 | n/a |
 | T42 operator documents (week-one guide, PR review checklist, how to run the tests, engagement-letter checklist, the owner checklist): exist, say what the spec names, every `eng` command they name is a real verb; the live run on the practice client is owner-run | 07d | 12 | n/a |
-| T43 G0 blocks a real room without `contract_ref` and `letter_ref`; warns for a synthetic room and while `eng new` creates one | 07d | 07a | n/a |
+| T43 a real room without `contract_ref` and `letter_ref`: G0 FAILS (warn severity) and the client playback is held back (G2P, block, CR-10; also in the renderer); a synthetic room and `eng new` while creating only warn; an unreadable registry is G0's finding, not a second block | 07d | 07a | n/a |
 
 A test that cannot run in its owner's phase is a plan bug: report it in `specs/NEXT.md`. `specs/00-index.md` order decides "before" and "after".
 

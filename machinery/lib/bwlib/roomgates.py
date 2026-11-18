@@ -7,7 +7,9 @@ input files and its registry entry, RECOMPUTED every time `status` runs and stor
 
 Severity (CR-10): G0 and G2 WARN (they say what is missing and never stop saving work or opening a step). G2P BLOCKS: it
 guards what the client will see (the render of the `what-we-heard` playback) and fails when a claim in it could not be
-checked or the frame no longer matches what the room holds.
+checked, the frame no longer matches what the room holds, or (spec 07d) the room is not synthetic and has no `contract_ref`
+or `letter_ref` on file. G0 itself FAILS for a real room without those references but only warns (it stops no work); the block
+is at the client-facing output.
 
 Late information (CR-7, the room part): the frame records the requirements digest and the manifest of filed inputs it was
 built from. An input filed after it, or a changed requirement, makes the frame stale and the output built from it (the
@@ -339,7 +341,17 @@ def playback_problems(ctx):
         problems.append("no frame record yet")
     problems += _evidence_problems(ctx)
     problems += _late_problems(ctx)
+    problems += _reference_problems(ctx.get("registry"))
     return problems
+
+
+def _reference_problems(registry):
+    """07d x CR-10: a room that is not synthetic holds real work, so before anything the client will see its contract and its
+    engagement letter must be on file (references in the registry entry, never the documents). Field names only. An entry that
+    cannot be read is G0's finding, not a second block here."""
+    if not isinstance(registry, dict) or registry.get("synthetic") is True:
+        return []
+    return ["no %s on file for a real room" % f for f in ("contract_ref", "letter_ref") if not str(registry.get(f, "")).strip()]
 
 
 def _g2p(ctx):
@@ -349,9 +361,16 @@ def _g2p(ctx):
     return True, "every claim in the playback can be checked against its input"
 
 
-def playback_blockers(root, valid, requirements_digest):
-    """For the renderer: the reasons the playback may not be rendered, from the room's VALIDATED records (empty list: it may)."""
-    return playback_problems({"root": root, "records": valid, "requirements_digest": requirements_digest})
+def playback_blockers(root, valid, requirements_digest, registry=None, look_up_registry=True):
+    """For the renderer: the reasons the playback may not be rendered, from the room's VALIDATED records (empty list: it may).
+    The registry entry beside the room is looked up unless the caller passes one; a loose room with no registry beside it, or an
+    entry that cannot be read, adds no reference problem here."""
+    if registry is None and look_up_registry:
+        try:
+            registry = rooms.entry_for_room(root)
+        except rooms.RoomError:
+            registry = None
+    return playback_problems({"root": root, "records": valid, "requirements_digest": requirements_digest, "registry": registry})
 
 
 # ------------------------------------------------------------------------------------------------------------ API
