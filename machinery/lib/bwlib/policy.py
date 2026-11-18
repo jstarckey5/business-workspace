@@ -19,7 +19,9 @@ CONTROL_PLANE = ("AGENTS.md", "CLAUDE.md", "brain/policy", "brain/skills", "brai
                  "brain/lessons", "brain/memory", "brain/maps", "machinery", "registry", ".claude",
                  ".codex", ".agents", ".githooks", ".gitattributes", "setup.sh", "design/standing-orders.txt")
 # write-denied (not pinned): files a session has no reason to edit and that carry instructions or specs
-EXTRA_WRITE_DENY = ("PLAN.md", "README.md", "specs", ".gitignore")
+# `brain/tombstones` is written only by the erasure and mark-client verbs at a terminal (spec 08a): a session that could
+# write there could plant a tombstone or delete one. It is NOT pinned, so an erasure never forces a repin.
+EXTRA_WRITE_DENY = ("PLAN.md", "README.md", "specs", ".gitignore", "brain/tombstones")
 # nested instruction files are denied to the Edit tool anywhere in the tree (gitignore-style globs)
 EDIT_DENY_GLOBS = ("**/CLAUDE.md", "**/AGENTS.md", "**/.claude/**", "**/.codex/**", "**/.agents/**")
 # other credential stores (review M4): never readable by a model session
