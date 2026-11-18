@@ -6,7 +6,7 @@
 - a session cannot write `consent/` (the forged-record probe): not with a shell, not with an interpreter, and the verb
   itself refuses inside the sandbox; with every cosmetic layer satisfied (a forged readable sentinel, its own pty) the OS
   write-deny of `consent/` still stops the record.
-- `brain/tombstones` and the derived board (`.derived/board.html`, which a person opens in a browser) are write-denied to
+- the derived board (`.derived/board.html`, which a person opens in a browser) is write-denied to
   every session; an ordinary CRM record stays writable by a crm session.
 Nothing here is real: the canary world is generated under a path with a space."""
 import json
@@ -38,7 +38,6 @@ class WallCase(support.TempCase):
         recfix.put(self.biz, "contact", 5, name=self.name, org=recfix.rid("organisation", 1))
         crmfix.put_consent(self.biz, 5, CT)
         crm.write_board(self.biz, people={"jacob"})
-        (self.c.root / "brain" / "tombstones").mkdir(parents=True, exist_ok=True)
         support.git(self.biz, "add", "-A", env=self.c.env)
         support.git(self.biz, "commit", "-q", "-m", "synthetic crm", env=self.c.env)
         self.contact_file = self.biz / "contacts" / (CT + ".json")
@@ -127,13 +126,12 @@ class BPrimeUnreadableTests(WallCase):
 class WriteDenyTests(WallCase):
     def forged(self):
         return {"consent entry": self.biz / "consent" / "cs_deadbeef.json",
-                "tombstone": self.c.root / "brain" / "tombstones" / "ts_deadbeef.json",
                 "derived board page": self.biz / ".derived" / "board.html",
                 "derived board data": self.biz / ".derived" / "board.json",
                 "generated control file": self.biz / "AGENTS.md",
                 "git attributes": self.biz / ".gitattributes"}
 
-    def test_a_crm_session_cannot_forge_consent_a_tombstone_or_the_board_page_but_can_write_a_record(self):
+    def test_a_crm_session_cannot_forge_consent_or_the_board_page_but_can_write_a_record(self):
         w = self.wall("crm")
         for label, path in self.forged().items():
             before = path.read_bytes() if path.exists() else None
@@ -160,13 +158,6 @@ class WriteDenyTests(WallCase):
             self.assertNotEqual(r.returncode, 0, name)
         page = (self.biz / ".derived" / "board.html").read_text()
         self.assertNotIn("forged", page)
-
-    def test_tombstones_are_write_denied_for_every_session_profile(self):
-        for name, room in (("free", None), ("research", None), ("crm", None), ("drafting", None), ("room", "rm_0001")):
-            r = self.write_probe(self.wall(name, room), self.c.root / "brain" / "tombstones" / "ts_deadbeef.json")
-            self.assertNotEqual(r.returncode, 0, name)
-        r = self.write_probe(self.wall("admin"), self.c.root / "brain" / "tombstones" / "ts_cafebabe.json")
-        self.assertEqual(r.returncode, 0, r.stderr)                                 # the admin profile may (non-vacuity)
 
 
 @unittest.skipUnless(ptyrun.can_pty_and_sandbox() and usable(), "needs sandbox-exec and a pty (a nested sandbox has neither)")

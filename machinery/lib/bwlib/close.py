@@ -273,11 +273,10 @@ def _run(o, deps):
         try:
             idx, _ = index.build_checked(target, people=ids)
             index.write_atomic(target, index.INDEX_NAME, index.serialize(idx))
-            tomb = crm.default_tomb(deps.root) if info.kind == "crm" else None
-            facts_now = status.collect(target, people=ids, author_check=checks.author_check(target, ids), tomb=tomb)
+            facts_now = status.collect(target, people=ids, author_check=checks.author_check(target, ids))
             status.write(target, status.render(facts_now, person=person))
             if info.kind == "crm":
-                crm.write_board(target, people=ids, tomb=tomb)
+                crm.write_board(target, people=ids)
         except (OSError, ValueError, container.ContainerError, records.RecordError):
             deps.err.write("note: the derived index or STATUS.md could not be rebuilt (eng doctor shows why)\n")
         if info.kind == "room":      # the first client document, rendered offline from the records (spec 07a PR 4)

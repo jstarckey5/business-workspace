@@ -15,10 +15,9 @@ gitignored `.derived/` folder of the CRM; it creates no record and reads nothing
   person fixes it; the validation error stays visible). A consent file that cannot be read at all, or a suppression that
   cannot be attributed to a contact, means NOBODY is known to be ok to contact (state `unknown`), never "ignored". A basis can
   only come from a valid record.
-- TOMBSTONES ARE CONSULTED (cold review M4). A contact whose name, or whose incoming mail's address, matches a tombstone made with
-  THIS machine's salt is flagged as re-added after an erasure and comes back suppressed when the erased one was suppressed (or
-  the tombstone does not say), until a person records a fresh basis on a later day. Tombstones this machine cannot recognise
-  (another salt, no salt) are counted and reported loudly.
+- NO TOMBSTONE CONSULT (WP5, owner decision D1). Erasure is a manual runbook (`docs/runbooks/contact-erasure.md`); nothing here
+  matches a contact against an erased one. What survives an erasure is the `consent/` store, which is the only memory a
+  re-added contact is checked against.
 - AN UNSUBSCRIBE NOBODY RECORDED (minor 7). An imported reply of kind unsubscribe with no suppression entry at or after its date
   is flagged `unsubscribe_seen` and the contact is not `contactable`.
 - `report_for(root, ...)` is the ONE entry the future draft check calls: states, flags and the `contactable` list.
@@ -59,7 +58,6 @@ class BoardError(ValueError):
 FAR_FUTURE = "9999-12-31T23:59:59Z"
 CONTACT_ID = re.compile(r"ct_[0-9a-f]{8}")
 STAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
-TOMB_DAY_END = "T23:59:59Z"
 
 
 def _none_state():
@@ -162,31 +160,6 @@ def lenient_suppressions(root, known):
     return out, unreadable
 
 
-def _tombstone_entries(contacts, interactions, tomb, extra_addresses):
-    """({contact id: tombstone ids}, synthetic suppression entries) for contacts that match a tombstone of THIS machine."""
-    readded, entries = {}, {}
-    if tomb is None or not tomb.usable:
-        return readded, entries
-    senders = {}
-    for i in interactions.values():
-        if i.get("direction") == "in" and isinstance(i.get("sender"), str):
-            senders.setdefault(i["contact"], []).append(i["sender"])
-    for ct, c in sorted(contacts.items()):
-        addrs = senders.get(ct, []) + list((extra_addresses or {}).get(ct, ()))
-        ms = tomb.match_contact(c.get("name"), addrs)
-        if not ms:
-            continue
-        readded[ct] = sorted(t["id"] for t in ms)
-        kinds = [t.get("suppression") for t in ms]                  # a tombstone that does not say counts as do-not-contact
-        sup = "do-not-contact" if any(k not in ("none", "unsubscribe") for k in kinds) else (
-            "unsubscribe" if "unsubscribe" in kinds else None)
-        if sup:
-            day = max(t["created"] for t in ms)
-            entries["tombstone:" + ct] = {"contact": ct, "kind": sup, "date": day, "source": "tombstone",
-                                          "provenance": {"at": day + TOMB_DAY_END}}
-    return readded, entries
-
-
 def _unsubscribe_seen(contacts, interactions, entries):
     latest = {}
     for i in interactions.values():
@@ -199,7 +172,7 @@ def _unsubscribe_seen(contacts, interactions, entries):
     return sorted(seen)
 
 
-def _overview(states, contacts, unreadable=(), seen=(), readded=(), tomb=None):
+def _overview(states, contacts, unreadable=(), seen=()):
     known = sorted(c for c in states if c in contacts)
     return {
         "missing": [c for c in known if states[c]["state"] == "none"],
@@ -210,86 +183,33 @@ def _overview(states, contacts, unreadable=(), seen=(), readded=(), tomb=None):
         "unknown": [c for c in known if states[c]["state"] == "unknown"],
         "unreadable": len(unreadable),
         "unsubscribe_seen": sorted(seen),
-        "readded": sorted(readded),
         "contactable": [c for c in known if states[c]["state"] == "basis" and c not in set(seen)],
-        "tombstones": {"total": tomb.total if tomb is not None else 0, "foreign": tomb.foreign if tomb is not None else 0},
     }
 
 
 def consent_overview(consents, contacts, untrusted=(), unreadable=()):
-    """The overview of consent entries that are ALREADY in memory (no folder read, no tombstones: see `consent_report`)."""
+    """The overview of consent entries that are ALREADY in memory (no folder read: see `consent_report`)."""
     return _overview(consent_states(consents, contacts, untrusted, unreadable), contacts, unreadable)
 
 
-def consent_report(root, loaded, contacts, interactions, problems, tomb=None, extra_addresses=None):
+def consent_report(root, loaded, contacts, interactions, problems):
     """{states, overview} for a CRM at `root`: the records already loaded and validated (`loaded` is the per-type dict of
-    schema-valid records, `problems` the validation problems), the lenient suppressions and unreadable files of `consent/`, the
-    tombstones of `tomb` (a `tombstone.View`, or None for none) and the unsubscribe replies nobody recorded.
-    `extra_addresses` ({contact: [address]}) lets a caller ask about an address before the interaction exists."""
+    schema-valid records, `problems` the validation problems), the lenient suppressions and unreadable files of `consent/`
+    and the unsubscribe replies nobody recorded."""
     entries = dict(loaded["consent"])
     lenient, unreadable = lenient_suppressions(root, set(entries))
     entries.update(lenient)
-    readded, tomb_entries = _tombstone_entries(contacts, interactions, tomb, extra_addresses)
-    entries.update(tomb_entries)
     states = consent_states(entries, contacts, untrusted_consents(problems), unreadable)
     seen = _unsubscribe_seen(contacts, interactions, entries)
-    return {"states": states, "overview": _overview(states, contacts, unreadable, seen, readded, tomb)}
+    return {"states": states, "overview": _overview(states, contacts, unreadable, seen)}
 
 
-_THIS_MACHINE = object()
-
-
-def report_for(root, people=None, tomb=_THIS_MACHINE, extra_addresses=None):
+def report_for(root, people=None):
     """The consent report of the CRM folder `root`, read and validated here: the entry the draft check calls. A contact is
-    `contactable` only with a trusted basis and no flag; a suppression, an unreadable store, a re-added erased contact that is
-    still suppressed and an unsubscribe nobody recorded all say no. SAFE BY DEFAULT: without a `tomb` argument it reads THIS
-    machine's tombstones (so a caller cannot forget them); pass `tomb=None` only to leave tombstones out on purpose."""
-    if tomb is _THIS_MACHINE:
-        tomb = default_tomb()
+    `contactable` only with a trusted basis and no flag; a suppression, an unreadable store and an unsubscribe nobody
+    recorded all say no."""
     loaded, valid, problems = _valid(root, people)
-    return consent_report(root, loaded, valid["contact"], valid["interaction"], problems, tomb, extra_addresses)
-
-
-def default_tomb(tool_root=None, config_dir=None):
-    """The tombstones of this machine (the main repo's `brain/tombstones` and this machine's salt), read only."""
-    from . import paths, tombstone
-    return tombstone.view(tool_root or paths.tool_root(), config_dir)
-
-
-def erased_lines(tool_root, config_dir, crm_root, contact):
-    """Lines for the consent verb's terminal when the contact matches an erased one (so a person sees what they override)."""
-    from . import tombstone
-    tomb = tombstone.view(tool_root, config_dir)
-    if not tomb.total:
-        return []
-    loaded, valid, _problems = _valid(crm_root, None)
-    c = valid["contact"].get(contact)
-    if c is None:
-        return []
-    addrs = [i["sender"] for i in valid["interaction"].values() if i["contact"] == contact and i["direction"] == "in"]
-    ms = tomb.match_contact(c["name"], addrs)
-    lines = []
-    if ms:
-        kinds = sorted({t.get("suppression") or "unknown" for t in ms})
-        lines.append("WARNING: this contact matches an erased contact (it was %s when erased). A basis recorded now lifts the "
-                     "suppression that came with it: be sure the person asked to be contacted again." % " / ".join(kinds))
-    if tomb.note():
-        lines.append("note: " + tomb.note())
-    return lines
-
-
-def check_tombstones(rep, root, config_dir):
-    """`eng doctor`: can this machine recognise the tombstones? One additive check (it reads, never creates a salt)."""
-    from . import tombstone
-    v = tombstone.view(root, config_dir)
-    for p in v.problems[:5]:
-        rep.warn("a tombstone file is not valid: %s" % p, "restore brain/tombstones from version control")
-    note = v.note()
-    if note:
-        msg, _, nxt = note.partition(" Next: ")
-        rep.warn(msg, nxt)
-    elif v.total:
-        rep.ok("all %d tombstone(s) can be recognised with this machine's salt" % v.total)
+    return consent_report(root, loaded, valid["contact"], valid["interaction"], problems)
 
 
 def untrusted_consents(problems):
@@ -361,9 +281,8 @@ def _valid(root, people):
     return loaded[0], valid, problems
 
 
-def build(root, people=None, today=None, tomb=None):
-    """The board of the CRM at `root` as of `today` (default: the clock's date). Reads the record folders only (and, when
-    `tomb` is given, checks contacts against those tombstones)."""
+def build(root, people=None, today=None):
+    """The board of the CRM at `root` as of `today` (default: the clock's date). Reads the record folders only."""
     from . import container
     info = container.read(root)
     if info.kind != "crm":
@@ -389,7 +308,7 @@ def build(root, people=None, today=None, tomb=None):
     for f in followups:
         f["owner"] = _label(f["owner"], people)
     # every schema-valid entry takes part; one whose stamp failed cannot grant; a damaged suppression still suppresses
-    consent = consent_report(root, loaded, contacts, valid["interaction"], problems, tomb)["overview"]
+    consent = consent_report(root, loaded, contacts, valid["interaction"], problems)["overview"]
     data = {"version": BOARD_VERSION, "as_of": today.isoformat(), "pipeline": pipeline,
             "overdue": {p: overdue[p] for p in sorted(overdue)}, "followups_due": followups, "consent": consent,
             "validation": {lvl: sum(1 for p in problems if p.level == lvl) for lvl in ("error", "warn", "stale")}}
@@ -475,15 +394,8 @@ def render_html(board):
     if c["unsubscribe_seen"]:
         out.append('<p class="flag">unsubscribe seen, nobody has recorded it (eng approve --consent &lt;id&gt; unsubscribe):'
                    '</p><ul>%s</ul>' % "".join("<li>%s</li>" % _who(board, x) for x in c["unsubscribe_seen"]))
-    if c["readded"]:
-        out.append('<p class="flag">re-added after an erasure (it matches an erased contact; suppressed when that one was):'
-                   '</p><ul>%s</ul>' % "".join("<li>%s</li>" % _who(board, x) for x in c["readded"]))
-    if c["tombstones"]["foreign"]:
-        out.append('<p class="flag">%d of %d tombstone(s) were made with another salt (or this machine has none): an erased '
-                   'contact that is re-added cannot be recognised here (eng doctor says what to do).</p>'
-                   % (c["tombstones"]["foreign"], c["tombstones"]["total"]))
     if not (c["missing"] or c["suppressed"] or c["relisted"] or c["erased_suppressed"] or c["unreadable"]
-            or c["unsubscribe_seen"] or c["readded"] or c["tombstones"]["foreign"]):
+            or c["unsubscribe_seen"]):
         out.append("<p>no flags</p>")
     v = d["validation"]
     out.append('<h2>Validation</h2><p>%d error(s), %d warning(s), %d stale.</p></body></html>'
@@ -491,10 +403,10 @@ def render_html(board):
     return ("\n".join(out) + "\n").encode("utf-8")
 
 
-def write_board(root, people=None, today=None, tomb=None):
+def write_board(root, people=None, today=None):
     """Build and write `.derived/board.json` and `.derived/board.html` atomically (symlink-refusing, gitignored)."""
     from . import index
-    board = build(root, people=people, today=today, tomb=tomb)
+    board = build(root, people=people, today=today)
     j = index.write_atomic(root, "board.json", render_json(board))
     h = index.write_atomic(root, "board.html", render_html(board))
     return j, h

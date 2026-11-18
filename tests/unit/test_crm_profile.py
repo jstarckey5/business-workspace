@@ -1,5 +1,5 @@
 """Spec 08a: the `crm` profile (DESIGN 2.4) at the policy level: no web, B' readable only by `crm` and `drafting`,
-a session can mint ids and validate (engctl) but cannot reach `eng`, human-act records and `brain/tombstones` are
+a session can mint ids and validate (engctl) but cannot reach `eng`, human-act records are
 write-denied. The same properties enforced by the real kernel sandbox, and by a live session, are in
 tests/integration/test_crm_wall.py and tests/agent/test_crm_wall.py."""
 import unittest

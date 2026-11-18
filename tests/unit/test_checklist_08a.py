@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 
 from tests import support, approvefix as fx
-from bwlib import approve, crm, crmimport, sentinel, tombstone
+from bwlib import approve, crm, sentinel
 
 ROOT = support.ROOT
 CHECKLIST = ROOT / "docs" / "checklists" / "08a.md"
@@ -31,11 +31,11 @@ class ChecklistTextTests(unittest.TestCase):
                 cells = [c.strip() for c in l.strip("|").split("|")]
                 self.assertEqual(cells[1:], [""] * (len(cells) - 1), l)
                 rows += 1
-        self.assertGreaterEqual(rows, 10)
+        self.assertGreaterEqual(rows, 5)
 
     def test_every_item_has_commands_and_an_expected_result(self):
         items = re.split(r"^## Item \d+", self.text, flags=re.M)[1:]
-        self.assertEqual(len(items), 6)
+        self.assertEqual(len(items), 3)
         for body in items:
             self.assertIn("./machinery/bin/eng", body)
             self.assertRegex(body, r"(?i)expected")
@@ -50,9 +50,10 @@ class ChecklistTextTests(unittest.TestCase):
         for b in blocks:
             self.assertNotRegex(b, r"~/|\$HOME|/Library/Keychains|\.ssh|\.config/gh|gh auth|git push|curl|ssh ", b)
 
-    def test_it_says_the_erasure_item_leaves_one_untracked_file_to_delete(self):
-        self.assertIn("brain/tombstones/ts_*.json", self.text)
-        self.assertIn("delete", self.text.lower())
+    def test_the_removed_import_and_erasure_items_are_gone_and_the_runbook_is_named(self):
+        for word in ("erase-contact", "--eml", "--ics", "--mark-client", "brain/tombstones"):
+            self.assertNotIn(word, self.text, word)
+        self.assertIn("docs/runbooks/contact-erasure.md", self.text)
 
     def test_the_throwaway_world_is_how_every_item_starts(self):
         self.assertIn("make_crm_world.py", self.text)
@@ -76,14 +77,12 @@ class WorldTests(support.TempCase):
         for line in ("export BW_CONFIG_DIR=", "export BW_STATE_DIR=", "export BW_WORLD=", "Contact id: ct_", "Organisation id: og_"):
             self.assertIn(line, r.stdout)
         self.assertTrue(sentinel.check(world / "config" / sentinel.NAME)[0])
-        self.assertEqual(os.stat(world / "state" / "staging").st_mode & 0o777, 0o700)
-        self.assertEqual(sorted(p.name for p in (world / "state" / "staging").iterdir()),
-                         ["practice-client-thread.eml", "practice-meeting.ics", "practice-reply.eml"])
+        self.assertNotIn("staging", r.stdout)                                       # the import files went with the import verbs
 
     def test_every_domain_and_name_is_made_up(self):
         r, world, _ = self.build()
-        text = "\n".join(p.read_text() for p in (world / "state" / "staging").iterdir())
-        for host in re.findall(r"@([A-Za-z0-9.\-]+)", text):
+        text = "\n".join(p.read_text() for p in (world / "business").rglob("*.json"))
+        for host in re.findall(r"@([A-Za-z0-9.\-]+)", text) + re.findall(r'"domain": "([^"]+)"', text):
             self.assertTrue(host.endswith(".invalid"), host)
 
     def test_the_world_board_shows_the_overdue_action_the_follow_up_and_the_missing_basis(self):
@@ -94,33 +93,6 @@ class WorldTests(support.TempCase):
         self.assertEqual(len(d["followups_due"]), 1)
         self.assertEqual(d["consent"]["missing"], [contact])
         self.assertEqual(d["validation"]["error"], 0)
-
-    def test_the_imports_the_checklist_names_work_in_that_world_and_the_client_thread_is_caught(self):
-        r, world, _ = self.build()
-        contact = re.search(r"Contact id: (ct_[0-9a-f]{8})", r.stdout).group(1)
-        staging, biz = world / "state" / "staging", world / "business"
-        env = {"PATH": "/usr/bin:/bin", "HOME": str(self.tmp / "home dir"), "LC_ALL": "C", "GIT_CONFIG_GLOBAL": "/dev/null",
-               "BW_CONFIG_DIR": str(world / "config"), "BW_STATE_DIR": str(world / "state")}
-        eng = [sys.executable, "-I", str(ROOT / "machinery" / "lib" / "eng.py")]
-
-        def run(*a):
-            return subprocess.run(eng + [str(x) for x in a], env=env, capture_output=True, text=True, cwd=str(self.tmp))
-        ok = run("intake", "--eml", staging / "practice-reply.eml", "--contact", contact, "--to", biz)
-        self.assertEqual(ok.returncode, 0, ok.stderr)
-        self.assertEqual(run("intake", "--eml", staging / "practice-reply.eml", "--contact", contact, "--to", biz).returncode, 1)
-        ics = run("intake", "--ics", staging / "practice-meeting.ics", "--contact", contact, "--to", biz)
-        self.assertEqual(ics.returncode, 0, ics.stderr)
-        client = run("intake", "--eml", staging / "practice-client-thread.eml", "--contact", contact, "--to", biz)
-        self.assertEqual(client.returncode, 1)
-        self.assertIn("clients intake", client.stderr)
-        files = sorted((biz / "interactions").glob("ix_*.json"))
-        self.assertEqual(len(files), 2)
-        for f in files:
-            self.assertNotIn("PRACTICE", f.read_text())
-        self.assertEqual(subprocess.run(["/usr/bin/grep", "-r", "PRACTICE", str(biz), "--exclude-dir=.git"], capture_output=True,
-                                        text=True).stdout, "")
-        self.assertTrue((world / "config" / tombstone.SALT_NAME).is_file())              # the --ics import made the salt there
-        self.assertEqual(os.stat(world / "config" / tombstone.SALT_NAME).st_mode & 0o777, 0o600)
 
     def test_the_consent_verb_works_in_that_world_through_the_same_code_path_the_owner_will_use(self):
         r, world, _ = self.build()

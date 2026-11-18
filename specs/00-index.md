@@ -51,7 +51,7 @@
 | frame gap tags and the batched question draft (CR-8); the `message` draft (CR-17) | 07a; the `sent` record for a client message 07c |
 | package signed by both developers; build-ready gate G8 (CR-12, CR-13) | 07c |
 | rate band, hours low, likely and bad-day, anonymous pricing history, `eng admin relay-pricing` (CR-11) | 07b |
-| raw mail as data-labelled files; erasure of raw text and the history-purge drill (CR-4b) | 08a (files), 08b (inventory), 07d (drill) |
+| raw mail as data-labelled files; erasure of raw text and the history purge (CR-4b) | 08a (files), `docs/runbooks/contact-erasure.md` (manual erasure, WP5), 07d (the runbook exists and counsel has seen it) |
 | Implement (CR-14) | 07f |
 | Support loop (CR-15) | 07g |
 | handover how-to guide (CR-19) | 07e |
