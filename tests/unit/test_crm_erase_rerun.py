@@ -146,6 +146,40 @@ class PartialFailureTests(RerunCase):
         self.assertEqual(crmfix.anywhere(self.b, self.addr2), [])
 
 
+class LenientDependentsTests(RerunCase):
+    """Dependents are found with a lenient read: damage must not leave a record behind, and must not delete a suppression."""
+
+    def test_a_dependent_with_a_stray_property_is_removed_with_its_contact(self):
+        p = self.path("interactions", recfix.rid("interaction", 1))
+        rec = json.loads(p.read_text())
+        rec["note"] = "stray"
+        rec["extra"] = {"anything": 1}
+        p.write_text(json.dumps(rec))
+        rc, out, err = self.run_verb()
+        self.assertEqual(rc, 0, err)
+        self.assertFalse(p.exists())
+        self.assertEqual(crmfix.anywhere(self.b, self.addr1), [])
+
+    def test_a_consent_entry_of_an_unknown_kind_is_kept_because_it_may_be_a_mangled_suppression(self):
+        p = self.path("consent", recfix.rid("consent", 2))
+        rec = json.loads(p.read_text())
+        rec["kind"] = "do-not-contactt"
+        p.write_text(json.dumps(rec))
+        rc, out, err = self.run_verb()
+        self.assertTrue(p.exists(), "only an entry that says it is a basis is removed")
+        self.assertFalse(self.path("consent", recfix.rid("consent", 1)).exists())
+
+    def test_a_contact_record_that_cannot_be_read_is_still_erased_and_the_name_is_said_to_be_unknown(self):
+        self.path("contacts", CT).write_text("{not json")
+        deps = self.w.approve_deps("jacob", [fx.digest_prefix()])
+        rc = approve.run_admin(["erase-contact", CT, "--to", str(self.b)], deps)
+        self.assertEqual(rc, 0, deps.captured[2].getvalue())
+        self.assertIn("name is unknown", "\n".join(deps.captured[0].shown))
+        self.assertFalse(self.path("contacts", CT).exists())
+        (t,) = self.tombs()                                                                # the addresses are still digested
+        self.assertEqual(len(t["digests"]), 2)
+
+
 class OrphanSetTests(RerunCase):
     """What the OLD order left behind: the contact file gone, its dependents still there."""
 

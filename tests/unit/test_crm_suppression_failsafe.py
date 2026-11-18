@@ -141,6 +141,19 @@ class UnreadableTests(FailSafeCase):
         os.link(elsewhere, self.b / "consent" / "cs_0000000b.json")
         self.assert_nobody_is_ok("hardlink")
 
+    def test_a_leftover_beside_a_consent_file_is_unreadable_not_ignored(self):
+        """A merge or an editor leaves `cs_x.json.orig` or `.bak`: it may be a suppression nobody reads, so nobody is ok until
+        a person removes it. Files that are not named like a consent entry (a README, a dot file) do not count."""
+        (self.b / "consent" / "README.md").write_text("notes")
+        (self.b / "consent" / ".DS_Store").write_text("x")
+        self.assertEqual(self.consent()["unreadable"], 0)
+        for leftover in ("cs_deadbeef.json.orig", "cs_deadbeef.json.bak", "cs_deadbeef.JSON", "cs_deadbeef.txt", "cs_deadbeef"):
+            f = self.b / "consent" / leftover
+            f.write_text("{}")
+            self.assert_nobody_is_ok(leftover)
+            f.unlink()
+        self.assertEqual(self.consent()["unreadable"], 0)
+
     def test_a_linked_consent_folder_is_unreadable(self):
         real = self.tmp / "real consent"
         (self.b / "consent").rename(real)

@@ -160,8 +160,9 @@ def erase(argv, deps):
     orphan = rec is None and not has_file
     name = rec.get("name") if rec and isinstance(rec.get("name"), str) and rec.get("name").strip() else None
     ix, na, cs = dep["interactions"], dep["next-actions"], dep["consent"]
-    drop_cs = sorted(i for i, r in cs.items() if r.get("kind") not in SUPPRESS)
-    keep_cs = sorted(i for i, r in cs.items() if r.get("kind") in SUPPRESS)
+    # only an entry that SAYS it is a basis is removed: one of an unknown kind may be a mangled suppression, so it stays
+    drop_cs = sorted(i for i, r in cs.items() if r.get("kind") == "basis")
+    keep_cs = sorted(i for i, r in cs.items() if r.get("kind") != "basis")
     org = rec.get("org") if rec else None
     org_users = [c for c, r in recs["contact"].items() if r["org"] == org and c != contact] if org else []
     drop_org = bool(with_org and org and org in recs["organisation"] and not org_users)
@@ -185,7 +186,8 @@ def erase(argv, deps):
 
     lines = ["%s contact %s from this CRM's working tree as %s"
              % ("Finish an interrupted erasure of" if orphan else "Erase", contact, person),
-             ("Name on the record: %s" % name) if name else "The contact's own record is gone: the name is unknown.",
+             ("Name on the record: %s" % name) if name else "The contact's own record is gone or cannot be read: the name is "
+                                                            "unknown.",
              "Removes: %s%d interaction(s), %d next action(s), %d consent basis entr%s%s"
              % ("" if orphan else "1 contact, ", len(ix), len(na), len(drop_cs), "y" if len(drop_cs) == 1 else "ies",
                 ", and its organisation" if drop_org else ""),

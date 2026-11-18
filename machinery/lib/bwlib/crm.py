@@ -130,7 +130,13 @@ def lenient_suppressions(root, known):
         return out, ["consent"]
     for name in names:
         stem, ext = os.path.splitext(name)
-        if ext != ".json" or stem in known or name.startswith("."):
+        if name.startswith("."):
+            continue
+        if ext != ".json":
+            if name.startswith("cs_"):          # a merge or an editor leftover beside an entry (`.orig`, `.bak`): it may be
+                unreadable.append("consent/" + name)    # a suppression nobody reads, so it is never ignored
+            continue
+        if stem in known:
             continue
         rel, path = "consent/" + name, os.path.join(d, name)
         try:
