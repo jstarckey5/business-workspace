@@ -333,7 +333,7 @@ def validate(root, kind, people=None, author_of=None, session_emails=None, loade
                 if not r["stored_as"].startswith(head % rid):
                     problems.append(Problem("error", where, "stored_as must be inputs/<this id>.<ext> (inputs/diagrams/ for a diagram)"))
     if kind == "crm":
-        problems += _crm_problems(recs, problems, rel)
+        problems += _crm_problems(recs, problems, rel, root)
     if kind == "room":
         for rid, r in recs["requirement"].items():
             words = len((r.get("quote") or "").split())
@@ -400,7 +400,7 @@ def validate(root, kind, people=None, author_of=None, session_emails=None, loade
     return sorted(problems, key=lambda p: (p.path, p.level, p.message))
 
 
-def _crm_problems(recs, so_far, rel):
+def _crm_problems(recs, so_far, rel, root):
     """CRM relations and the consent flag (spec 08a). Everything here is a WARNING except a consent entry whose own
     fields contradict each other: a dangling reference or a missing basis is something a person must act on, not a
     record that is itself untrustworthy (and a suppression for an erased contact is meant to dangle)."""
@@ -428,7 +428,8 @@ def _crm_problems(recs, so_far, rel):
             # a warning, not an error: a suppression with a stray field must still suppress and still be indexed
             out.append(Problem("warn", rel("consent", sid), "only a basis entry carries a basis (the entry still counts "
                                "as a suppression)", blocks=False))
-    states = crm.consent_states(consents, contacts, untrusted)
+    lenient, unreadable = crm.lenient_suppressions(root, set(consents))     # a damaged suppression still suppresses
+    states = crm.consent_states(dict(consents, **lenient), contacts, untrusted, unreadable)
     for cid in contacts:
         if states[cid]["state"] == "none":
             out.append(Problem("warn", rel("contact", cid), "no consent basis is recorded for this contact. %s"
