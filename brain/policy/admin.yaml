@@ -1,6 +1,6 @@
 {
   "profile": "admin",
-  "description": "Control-plane changes in a dedicated clone with no rooms and no pieces; the other operator approves.",
+  "description": "Control-plane changes in a dedicated clone with no rooms and no pieces; web off by default (the owner may change it); the other operator approves.",
   "started": "a dedicated clone or worktree with no rooms and no pieces",
   "reads": [
     "control plane"
@@ -39,5 +39,6 @@
   "bash_auto_allow": true,
   "env": {
     "telemetry": "off"
-  }
+  },
+  "enforce": "rules"
 }

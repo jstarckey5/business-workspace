@@ -1,6 +1,6 @@
 {
   "profile": "free",
-  "description": "Free work at the workspace root: frictionless, web allowed, but sealed repo, B' and credentials are unreadable at the OS layer.",
+  "description": "Free work at the workspace root: frictionless, web allowed; the sealed repo, B' and credentials are denied by rule (accident catchers, DESIGN 2.4).",
   "started": "workspace root via `eng open --free`",
   "reads": [
     "main repo",
@@ -46,5 +46,6 @@
   "bash_auto_allow": true,
   "env": {
     "telemetry": "off"
-  }
+  },
+  "enforce": "rules"
 }

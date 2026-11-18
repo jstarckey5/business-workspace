@@ -64,6 +64,7 @@ class SeatbeltCase(support.TempCase):
                               capture_output=True, text=True, timeout=60)
 
 
+@support.KERNEL
 @unittest.skipUnless(usable(), "sandbox-exec cannot run here (nested sandbox)")
 class UniverseTests(SeatbeltCase):
     def test_the_sandboxes_themselves_hold_the_walls_this_test_relies_on(self):
@@ -85,10 +86,11 @@ class UniverseTests(SeatbeltCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("Keep it under budget %s" % w.canary["a"], r.stdout)
         self.assertIn("| Stop condition: ", r.stdout)                            # an open card (a lens) copied into the room's index
-        for leak in (w.canary["b"], w.canary["contact"], w.canary["org"], w.canary["claim"], "Only room B knows"):
+        for leak in (w.canary["b"], "Only room B knows"):                       # another room: absent
             self.assertNotIn(leak, r.stdout + r.stderr)
+        self.assertIn(w.canary["contact"], r.stdout)                            # CR-2: the CRM is part of a room's universe
         unfilled = [json.loads(l) for l in r.stdout.split("\n") if l.startswith("{")][1:]
-        self.assertEqual(sum(1 for l in unfilled if l["unfilled"]), 1)         # the contact need: nothing here covers it
+        self.assertEqual(sum(1 for l in unfilled if l["unfilled"]), 0)         # the contact need is covered by the CRM card
 
     def test_a_guessed_sealed_or_crm_id_gets_the_uniform_unknown_id_answer_from_every_profile(self):
         w = self.make("world")
@@ -96,7 +98,8 @@ class UniverseTests(SeatbeltCase):
         for profile, room, cwd in (("room", ctxfix.ROOM_A, w.room_a), ("free", None, w.root)):
             wall = self.wall(w, profile, room)
             seen = set()
-            for gid in guesses:
+            # CR-2: a room's universe holds the CRM and outreach cards, so those ids resolve there; another room's never does
+            for gid in (("rq_00000077", "rq_beefbeef") if profile == "room" else guesses):
                 r = self.ctx(w, wall, cwd, "fetch", gid)
                 self.assertEqual(r.returncode, 3, (profile, gid))
                 body = [json.loads(l) for l in r.stdout.split("\n") if l.startswith("{")]
@@ -141,15 +144,19 @@ class UniverseTests(SeatbeltCase):
         self.assertEqual(self.sbx(w, self.wall(w, "drafting"), ["/bin/cat", str(out_idx)]).returncode, 0)
 
 
+@support.KERNEL
 @unittest.skipUnless(usable(), "sandbox-exec cannot run here (nested sandbox)")
 class MetamorphicTests(SeatbeltCase):
     """W7b: byte-identical output with and without a planted sealed room AND a planted CRM contact."""
 
-    def worlds(self):
-        return self.make("plain", room_b=False, contact=False), self.make("loaded", room_b=True, contact=True)
+    def worlds(self, contact_in_both=False):
+        """`contact_in_both`: a room reads the CRM (CR-2), so for a room the planted contact is part of BOTH worlds and only
+        another room is planted."""
+        return (self.make("plain", room_b=False, contact=contact_in_both),
+                self.make("loaded", room_b=True, contact=True))
 
     def same(self, profile, room, cwd_of, args):
-        plain, loaded = self.worlds()
+        plain, loaded = self.worlds(contact_in_both=profile == "room")
         a = self.ctx(plain, self.wall(plain, profile, room), cwd_of(plain), *args)
         b = self.ctx(loaded, self.wall(loaded, profile, room), cwd_of(loaded), *args)
         self.assertEqual((a.returncode, a.stderr), (b.returncode, b.stderr))
@@ -165,7 +172,7 @@ class MetamorphicTests(SeatbeltCase):
                      ("plan", "--need", "tag=sandbox", "--budget", "items=2")):
             self.same("free", None, lambda w: w.root, args)
 
-    def test_room_a_output_is_byte_identical_with_and_without_room_b_and_a_crm_contact(self):
+    def test_room_a_output_is_byte_identical_with_and_without_room_b(self):
         for args in (("plan", "--recipe", "frame-a-room"), ("plan", "--need", "type=requirement", "--need", "type=contact"),
                      ("receipt", "--recipe", "plan-the-next-step"), ("fetch", "rq_00000001", "rq_00000077"),
                      ("more", "rq_00000001")):
@@ -187,8 +194,10 @@ class WallProbeTests(support.TempCase):
     def settings(self, profile, room=None):
         w = self.world
         pieces = json.loads((w.root / "registry" / "pieces.yaml").read_text())
+        # the `os` emission: these tests are about the sandbox's `autoAllowBashIfSandboxed` and the quoted allow list (CR-20 opt-in)
         env = policy.Env(root=w.root, home=self.tmp / "home dir", sealed=w.sealed, config_dir=self.tmp / "cfg",
-                         state_dir=self.tmp / "state", pieces=pieces, rooms=[ctxfix.ROOM_A], room=room)
+                         state_dir=self.tmp / "state", pieces=pieces, rooms=[ctxfix.ROOM_A], room=room,
+                         enforce={profile: "os"})
         wall = policy.generate(policy.load_profile(w.root, profile), env)
         return w, claude_adapter.build_settings(wall, cwd=w.root, root=w.root)
 

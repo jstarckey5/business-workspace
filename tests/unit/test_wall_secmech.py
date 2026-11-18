@@ -197,9 +197,10 @@ class M5InstructionFileTests(WallCase):
         self.assertEqual(self.wall("admin").deny_write_globs, [])
         self.assertEqual(self.wall("admin").edit_deny_globs, [])
 
-    def test_the_claude_wall_puts_the_globs_into_the_sandbox_deny_list_and_the_edit_rules(self):
+    def test_the_claude_wall_puts_the_globs_into_the_edit_rules_and_under_os_also_the_sandbox_deny_list(self):
         for name in NON_ADMIN:
-            w = self.wall(name)
+            w = policy.generate(policy.load_profile(self.c.root, name),
+                                self.c.policy_env(room="rm_0001" if name == "room" else None, enforce="os"))
             s = claude_adapter.build_settings(w, cwd=self.c.root, root=self.c.root)
             deny = s["sandbox"]["filesystem"]["denyWrite"]
             self.assertEqual(deny, w.deny_write + w.deny_write_globs, name)
@@ -228,14 +229,16 @@ class M5InstructionFileTests(WallCase):
 class OneListTwoEmissionsTests(WallCase):
     """Owner decision of 2026-11-17: no profile keeps the OS sandbox by default, so the review's write protections (code the
     person runs, CONTEXT.md, nested instruction files, container markers, derived views) are one list, `policy.write_denies`,
-    emitted BOTH as sandbox entries and as `Edit` deny rules for every profile. A later switch decides which layer holds a
-    profile; these tests make sure that neither emission can drift from the list or from the other."""
+    emitted as `Edit` deny rules for every profile and, under `enforce: os` (opt-in, the switch of CR-20), ALSO as sandbox
+    entries. These tests run the `os` emission (the only one that has both) and make sure that neither can drift from the list
+    or from the other; `RulesEmissionTests` checks the default."""
 
     def parts(self, name):
         room = "rm_0001" if name == "room" else None
         prof = policy.load_profile(self.c.root, name)
-        env = self.c.policy_env(room=room)
+        env = self.c.policy_env(room=room, enforce="os")
         wall = policy.generate(prof, env)
+        self.assertEqual(wall.enforce, "os")
         s = claude_adapter.build_settings(wall, cwd=self.c.root, root=self.c.root)
         return policy.write_denies(prof, env), wall, s["sandbox"]["filesystem"]["denyWrite"], s["permissions"]["deny"]
 

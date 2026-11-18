@@ -4,6 +4,10 @@ Forms are the ones spikes 01a verified on 2.1.287 (ADR 0002, 0006): `--setting-s
 `--settings` file, `--strict-mcp-config` with an empty `--mcp-config`, explicit `--tools=<csv>`, `--add-dir=<abs>`,
 `--append-system-prompt-file`, `--permission-mode dontAsk`. NEVER a bare `Read`/`Edit`/`Write`/`Bash` allow rule
 (a bare allow lifts the working-directory confinement). The first prompt carries an opaque room id at most.
+
+The enforcement layer is the wall's `enforce` (CR-20, owner decision of 2026-11-17): `rules` (every profile's default) renders deny
+rules and hooks and NO `sandbox` key; `os` also renders the sandbox (kept, opt-in). Under `rules` there is no sandbox to auto-allow
+commands, so a profile that had `bash_auto_allow` (free, admin) gets one `Bash(*)` allow with every deny rule in front of it.
 """
 import os
 import re
@@ -65,7 +69,16 @@ def hooks_problems(hooks):
 
 
 def build_settings(wall, cwd, root=None, hooks=None):
-    # the globs (nested instruction files) are matched by the sandbox's own path matcher; exact paths come first
+    """The per-launch settings object. `wall.enforce` picks the renderer (CR-20): `rules` (every profile's default) or `os`."""
+    if wall.enforce == "os":
+        return render_os(wall, cwd, hooks)
+    return render_rules(wall, cwd, hooks)
+
+
+def render_os(wall, cwd, hooks=None):
+    """The sandbox renderer, kept as it was (opt-in, `enforce: os`): the sandbox is on and carries the read and write denies (the
+    globs for nested instruction files are matched by the sandbox's own path matcher). Golden file test:
+    tests/golden/claude-os-settings.json."""
     fs = {"denyRead": list(wall.deny_read), "denyWrite": list(wall.deny_write) + list(wall.deny_write_globs)}
     if wall.allow_read:
         fs["allowRead"] = list(wall.allow_read)
@@ -78,6 +91,30 @@ def build_settings(wall, cwd, root=None, hooks=None):
         "sandbox": {"enabled": True, "autoAllowBashIfSandboxed": bool(wall.bash_auto_allow),
                     "allowUnsandboxedCommands": False,
                     "filesystem": fs},
+        "disableClaudeAiConnectors": True,
+        "permissions": {"defaultMode": "dontAsk", "deny": policy.permission_denies_os(wall), "allow": allow},
+    }
+    if hooks:
+        settings["hooks"] = hooks
+    return settings
+
+
+def render_rules(wall, cwd, hooks=None):
+    """The rules renderer (the default): permission deny rules (`Read`, `Edit`, `Bash` with absolute paths) and hooks, and NO
+    `sandbox` key. There is no sandbox to auto-allow commands, so a profile that was "any command, sandboxed" (free, admin) gets
+    one `Bash(*)` allow with every deny rule in front of it (a deny beats an allow); the others list the commands they may run, in
+    the quoted form (DESIGN 2.3). The web tools are allowed by name where the profile has web (dontAsk refuses a tool that is not
+    allowed)."""
+    allow = []
+    if wall.bash_auto_allow and "Bash" in wall.tools:
+        allow.append("Bash(*)")
+    elif "Bash" in wall.tools:
+        allow += policy.bash_allow_rules(wall)
+    if "Edit" in wall.tools or "Write" in wall.tools:
+        allow.append("Edit(/%s/**)" % os.path.normpath(str(cwd)))
+    if wall.web == "yes":
+        allow += [t for t in ("WebSearch", "WebFetch") if t in wall.tools]
+    settings = {
         "disableClaudeAiConnectors": True,
         "permissions": {"defaultMode": "dontAsk", "deny": policy.permission_denies(wall), "allow": allow},
     }

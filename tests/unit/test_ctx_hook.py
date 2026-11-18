@@ -84,7 +84,8 @@ class RouteTests(HookCase):
     def test_explicit_ids_that_are_in_the_universe_become_a_fetch_and_others_are_ignored(self):
         room = self.idx("room")
         self.assertEqual(ctxhook.route("look at rq_00000001 and rq_00000002", room), {"ids": ["rq_00000001", "rq_00000002"]})
-        self.assertIsNone(ctxhook.route("look at rq_beefbeef and ct_00000001", room))     # not in this universe: nothing
+        self.assertIsNone(ctxhook.route("look at rq_beefbeef and ct_deadbeef", room))     # not in this universe: nothing
+        self.assertEqual(ctxhook.route("the contact ct_00000001", room), {"ids": ["ct_00000001"]})   # CR-2: a room's universe holds the CRM
         self.assertEqual(ctxhook.route("rq_00000001 rq_00000001", room), {"ids": ["rq_00000001"]})
         many = " ".join("rq_%08x" % i for i in range(1, 4))
         self.assertLessEqual(len(ctxhook.route(many, room)["ids"]), ctxhook.HOOK_ITEMS)

@@ -93,17 +93,19 @@ class RealExecTests(support.TempCase):
         self.assertIn(hs[0].stem, out)
         self.assertEqual(sessions.unclosed(self.w.c.state_dir), [])
 
-    def test_w20_a_live_web_capable_session_refuses_a_sealed_open_and_nothing_starts(self):
+    def test_w22_a_live_web_capable_session_does_not_refuse_a_sealed_open(self):
+        """CR-1: the earlier W20 clause is inverted. The launcher still starts the room with opaque ids only."""
         import subprocess
         sleeper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
         self.addCleanup(lambda: (sleeper.kill(), sleeper.wait()))
         sessions.register(self.w.c.state_dir, "free", web=True, pid=sleeper.pid, start=sessions.start_of(sleeper.pid),
                           cwd=str(self.w.c.root))
-        res = ptyrun.run(self.eng + ["open"], self.w.c.root, self.w.env, [("Which room", "Canary Co 1")])
-        self.assertEqual(res["status"], 3, res["output"])
-        self.assertIn("web-capable", res["output"])
-        self.assertIn("Next:", res["output"])
-        self.assertFalse((self.w.bindir / "capture.json").exists())
+        res, pid = self.launch()                               # the launcher registers the started session: it was not refused
+        self.assertTrue(pid)
+        os.kill(pid, signal.SIGKILL)
+        out = ptyrun.wait(res)["output"]
+        self.assertIn("Opening rm_0001", out)
+        self.assertNotIn("web-capable", out)
 
 
 class TwoOperatorCycleTests(support.TempCase):
