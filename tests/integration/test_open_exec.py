@@ -100,10 +100,12 @@ class RealExecTests(support.TempCase):
         self.addCleanup(lambda: (sleeper.kill(), sleeper.wait()))
         sessions.register(self.w.c.state_dir, "free", web=True, pid=sleeper.pid, start=sessions.start_of(sleeper.pid),
                           cwd=str(self.w.c.root))
-        res = ptyrun.run(self.eng + ["open"], self.w.c.root, self.w.env, [("Which room", "Canary Co 1")])
-        self.assertEqual(res["status"], 0, res["output"])
-        self.assertNotIn("web-capable", res["output"])
-        self.assertTrue((self.w.bindir / "capture.json").exists())
+        res, pid = self.launch()                               # the launcher registers the started session: it was not refused
+        self.assertTrue(pid)
+        os.kill(pid, signal.SIGKILL)
+        out = ptyrun.wait(res)["output"]
+        self.assertIn("Opening rm_0001", out)
+        self.assertNotIn("web-capable", out)
 
 
 class TwoOperatorCycleTests(support.TempCase):

@@ -89,7 +89,8 @@ class ExecTests(ExecCase):
         self.assertEqual(settings.stat().st_mode & 0o777, 0o600)
         self.assertEqual(settings.parent.stat().st_mode & 0o777, 0o700)
         data = json.loads(settings.read_text())
-        self.assertTrue(data["sandbox"]["enabled"])
+        self.assertNotIn("sandbox", data)                          # CR-20: deny rules and hooks, no OS sandbox by default
+        self.assertTrue(data["permissions"]["deny"])
 
     def test_planted_settings_mean_zero_spawns(self):
         d = self.c.sealed / "rm_0001" / ".claude"

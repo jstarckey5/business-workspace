@@ -309,15 +309,15 @@ class StatusAndHandoffTests(OpenBase):
 
 
 class PreflightTests(OpenBase):
-    def test_a_web_session_that_is_live_refuses_a_sealed_open_with_a_next_line(self):
+    def test_a_web_session_that_is_live_does_not_refuse_a_sealed_open(self):
+        """CR-1 (W22): sessions of one user run together."""
         import os
         pid = os.getpid()
         sessions.register(self.w.c.state_dir, "free", web=True, pid=pid, start=sessions.start_of(pid), cwd=self.w.c.root)
         deps = self.w.deps(fetch=lambda r: None, table=lambda: sessions.ps_table())
         rc = launcher.run(["Canary Co 1"], deps)
-        self.assertEqual(rc, 3)
-        self.assertEqual(self.w.executed, [])
-        self.assertIn("Next:", self.w.err.getvalue())
+        self.assertEqual(rc, 0, self.w.err.getvalue())
+        self.assertEqual(len(self.w.executed), 1)
 
     def test_an_unpinned_or_changed_control_plane_refuses_before_any_start(self):
         (self.w.c.root / "machinery" / "lib" / "planted.py").write_text("x = 1\n")
