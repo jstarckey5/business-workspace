@@ -238,6 +238,53 @@ class AtomicityTests(SentCase):
         self.assertEqual(self.interactions(), [])
 
 
+class RollbackOnAnyExceptionTests(SentCase):
+    """Review round 3, m6a: the interaction is written first; whatever stops the send record (even a KeyboardInterrupt) takes it back."""
+
+    def test_any_exception_while_writing_the_send_record_removes_the_interaction(self):
+        for exc in (KeyboardInterrupt(), RuntimeError("boom"), SystemExit(3), MemoryError()):
+            real = approve._write
+
+            def failing(*a, **k):
+                raise exc
+            approve._write = failing
+            try:
+                with self.assertRaises(type(exc)):
+                    self.run_verb()
+            finally:
+                approve._write = real
+            self.assertEqual(self.interactions(), [], repr(exc))
+            self.assertEqual(self.sent(), [], repr(exc))
+        self.assertEqual(self.run_verb(), 0, self.w.err.getvalue())               # and a normal run afterwards still works
+        self.assertEqual((len(self.sent()), len(self.interactions())), (1, 1))
+
+
+class CrmOptionIsTheRegisteredCrmTests(SentCase):
+    """Review round 3, m6b: `--crm` may only name the CRM the registry puts beside this outreach folder."""
+
+    def other_crm(self, piece):
+        from tests import recfix as rf
+        d = self.tmp / "another place" / "business"
+        rf.container(d, "crm", piece=piece)
+        return d
+
+    def test_a_crm_container_of_another_piece_or_another_folder_is_refused_and_nothing_is_written(self):
+        for label, folder in (("another piece id", self.other_crm("pc_other")), ("a second pc_business elsewhere", self.other_crm("pc_business"))):
+            rc = self.w.run(["--to", str(self.p.out), "--sent", of.DR, "--crm", str(folder)], answers=[fx.digest_prefix()])
+            self.assertEqual(rc, approve.EXIT_USAGE, label)
+            self.assertIn("--crm", self.w.err.getvalue())
+        self.assertNothingRecorded()
+        self.assertEqual(list((self.tmp / "another place" / "business").glob("interactions/*")), [])
+
+    def test_the_registered_crm_given_explicitly_is_fine_and_a_symlink_to_it_is_not(self):
+        link = self.tmp / "link to crm"
+        link.symlink_to(self.p.crm)
+        rc = self.w.run(["--to", str(self.p.out), "--sent", of.DR, "--crm", str(link)], answers=[fx.digest_prefix()])
+        self.assertEqual(rc, approve.EXIT_USAGE)
+        self.assertNothingRecorded()
+        self.assertEqual(self.run_verb(), 0, self.w.err.getvalue())
+
+
 class CrmOptionTests(SentCase):
     def test_crm_must_name_a_crm_container(self):
         for bad in (self.p.out, self.tmp / "nowhere"):

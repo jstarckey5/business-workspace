@@ -53,7 +53,7 @@ class CliTests(support.TempCase):
         w = fx.World(self.tmp)
         recfix.put(w.room, "requirement", 1)
         before = w.tree(w.room)
-        r = self.run_eng(["approve", "--to", str(w.room), "--attest", "G1", "x"])
+        r = self.run_eng(["approve", "--to", str(w.room), "--attest", "G3", "x"])
         self.assertEqual(r.returncode, sentinel.EXIT_UNSURE, r.stdout + r.stderr)
         self.assertIn("Next:", r.stderr)
         self.assertEqual(w.tree(w.room), before)
@@ -63,7 +63,7 @@ class CliTests(support.TempCase):
         recfix.put(w.room, "requirement", 1)
         sentinel.ensure(Path(self.env["BW_CONFIG_DIR"]))
         before = w.tree(w.room)
-        r = self.run_eng(["approve", "--to", str(w.room), "--attest", "G1", "x"])
+        r = self.run_eng(["approve", "--to", str(w.room), "--attest", "G3", "x"])
         self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)  # no tty (or an agent ancestor, in an agent session)
         self.assertEqual(w.tree(w.room), before)
 

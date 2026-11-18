@@ -41,7 +41,7 @@ class FramePlaybookContentTests(unittest.TestCase):
 
     def test_the_output_contract_names_every_required_field_of_the_records_it_writes(self):
         contract = section(self.body, "Output contract") + section(self.body, "Procedure")
-        for typ in ("frame", "requirement", "task"):
+        for typ in ("frame", "requirement", "task", "message"):
             schema = jsonload.load(SCHEMAS / ("%s.schema.json" % typ))
             for field in schema["required"]:
                 if field in ("id", "created"):
@@ -58,6 +58,8 @@ class FramePlaybookContentTests(unittest.TestCase):
         proc = section(self.body, "Procedure")
         self.assertIn("engctl new-id", proc)
         self.assertIn("engctl digest requirements", proc)
+        self.assertIn("engctl digest inputs", proc)
+        self.assertIn("engctl new-id gap", proc)
         self.assertIn("engctl validate", proc)
         self.assertNotRegex(proc, r"`eng [a-z]")
         for other in ("eng close", "eng approve", "eng intake", "eng open"):
@@ -78,13 +80,14 @@ class FramePlaybookContentTests(unittest.TestCase):
         for name in ("Purpose", "Inputs", "Procedure", "Lens passes", "Output contract", "Falsification output",
                      "Stop conditions"):
             self.assertNotRegex(section(self.body, name), r"`eng [a-z]", name)
-        self.assertIn("eng approve --attest G1", section(self.body, "Gate"))
         self.assertIn("`eng close --trap`", section(self.body, "Learning hook"))
 
     def test_it_never_asks_the_session_to_write_the_human_act_or_machine_written_folders(self):
         inputs = section(self.body, "Inputs")
-        for folder in ("inputs/", "records/approvals", "records/meeting-prep", "records/runs", "records/client-events"):
+        for folder in ("inputs/", "records/approvals", "records/runs"):
             self.assertIn(folder, inputs)
+        for gone in ("meeting-prep", "client-events"):
+            self.assertNotIn(gone, self.text)
         self.assertRegex(inputs, r"(?i)never write")
 
     def test_quotes_diagrams_personal_data_and_asr_are_handled_as_the_gate_expects(self):
@@ -117,8 +120,41 @@ class FramePlaybookContentTests(unittest.TestCase):
     def test_the_gate_section_says_a_script_or_a_person_decides_not_the_session(self):
         gate = section(self.body, "Gate")
         self.assertRegex(gate, r"(?i)never mark|you never|not you")
-        self.assertIn("G1", gate)
         self.assertIn("G2", gate)
+
+    def test_capture_and_frame_are_one_step_with_one_gate_and_no_attestation_or_consent_text(self):
+        """CR-8, CR-3, CR-4."""
+        self.assertRegex(section(self.body, "Purpose"), r"(?i)one step")
+        self.assertNotIn("G1", self.text)
+        self.assertNotRegex(self.text, r"(?i)attest(ation)? (is|that|to)|eng approve --attest")
+        self.assertNotRegex(self.text, r"(?i)consent")
+
+    def test_every_gap_is_tagged_with_the_closed_vocabulary_and_gets_an_opaque_id(self):
+        proc = section(self.body, "Procedure")
+        for tag in ("ask-client", "find-ourselves", "assume"):
+            self.assertIn("`%s`" % tag, proc)
+        self.assertIn("engctl new-id gap", proc)
+        self.assertRegex(proc, r"(?i)labelled assumption")
+        self.assertRegex(proc, r"(?i)default")
+
+    def test_the_questions_go_in_one_batched_message_draft_never_marked_sent(self):
+        proc = section(self.body, "Procedure")
+        self.assertRegex(proc, r"(?i)ONE `message` record")
+        self.assertIn("engctl new-id message", proc)
+        self.assertIn("messages/", proc)
+        self.assertRegex(proc, r"(?i)never one message per question")
+        self.assertRegex(proc, r"(?i)never mark one sent")
+
+    def test_the_frame_is_stamped_with_the_digest_and_the_input_manifest(self):
+        proc = section(self.body, "Procedure")
+        self.assertIn("`requirements_digest`", proc)
+        self.assertIn("`inputs`", proc)
+        self.assertRegex(proc, r"(?i)stale")
+
+    def test_the_gate_section_says_it_warns_and_only_the_playback_is_held_back(self):
+        gate = section(self.body, "Gate")
+        self.assertRegex(gate, r"(?i)it warns")
+        self.assertRegex(gate, r"(?i)playback is held back")
 
 
 class FrameBaselineTests(support.TempCase):
@@ -222,6 +258,18 @@ class EngctlDigestTests(support.TempCase):
         recfix.put(self.r, "requirement", 1)
         recfix.put(self.r, "task", 1, requirements_digest=self.digest()[1])
         self.assertEqual(status.collect(self.r, people={"jacob"})["stale_plan"], [])
+
+    def test_the_inputs_form_prints_the_filed_input_manifest_as_one_json_list(self):
+        """CR-7: the frame records the manifest of filed inputs it was built from; a session copies this list verbatim."""
+        import json
+        roomfix.put_input(self.r, 2, "two\n", source="typed")
+        roomfix.put_input(self.r, 1, "one\n", source="typed")
+        rc, out = self.digest(("inputs",))
+        self.assertEqual(rc, 0)
+        self.assertEqual(json.loads(out), [recfix.rid("intake", 1), recfix.rid("intake", 2)])
+
+    def test_the_inputs_form_on_an_empty_room_prints_an_empty_list(self):
+        self.assertEqual(self.digest(("inputs",)), (0, "[]"))
 
     def test_only_a_room_and_only_the_requirements_form(self):
         crm = recfix.container(self.tmp / "crm", "crm")

@@ -21,6 +21,33 @@ def rules_of(found):
     return sorted({r for r, _ in found})
 
 
+class VisibleTextCostTests(unittest.TestCase):
+    """Review round 3, m4: the text extractor must be linear; a page of unmatched tags once took minutes and wedged eng open/close."""
+
+    def timed(self, page, limit=5.0):
+        import time
+        t = time.time()
+        out = ot.visible_text(page)
+        self.assertLess(time.time() - t, limit, "visible_text is too slow on %d bytes" % len(page))
+        return out
+
+    def test_many_unclosed_tags_followed_by_many_unmatched_end_tags_stay_fast(self):
+        self.timed("<div>" * 20000 + "</p>" * 20000)
+
+    def test_many_nested_hidden_and_visible_tags_and_lots_of_text_stay_fast_and_correct(self):
+        out = self.timed("<div>" * 20000 + "visible" + "</div>" * 20000)
+        self.assertEqual(out, "visible")
+        out = self.timed("<div hidden>" + "<span>" * 20000 + "secret" + "</span>" * 20000 + "</div>after")
+        self.assertEqual(out, "after")
+        self.timed("<b>x</b>" * 50000)
+
+    def test_unmatched_end_tags_never_close_a_hidden_region_early(self):
+        self.assertEqual(ot.visible_text("<div hidden>secret</p></span>still secret</div>shown"), "shown")
+
+    def test_an_end_tag_closes_everything_opened_after_its_match(self):
+        self.assertEqual(ot.visible_text("<div><p hidden>secret<span>x</div>shown"), "shown")
+
+
 class VisibleTextTests(unittest.TestCase):
     def test_plain_text_passes_through_with_whitespace_folded(self):
         self.assertEqual(ot.visible_text("one\n\n  two\tthree"), "one two three")
@@ -168,6 +195,14 @@ class OutboundRuleTests(unittest.TestCase):
             for _rule, msg in self.check(body):
                 self.assertNotIn("SECRETVALUE", msg)
                 self.assertNotIn(secret, msg)
+
+    def test_a_bare_host_with_a_non_ascii_letter_is_blocked_it_may_be_a_look_alike(self):
+        for body in ("see ex\u0430mple.com", "see ex\u0430mple.com/about", "see \u0435xample.com now", "see caf\u00e9.example.com",
+                     "see \u0440rospect.invalid", "write to jo@ex\u0430mple.com"):
+            self.assertIn("link-blocked", rules_of(ot.outbound_problems(body, {"example.com", "prospect.invalid"})), body)
+
+    def test_plain_ascii_prose_and_allowed_hosts_are_unaffected_by_the_non_ascii_rule(self):
+        self.assertEqual(ot.outbound_problems("Caf\u00e9 owners like us. See example.com today.", {"example.com"}), [])
 
     def test_an_empty_allowlist_blocks_every_link(self):
         self.assertEqual(rules_of(ot.outbound_problems("See https://prospect.invalid/a", set())), ["link-blocked"])

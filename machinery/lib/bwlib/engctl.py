@@ -1,8 +1,10 @@
 """`engctl`: the internal verbs a room session may call (`new-id`, `validate`, `digest`, `quote-hash`). Every path argument is
 realpath-confined to the container (the current directory); a literal `../b` is refused here, not by the agent.
 """
+import json
 import os
 import re
+import secrets
 import sys
 
 from . import container, jsonio, records
@@ -48,8 +50,15 @@ def _opts(argv, allowed):
 
 def cmd_new_id(argv, root):
     o, rest = _opts(argv, {"--dir", "--kind"})
+    if rest == ["gap"] and not o:
+        # CR-8: a frame gap's id (`gp_<8 hex>`) is opaque like every id, but a gap lives inside the frame record, so there is
+        # no file to create: the id is printed and the session writes it into the frame
+        if _kind(root, None) != "room":
+            raise ValueError("gaps belong to a room's frame: run it inside a client room")
+        print("gp_" + secrets.token_hex(4))
+        return 0
     if len(rest) != 1 or rest[0] not in records.TYPES:
-        raise ValueError("usage: engctl new-id <type> [--dir <path inside the container>]")
+        raise ValueError("usage: engctl new-id <type|gap> [--dir <path inside the container>]")
     spec = records.TYPES[rest[0]]
     kind = _kind(root, o.get("kind"))
     if kind not in spec["kinds"]:
@@ -74,13 +83,18 @@ def cmd_validate(argv, root):
 
 
 def cmd_digest(argv, root):
-    """`engctl digest requirements`: the roll-up digest of the room's requirements, which tasks are stamped with (read-only).
-    A session cannot compute a sha256 itself, and a task stamped with an old digest makes the plan stale."""
-    if argv != ["requirements"]:
-        raise ValueError("usage: engctl digest requirements")
+    """`engctl digest requirements`: the roll-up digest of the room's requirements, which the frame and its tasks are stamped
+    with (read-only). `engctl digest inputs`: the manifest of filed inputs as one JSON list, which the frame records (CR-7).
+    A session cannot compute a sha256, and a frame or task stamped with an old digest is STALE."""
+    if argv not in (["requirements"], ["inputs"]):
+        raise ValueError("usage: engctl digest <requirements|inputs>")
     base = os.path.realpath(root)
     if _kind(base, None) != "room":
         raise ValueError("requirements belong to a room: run it inside a client room")
+    if argv == ["inputs"]:
+        recs = records.load_all(base, "room")[0]["intake"]
+        print(json.dumps(sorted(i for i, r in recs.items() if "stored_as" in r)))
+        return 0
     print(records.requirements_digest(base))
     return 0
 
@@ -108,7 +122,7 @@ def cmd_page(argv, root):
     if container.read(root).kind != "outreach":
         raise ValueError("pages are filed in an outreach folder; run this there")
     inp = records.load_all(root, "outreach")[0]["intake"].get(argv[0])
-    if inp is None or inp.get("kind") in ("none", "failed") or "stored_as" not in inp:
+    if inp is None or "stored_as" not in inp:
         raise ValueError("no filed page has that id (file one with eng intake)")
     text = outreach.page_text(root, inp, {})
     if text is None:

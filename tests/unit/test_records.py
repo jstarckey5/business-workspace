@@ -84,13 +84,14 @@ class SchemaFilesTests(unittest.TestCase):
 
     def test_needed_first_and_crm_outreach_types_exist(self):
         for t in ("requirement", "task", "handoff", "meeting-prep", "approval", "contact", "organisation",
-                  "interaction", "next-action", "consent", "claim", "draft", "send-log", "finding", "triage"):
+                  "interaction", "next-action", "consent", "claim", "draft", "send-log", "finding", "triage", "frame",
+                  "message"):
             self.assertIn(t, records.TYPES)
 
     def test_human_act_types_are_exactly_the_documented_ones(self):
         # PR2 adds `run` (DESIGN 2.6: runs/ is a terminal-created, runner-written path)
         self.assertEqual({n for n, s in records.TYPES.items() if s["human_act"]},
-                         {"approval", "consent", "send-log", "run", "meeting-prep"})   # 07a: the consent record
+                         {"approval", "consent", "send-log", "run"})   # CR-4: meeting-prep lost its consent role
 
 
 class ValidateBasicsTests(support.TempCase):
@@ -270,7 +271,7 @@ class GraphChecksTests(support.TempCase):
 
 
 class HumanActTests(support.TempCase):
-    GOOD = {"id": "ap_00000001", "created": "2026-11-01", "kind": "attest", "subject": "G1", "text": "nothing else missing",
+    GOOD = {"id": "ap_00000001", "created": "2026-11-01", "kind": "attest", "subject": "G3", "text": "nothing else missing",
             "inputs_digest": "sha256:" + "0" * 64,
             "provenance": {"verb": "eng approve --attest", "person": "jacob", "at": "2026-11-01T10:00:00Z"}}
 

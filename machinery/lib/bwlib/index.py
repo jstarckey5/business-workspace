@@ -47,7 +47,8 @@ TYPED_FIELDS = {
     "finding": ("severity",),
     "triage": ("finding", "disposition"),
     "run": ("result",),
-    "intake": ("kind", "size", "capture", "source"),
+    "intake": ("kind", "size", "source"),
+    "message": ("step", "purpose", "state"),
     "frame": (),
     "contact": ("stage", "org"),
     "organisation": ("stage",),
@@ -58,18 +59,19 @@ TYPED_FIELDS = {
     "draft": ("state", "unsubscribe_line"),
     "send-log": ("draft", "date"),
 }
-COUNTED = {"handoff": ("human_lines",), "meeting-prep": ("participants",), "draft": ("claims",),
+COUNTED = {"handoff": ("human_lines",), "meeting-prep": ("participants",), "draft": ("claims",), "message": ("gaps",),
            "frame": ("stakeholders", "dimensions", "assumptions")}
 TAG_FIELDS = {
     "requirement": ("kind",), "task": ("status",), "meeting-prep": ("capture_method",), "approval": ("kind",),
     "finding": ("severity",), "triage": ("disposition",), "run": ("result",), "intake": ("kind",),
     "contact": ("stage",), "organisation": ("stage",), "interaction": ("direction", "channel"),
     "next-action": ("kind",), "consent": ("kind",), "claim": ("source_type",), "draft": ("state",),
+    "message": ("purpose", "state"),
 }
 # fields that hold ids of other records (arrays of id patterns, or one id pattern)
 REQUIRES = {
     "task": ("depends_on",), "triage": ("finding",), "handoff": ("based_on_handoffs",), "contact": ("org",),
-    "interaction": ("contact",), "next-action": ("contact",), "consent": ("contact",), "intake": ("consent_prep",),
+    "interaction": ("contact",), "next-action": ("contact",), "consent": ("contact",),
     "draft": ("contact", "claims"), "send-log": ("draft",), "claim": ("source_input",),
 }
 _SAFE_TOKEN = re.compile(r"[A-Za-z0-9_.:+-]{1,40}")
@@ -143,6 +145,8 @@ def summarize(typ, rec):
         s = "Claim: %s source, retrieved %s" % (t["source_type"], t["retrieved"])
     elif typ == "draft":
         s = "Draft: %s, %d claim(s), unsubscribe line %s" % (t["state"], n["claims"], t["unsubscribe_line"])
+    elif typ == "message":
+        s = "Message: %s for %s, %s, %d gap(s)" % (t["purpose"], t["step"], t["state"], n["gaps"])
     else:  # send-log
         s = "Send log: %s on %s" % (t["draft"], t["date"])
     return clip(s)

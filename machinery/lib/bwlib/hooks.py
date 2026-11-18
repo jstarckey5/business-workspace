@@ -13,8 +13,8 @@ Rules this module keeps (ADR 0003, blueprint 7; the per-event table is docs/hook
  - The prompt hook's message says only "a restricted identifier": never which one, never which room.
 Spec 05a extends this, additively: UserPromptSubmit may also add a fenced first-guess basket from the context shop as
 `additionalContext` (bwlib/ctxhook.py; silent for a request that is not about the workspace, and a crash in the basket
-code is logged while the warning above still goes out), and `SessionStart` bumps the shop's context epoch after a compaction
-or a clear. Neither adds a decision of any kind.
+code is logged while the warning above still goes out). It adds no decision of any kind. (The `SessionStart` epoch hook and
+the ledger were removed in handoff WP4: no dedupe, no epoch.)
 Marker: when BW_HOOK_MARKER names a file, each hook appends "<event> fired" to it (what `eng doctor` proves the hook
 with). The marker changes nothing else.
 """
@@ -31,7 +31,7 @@ BLOCK_LIMIT = 2
 SESSION = re.compile(r"[A-Za-z0-9_-]{1,64}")
 IDENT_MIN = 5          # a squashed alias shorter than this matches innocent text; single short words are review-only
 MAX_PROMPT = 200_000
-EVENTS = ("UserPromptSubmit", "Stop", "SessionStart")
+EVENTS = ("UserPromptSubmit", "Stop")
 
 
 def hook_dir(state_dir):
@@ -171,11 +171,6 @@ def _context(event, state):
     return ctxhook.prompt_context(event, state, paths.tool_root())
 
 
-def _session_start(event, state):
-    from . import ctxhook
-    ctxhook.session_start(event, state)
-
-
 def _with_context(out, event, state, context_fn):
     """Add the shop's basket as `additionalContext` to the warning (if any). A crash in the basket code is logged and the
     warning still goes out; a basket that is not non-empty text is dropped."""
@@ -205,9 +200,6 @@ def run(event_name, stdin_text, *, state_dir=None, names_fn=None, problems_fn=No
                 out = _with_context(prompt_warn(event, names_fn or _names), event, state, context_fn or _context)
             elif event_name == "Stop":
                 out = stop_guard(event, state, problems_fn or _validation_errors)
-            elif event_name == "SessionStart":
-                _session_start(event, state)
-                out = None
             else:
                 return 0, ""
         except BaseException as e:   # the per-event crash policy
