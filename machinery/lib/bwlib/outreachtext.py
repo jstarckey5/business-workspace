@@ -38,9 +38,14 @@ _HIDING_STYLE = re.compile(r"display\s*:\s*none|visibility\s*:\s*hidden|font-siz
 
 
 class _Visible(HTMLParser):
+    """Linear: `counts` says how many of each tag are open and `hidden` how many open elements hide their content, so an end tag with
+    no open match (the review's `<div>` x N then `</p>` x N) costs one lookup, and every pop removes an element that was pushed once."""
+
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.stack = []        # (tag, hidden)
+        self.counts = {}
+        self.hidden = 0
         self.parts = []
 
     def _hides(self, tag, attrs):
@@ -55,20 +60,27 @@ class _Visible(HTMLParser):
         self.parts.append(" ")
         if tag in _VOID:
             return
-        self.stack.append((tag, self._hides(tag, attrs)))
+        hides = self._hides(tag, attrs)
+        self.stack.append((tag, hides))
+        self.counts[tag] = self.counts.get(tag, 0) + 1
+        self.hidden += hides
 
     def handle_startendtag(self, tag, attrs):
         self.parts.append(" ")
 
     def handle_endtag(self, tag):
         self.parts.append(" ")
-        for i in range(len(self.stack) - 1, -1, -1):
-            if self.stack[i][0] == tag:
-                del self.stack[i:]
+        if not self.counts.get(tag):
+            return
+        while self.stack:
+            t, hides = self.stack.pop()
+            self.counts[t] -= 1
+            self.hidden -= hides
+            if t == tag:
                 return
 
     def handle_data(self, data):
-        if not any(h for _, h in self.stack):
+        if not self.hidden:
             self.parts.append(data)
 
 
@@ -121,6 +133,7 @@ _BACKSLASH_URL = re.compile(r"(?i)(?<![A-Za-z0-9+.-])[a-z][a-z0-9+.-]*:\\\S*")
 _PROTO_REL = re.compile(r"(?<![:/\w])//[^\s<>\"']+")
 _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})")
 _BARE = re.compile(r"(?i)(?<![\w@.-])((?:[a-z0-9-]+\.)+[a-z]{2,})(?![\w@-])([/?#][^\s<>\"']*)?")
+_NON_ASCII_HOST = re.compile(r"(?<![\w@.-])((?:[\w-]+\.)+[^\W\d_]{2,})(?![\w@-])")
 _AUTOLINK = re.compile(r"<(?:[A-Za-z][A-Za-z0-9+.-]*:[^>\s]*)>")
 _TAG = re.compile(r"<\s*[/!?A-Za-z]")
 _HOST = re.compile(r"[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?")
@@ -187,6 +200,9 @@ def outbound_problems(body, allowed_hosts, max_path=80):
         if not _host_allowed(m.group(1), allowed):
             add("link-blocked", "an email address is on a domain that is not on the allowlist")
     rest = _EMAIL.sub(" ", rest)
+    for m in _NON_ASCII_HOST.finditer(rest):
+        if not m.group(1).isascii():
+            add("link-blocked", "a web address has a non-ASCII letter (it may be a look-alike of another host)")
     for m in _BARE.finditer(rest):
         if m.group(2):
             add("link-blocked", "a web address is not written as a full https link (a scheme-less address with a path or query)")
