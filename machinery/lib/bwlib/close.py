@@ -289,7 +289,7 @@ def _run(o, deps):
         if add.returncode != 0:
             raise Refusal("git add failed. Next: eng doctor")
         try:
-            findings, notices = deps.leak(repo, deps.root, git=deps.git_path(), pathspec=rel)
+            findings, notices = deps.leak(repo, deps.root, git=deps.git_path(), pathspec=staged_paths)
         except Exception as e:  # fail closed: a scanner that cannot run is a block, never a pass
             _git(deps, repo, "reset", "-q", "--", *staged_paths)
             _forget(created)
@@ -305,11 +305,11 @@ def _run(o, deps):
             raise Refusal("%d leak finding(s): nothing was committed or pushed, not even to wip. The scan never prints "
                           "the matched value. Next: remove it from those files and run eng close again" % len(findings),
                           EXIT_LEAK)
-        # only this folder is committed (`-- <path>`): whatever the person staged elsewhere stays staged, uncommitted and
-        # unscanned by this verb (the commit hooks still scan what any commit contains)
-        staged = _git(deps, repo, "diff", "--cached", "--quiet", "--", rel)
+        # only this folder (and a room's registry entry) is committed (`-- <paths>`): whatever the person staged elsewhere
+        # stays staged, uncommitted and unscanned by this verb (the commit hooks still scan what any commit contains)
+        staged = _git(deps, repo, "diff", "--cached", "--quiet", "--", *staged_paths)
         if staged.returncode != 0:
-            c = _git(deps, repo, "commit", "-q", "-m", "close: %s %s" % (person, scope), "--", rel)
+            c = _git(deps, repo, "commit", "-q", "-m", "close: %s %s" % (person, scope), "--", *staged_paths)
             if c.returncode != 0:
                 _git(deps, repo, "reset", "-q", "--", *staged_paths)
                 _forget(created)

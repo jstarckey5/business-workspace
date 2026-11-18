@@ -24,10 +24,10 @@ def _git(args, cwd=None, text=False, git=GIT_FALLBACK):
 
 def staged_entries(cwd, limit, git=GIT_FALLBACK, pathspec=None):
     """Staged additions, copies, modifications and type changes, read from the index (not the tree). `pathspec` limits
-    it to one folder (what `eng close` commits)."""
+    it to a path or a list of paths (what `eng close` commits: the folder, plus a room's registry entry)."""
     args = ["diff", "--cached", "--raw", "-z", "--no-abbrev", "--no-renames", "--diff-filter=ACMT"]
     if pathspec:
-        args += ["--", pathspec]
+        args += ["--", *([pathspec] if isinstance(pathspec, str) else pathspec)]
     r = _git(args, cwd=cwd, git=git)
     if r.returncode != 0:
         raise RuntimeError("git diff --cached failed")

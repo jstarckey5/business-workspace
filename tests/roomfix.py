@@ -20,7 +20,7 @@ G = support.git
 STAMP = "2026-11-17"
 
 
-def NOLEAK(repo, root, git=None):
+def NOLEAK(repo, root, git=None, pathspec=None):
     """The leak scan seam for fixtures whose tool root has no cloned sealed repo (the real scan has its own tests)."""
     return [], []
 
