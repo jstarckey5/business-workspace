@@ -124,7 +124,7 @@ def _count_file(state_dir, session):
 def stop_guard(event, state_dir, problems_fn):
     """Stop: block "done" while the records in the working folder do not validate, at most BLOCK_LIMIT times per
     session and never when the harness says the stop hook is already active. `problems_fn(cwd)` returns the number of
-    blocking validation errors (0 when the folder is not a container)."""
+    blocking validation errors (0 when the folder is not a client-room container, CR-23)."""
     if event.get("stop_hook_active") is True:
         return None
     session = event.get("session_id")
@@ -154,6 +154,8 @@ def _validation_errors(cwd):
     try:
         info = container.read(cwd)
     except container.ContainerError:
+        return 0
+    if info.kind != "room":      # CR-23: the Stop guard is for a client room alone (the CRM and outreach are open work)
         return 0
     return len([p for p in records.validate(cwd, info.kind) if p.level == "error" and p.blocks])
 

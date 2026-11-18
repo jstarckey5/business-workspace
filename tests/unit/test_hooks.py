@@ -295,6 +295,35 @@ class ScriptProcessTests(support.TempCase):
             self.assertEqual(r.returncode, 0, cwd)
             self.assertNotIn("permission mode", r.stdout, cwd)
 
+    def broken_record(self, root):
+        (root / "records" / "handoffs").mkdir(parents=True)                     # a record type every container kind holds
+        (root / "records" / "handoffs" / "ho_00000001.json").write_text("{broken")
+        return root
+
+    def test_the_real_validator_is_for_a_client_room_alone_and_counts_nothing_in_the_crm_or_outreach(self):
+        """CR-23 (handoff item 14): the Stop guard means something only inside a client room. Even if the hook were
+        wired into some other folder (a copied settings file), a CRM or outreach container with a broken record must
+        neither count an error nor block "done"."""
+        from tests import recfix
+        from bwlib import container, records
+        for kind in ("crm", "outreach"):
+            root = self.broken_record(recfix.container(self.tmp / ("%s dir" % kind), kind))
+            info = container.read(root)
+            self.assertTrue([p for p in records.validate(root, info.kind) if p.level == "error" and p.blocks],
+                            "precondition: the record really is broken for kind %s" % kind)
+            self.assertEqual(hooks._validation_errors(str(root)), 0, kind)
+            self.assertEqual(hooks._validation_errors(str(root / "records")), 0, kind)
+        room = self.broken_record(recfix.container(self.tmp / "room dir" / "rm_0001", "room"))
+        self.assertEqual(hooks._validation_errors(str(room)), 1)                        # no regression: a room still counts
+
+    def test_stop_prints_nothing_through_the_real_script_outside_a_client_room(self):
+        from tests import recfix
+        for kind in ("crm", "outreach"):
+            root = self.broken_record(recfix.container(self.tmp / ("%s dir" % kind), kind))
+            r = self.run_script("stop_guard.py", json.dumps({"cwd": str(root), "session_id": "s-%s" % kind}))
+            self.assertEqual((r.returncode, r.stdout), (0, ""), kind)
+        self.assertEqual(self.blocked(), [])                                            # nothing was blocked, nothing crashed
+
     def test_stop_without_a_container_prints_nothing(self):
         r = self.run_script("stop_guard.py", json.dumps({"cwd": str(self.tmp), "session_id": "s1"}))
         self.assertEqual((r.returncode, r.stdout), (0, ""))
