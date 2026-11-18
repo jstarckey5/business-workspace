@@ -93,7 +93,7 @@ def cmd_digest(argv, root):
         raise ValueError("requirements belong to a room: run it inside a client room")
     if argv == ["inputs"]:
         recs = records.load_all(base, "room")[0]["intake"]
-        print(json.dumps(sorted(i for i, r in recs.items() if "stored_as" in r)))
+        print(json.dumps(sorted(i for i, r in recs.items() if "stored_as" in r and r["kind"] != "snapshot")))
         return 0
     print(records.requirements_digest(base))
     return 0

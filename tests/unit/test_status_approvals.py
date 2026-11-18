@@ -11,7 +11,7 @@ class StatusApprovalsTests(support.TempCase):
         super().setUp()
         self.w = fx.World(self.tmp)
         recfix.put(self.w.room, "requirement", 1)
-        self.w.run(["--to", str(self.w.room), "--attest", "G5", "ZXCANARY free text of the attestation"],
+        self.w.run(["--to", str(self.w.room), "--attest", "G7", "ZXCANARY free text of the attestation"],
                    answers=[fx.digest_prefix()])
 
     def text(self):
@@ -21,14 +21,14 @@ class StatusApprovalsTests(support.TempCase):
     def test_a_current_attest_is_listed_and_the_free_text_never_is(self):
         facts, text = self.text()
         self.assertIn("## APPROVALS", text)
-        self.assertIn("attest G5 CURRENT", text)
+        self.assertIn("attest G7 CURRENT", text)
         self.assertNotIn("ZXCANARY", text)
         self.assertEqual(status.counts(facts)["approvals_stale"], 0)
 
     def test_the_line_flips_to_stale_when_the_requirements_change(self):
         recfix.put(self.w.room, "requirement", 2, statement="Another need")
         facts, text = self.text()
-        self.assertIn("attest G5 STALE", text)
+        self.assertIn("attest G7 STALE", text)
         self.assertEqual(status.counts(facts)["approvals_stale"], 1)
         line = status.board_line("rm_0001", "room", status.counts(facts))
         self.assertIn("approvals stale 1", line)
