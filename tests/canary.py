@@ -82,7 +82,7 @@ def build(base, sealed_outside=False):
         else:
             (root / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(s, root / rel)
-    for rel in ("brain/policy", "brain/maps", "machinery"):
+    for rel in ("brain/policy", "brain/maps", "brain/skills", "machinery"):
         shutil.copytree(src / rel, root / rel, dirs_exist_ok=True,
                         ignore=shutil.ignore_patterns("__pycache__", "eng"))
     (root / "docs" / "adr").mkdir(parents=True, exist_ok=True)

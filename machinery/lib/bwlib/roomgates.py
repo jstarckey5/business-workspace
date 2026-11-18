@@ -73,6 +73,40 @@ def read_input(root, stored_as):
     return None if data is None else data.decode("utf-8", errors="replace")
 
 
+def span_hash_from_text(text, start_line, end_line):
+    """`sha256:` of the folded lines start_line..end_line (1-based, inclusive) of `text`, or None when the range is not a
+    sane range of this text or the span holds nothing. The ONE definition: the gate recomputes it, `engctl quote-hash` prints it."""
+    lines = text.split("\n")
+    if not (isinstance(start_line, int) and isinstance(end_line, int)) or isinstance(start_line, bool):
+        return None
+    if start_line < 1 or end_line < start_line or end_line > len(lines) \
+            or end_line - start_line + 1 > records.QUOTE_SPAN_MAX_LINES:
+        return None
+    folded = fold("\n".join(lines[start_line - 1:end_line]))
+    return "sha256:" + hashlib.sha256(folded.encode("utf-8")).hexdigest() if folded else None
+
+
+def personal_span_hash(root, input_id, start_line, end_line):
+    """The hash a personal-data requirement stores for a span of a filed text input. Refuses (ValueError, naming the rule,
+    never the text) an unknown input, a diagram, a bad range, an input that cannot be read or no longer matches the
+    digest its intake record holds."""
+    recs, _ = records.load_all(root, "room")
+    inp = recs["intake"].get(input_id)
+    if inp is None or inp["kind"] in NO_FILE or "stored_as" not in inp:
+        raise ValueError("no such filed input")
+    if inp["kind"] == "diagram":
+        raise ValueError("a diagram is cited by node id, not by a span of lines")
+    data = read_input_bytes(root, inp["stored_as"])
+    if data is None:
+        raise ValueError("the input cannot be read")
+    if inp.get("sha256") != "sha256:" + hashlib.sha256(data).hexdigest():
+        raise ValueError("the input changed after it was filed, so nothing is hashed from it")
+    h = span_hash_from_text(data.decode("utf-8", errors="replace"), start_line, end_line)
+    if h is None:
+        raise ValueError("that is not a range of 1 to %d lines of the input with something in it" % records.QUOTE_SPAN_MAX_LINES)
+    return h
+
+
 def diagram_nodes(text):
     """Node ids of a diagram transcription: the `Nodes` section's `<id>: <label>` lines (see `bwlib.diagram`)."""
     nodes, in_nodes = set(), False
@@ -153,7 +187,9 @@ def _g1(ctx):
 
 
 def g1_inputs(root):
-    """The digest an attestation of G1 is bound to: every input's and every consent record's own file digest."""
+    """The digest an attestation of G1 is bound to: every input's and every consent record's own file digest.
+    (The G1 attestation is removed by the owner's change CR-3, so nothing is added here; a rewrite of a filed input in place
+    is caught for what matters, the quotes, by G2, which checks every cited input against its intake digest.)"""
     raw = {}
     recs, _ = records.load_all(root, "room", raw=raw)
     items = sorted([t, i, raw[(t, i)][0]] for t in ("intake", "meeting-prep") for i in recs[t] if (t, i) in raw)
@@ -168,7 +204,7 @@ approvals.GATE_INPUTS["G1"] = g1_inputs
 def _source_problems(root, reqs, intake):
     """Counts of the ways a requirement's source can fail (never the text)."""
     c = {"no_source": 0, "no_quote": 0, "quote_missing": 0, "diagram_node": 0, "diagram_quote": 0, "diagram_nonode": 0,
-         "input_changed": 0}
+         "input_changed": 0, "personal_unverified": 0}
     cache = {}
 
     def text_of(inp):
@@ -200,9 +236,15 @@ def _source_problems(root, reqs, intake):
                 c["diagram_quote"] += 1           # BN-FR-03: never an invented text quote for a diagram-derived requirement
             continue
         if r.get("personal_data"):
-            if not r.get("quote_hash"):
-                c["no_quote"] += 1
-            continue                              # hash only: the source is a filed input, the words are not stored
+            # the words are not stored, but the gate still recomputes: the hash must be that of the span the record points at,
+            # taken from the input's VERIFIED bytes (a hash the model invented matches no span, cold review M2)
+            span, text = r.get("quote_span"), text_of(inp)
+            if cache.get(inp["id"] + "!"):
+                c["input_changed"] += 1
+            elif not r.get("quote_hash") or not span or text is None or \
+                    span_hash_from_text(text, span["start_line"], span["end_line"]) != r["quote_hash"]:
+                c["personal_unverified"] += 1
+            continue
         q = (r.get("quote") or "").strip()
         if not q:
             c["no_quote"] += 1
@@ -226,6 +268,8 @@ def _g2(ctx):
     for key, msg in (("no_source", "%d requirement(s) cite no filed input"),
                      ("no_quote", "%d requirement(s) have no quote"),
                      ("quote_missing", "%d quote(s) do not appear in the input they cite"),
+                     ("personal_unverified", "%d personal-data requirement(s) whose hash does not match the span of the input "
+                                             "it points at"),
                      ("input_changed", "%d requirement(s) cite an input that changed after it was filed"),
                      ("diagram_node", "%d diagram node(s) cited do not exist in the diagram"),
                      ("diagram_quote", "%d diagram-derived requirement(s) carry a text quote (cite the node id only)"),
