@@ -58,6 +58,8 @@ class World(support.TempCase):
 
 
 class EnforceSwitchTests(World):
+    """W21: the enforcement switch (DESIGN 12)."""
+
     def test_every_profile_is_rules_by_default(self):
         for name in PROFILES:
             self.assertEqual(self.wall(name).enforce, "rules", name)
@@ -250,7 +252,8 @@ class EveryProtectionIsARuleTests(World):
 
 
 class RoomReadScopeTests(World):
-    """CR-2: a room blocks only other clients' rooms (and the registry, rates, credentials and the control plane)."""
+    """W23: room read scope (DESIGN 12). CR-2: a room blocks only other clients' rooms (and the registry, rates, credentials and
+    the control plane)."""
 
     def test_the_room_reads_the_open_pieces_including_the_crm_and_outreach(self):
         w = self.wall("room")
@@ -394,6 +397,8 @@ class BashRuleFormTests(World):
 
 
 class WebAndAllowTests(World):
+    """W22: web in every profile but `admin`; sessions may run together (that half: tests/unit/test_prelaunch_launch.py)."""
+
     def test_web_is_allowed_in_every_profile_but_admin_and_research_keeps_its_allowlist(self):
         for name in PROFILES:
             w, s = self.settings(name)
