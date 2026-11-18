@@ -26,7 +26,8 @@
     "ctx",
     "engctl new-id",
     "engctl validate",
-    "engctl digest"
+    "engctl digest",
+    "engctl quote-hash"
   ],
   "deny_commands": [
     "cat",

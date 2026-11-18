@@ -63,6 +63,17 @@ class FramePlaybookContentTests(unittest.TestCase):
         for other in ("eng close", "eng approve", "eng intake", "eng open"):
             self.assertNotIn(other, proc)
 
+    def test_every_engctl_subcommand_the_playbook_names_exists(self):
+        named = set(re.findall(r"engctl ([a-z][a-z-]*)", self.text))
+        self.assertTrue(named)
+        self.assertLessEqual(named, set(engctl.VERBS), named - set(engctl.VERBS))
+
+    def test_the_room_policy_lists_every_engctl_verb_the_playbook_uses(self):
+        import json
+        policy = json.loads((support.ROOT / "brain" / "policy" / "room.yaml").read_text())
+        listed = {c.split(" ", 1)[1] for c in policy["commands"] if c.startswith("engctl ")}
+        self.assertLessEqual(set(re.findall(r"engctl ([a-z][a-z-]*)", self.text)), listed)
+
     def test_operator_commands_appear_only_in_the_gate_and_learning_sections(self):
         for name in ("Purpose", "Inputs", "Procedure", "Lens passes", "Output contract", "Falsification output",
                      "Stop conditions"):
@@ -82,6 +93,8 @@ class FramePlaybookContentTests(unittest.TestCase):
         self.assertRegex(proc, r"(?i)diagram.*no quote|no quote.*diagram")
         self.assertIn("personal_data", proc)
         self.assertIn("quote_hash", proc)
+        self.assertIn("quote_span", proc)
+        self.assertIn("engctl quote-hash", proc)
         self.assertRegex(proc, r'(?i)"you said"')                     # never for an asr source
 
     def test_due_dates_are_proposals_until_the_operator_confirms(self):

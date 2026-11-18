@@ -100,6 +100,52 @@ class FrameRecordTests(support.TempCase):
         self.assertIn("records/approvals", dirs)
 
 
+class PersonalDataRequirementTests(support.TempCase):
+    """Cold review M2: a personal-data requirement holds a hash and WHERE the span is, so the gate can recompute it."""
+    HASH = "sha256:" + "ab" * 32
+
+    def setUp(self):
+        super().setUp()
+        self.r = recfix.container(self.tmp / "clients" / "rm_0a1b2c3d", "room", "rm_0a1b2c3d")
+
+    def put(self, **over):
+        rec = {"id": recfix.rid("requirement", 1), "created": "2026-11-01", "kind": "need", "statement": "Use the number",
+               "source": "typed", "source_ref": "in_00000001:2", "personal_data": True, "quote_hash": self.HASH,
+               "quote_span": {"start_line": 2, "end_line": 3}}
+        rec.update(over)
+        for k in [k for k, v in rec.items() if v is None]:
+            del rec[k]
+        recfix.put(self.r, "requirement", 1, rec=rec)
+        return [p for p in records.validate(self.r, "room") if p.level == "error"]
+
+    def test_a_complete_personal_data_requirement_validates(self):
+        self.assertEqual(self.put(), [])
+
+    def test_it_needs_a_span_and_a_hash_and_no_quote(self):
+        self.assertTrue(self.put(quote_span=None))
+        self.assertTrue(self.put(quote_hash=None))
+        self.assertTrue(self.put(quote="a real name"))
+
+    def test_the_hash_must_be_a_sha256_digest_not_any_string(self):
+        for bad in ("not-a-real-hash", "sha256:abc", "ab" * 32, "sha256:" + "AB" * 32, "sha256:" + "ab" * 32 + "\n"):
+            self.assertTrue(self.put(quote_hash=bad), bad)
+
+    def test_the_span_is_a_sane_line_range(self):
+        for bad in ({"start_line": 0, "end_line": 1}, {"start_line": 3, "end_line": 2}, {"start_line": 1, "end_line": 22},
+                    {"start_line": 1}, {"start_line": "1", "end_line": 2}, {"start_line": 1, "end_line": 2, "x": 3}, "2-3"):
+            self.assertTrue(self.put(quote_span=bad), bad)
+        self.assertEqual(self.put(quote_span={"start_line": 5, "end_line": 24}), [])
+
+    def test_a_span_without_personal_data_is_refused(self):
+        self.assertTrue(self.put(personal_data=None, quote_hash=None, quote="the client's words"))
+
+    def test_messages_never_hold_the_hash_or_the_statement(self):
+        errs = self.put(statement=recfix.CANARY, quote_span=None)
+        blob = " ".join(p.message for p in errs)
+        self.assertNotIn(recfix.CANARY, blob)
+        self.assertNotIn(self.HASH, blob)
+
+
 class MeetingPrepIsAHumanActTests(support.TempCase):
     def setUp(self):
         super().setUp()

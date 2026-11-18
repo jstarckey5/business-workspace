@@ -1,7 +1,8 @@
-"""`engctl`: the internal verbs a room session may call (`new-id`, `validate`, `digest`). Every path argument is
+"""`engctl`: the internal verbs a room session may call (`new-id`, `validate`, `digest`, `quote-hash`). Every path argument is
 realpath-confined to the container (the current directory); a literal `../b` is refused here, not by the agent.
 """
 import os
+import re
 import sys
 
 from . import container, jsonio, records
@@ -84,12 +85,28 @@ def cmd_digest(argv, root):
     return 0
 
 
+def cmd_quote_hash(argv, root):
+    """`engctl quote-hash <input id> <first line> <last line>`: the hash a personal-data requirement stores for lines of a filed
+    input (read-only; a session cannot compute a sha256, and the gate recomputes the same value). Prints only the hash."""
+    if len(argv) != 3 or not re.fullmatch(r"in_[0-9a-f]{8}", argv[0]) or not all(re.fullmatch(r"[0-9]{1,6}", a) for a in argv[1:]):
+        raise ValueError("usage: engctl quote-hash <input id> <first line> <last line>")
+    base = os.path.realpath(root)
+    if _kind(base, None) != "room":
+        raise ValueError("inputs belong to a room: run it inside a client room")
+    from . import roomgates
+    print(roomgates.personal_span_hash(base, argv[0], int(argv[1]), int(argv[2])))
+    return 0
+
+
+VERBS = {"new-id": cmd_new_id, "validate": cmd_validate, "digest": cmd_digest, "quote-hash": cmd_quote_hash}
+
+
 def main(argv):
     root = os.getcwd()
     try:
-        if not argv or argv[0] not in ("new-id", "validate", "digest"):
-            raise ValueError("usage: engctl <new-id|validate|digest> ...")
-        return {"new-id": cmd_new_id, "validate": cmd_validate, "digest": cmd_digest}[argv[0]](argv[1:], root)
+        if not argv or argv[0] not in VERBS:
+            raise ValueError("usage: engctl <%s> ..." % "|".join(VERBS))
+        return VERBS[argv[0]](argv[1:], root)
     except (ValueError, OSError, records.RecordError, jsonio.jsonload.DuplicateKeyError) as e:
         print("engctl: %s" % e, file=sys.stderr)
         return 2

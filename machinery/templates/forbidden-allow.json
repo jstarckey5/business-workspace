@@ -2,7 +2,7 @@
  "allow": [
   {
    "path": ".agents/skills/frame/SKILL.md",
-   "sha256": "808cbd4148ee9b4bf2ad1f9e102f90743f9937e2d5e4cc74a58370b1c5f5febb"
+   "sha256": "a4e6a6593994a6600beb5c33d9bfd80667bdc1364d8d57a69b8086982d133575"
   },
   {
    "path": ".agents/skills/frame/agents/openai.yaml",
@@ -26,7 +26,7 @@
   },
   {
    "path": ".claude/skills/frame/SKILL.md",
-   "sha256": "201bb9463d2b7b014a53fbcc17b6342b5e0b1969e70eb6951e9eb695efed255b"
+   "sha256": "cc94b8e131e140468f7d43fd67f6776656b81201782ad78cfe287e25a974f601"
   },
   {
    "path": ".claude/skills/index/SKILL.md",
