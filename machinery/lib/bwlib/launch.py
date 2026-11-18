@@ -5,11 +5,13 @@ registers the session and exec()s the agent, so the session file's pid is the ag
 tokens and the session secret never appear on argv or in the environment; the first prompt carries at most an
 opaque room id; context goes through a 0600 file in the denied state directory.
 
-Two agents (spec 02b): Claude (the default) and Codex, behind the same pin, pre-launch, concurrency and tmp rules. Codex is
-`open-pieces-only`: the adapter refuses the sealed `room` profile before anything else is read, refuses a working directory
-that has the sealed repo under it, requires the generated `AGENTS.md` of the piece, and builds a per-launch CODEX_HOME and a
-clean per-launch HOME inside the denied state directory (nothing of the real ~/.codex, ~/.claude or ~/.config is touched).
-Spec 02c replaces the unconditional room refusal with a verified `agents.json` verdict.
+Two agents (spec 02b, WP6): Claude (the default) and Codex, behind the same pin, pre-launch and tmp rules. `eng open --agent codex`
+reaches every profile Claude has, the sealed room included. Where the sealed repo is under, around or at the working directory (a
+room, or the workspace root) a Codex launch is allowed only while the probes of bwlib/agentprobes.py have a current passing record for
+the pinned build; the generated permission table is re-checked at every launch (`agentprobes.table_problems`). The generated
+`AGENTS.md` of the piece is required, and a per-launch CODEX_HOME holds the config, an `auth.json` placeholder and the generated
+per-session instruction file (the launcher's context note, the lessons and the basket: bwlib/codexctx.py), next to a clean per-launch
+HOME inside the denied state directory (nothing of the real ~/.codex, ~/.claude or ~/.config is touched).
 """
 import json
 import os
@@ -17,8 +19,8 @@ import secrets
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import (claude_adapter, codex_adapter, controlfiles, jsonio, pin, policy, prelaunch, roomkit, sessions, skillsgen,
-               tmpguard, tools)
+from . import (agentprobes, claude_adapter, codex_adapter, codexctx, controlfiles, jsonio, pin, policy, prelaunch, roomkit,
+               sessions, skillsgen, tmpguard, tools)
 
 ENV_ALLOW = ("PATH", "HOME", "USER", "LOGNAME", "SHELL", "TERM", "COLORTERM", "LANG", "TMPDIR")
 PROMPTS = {"free": "Free session at the workspace root.", "research": "Research session from a typed brief.",
@@ -128,10 +130,15 @@ def _session_identity(env_out, session_person):
                         "GIT_COMMITTER_EMAIL": mail})
 
 
-def _first_prompt(root, profile, start, playbook):
-    """The Codex first prompt: a short opaque line, or $<skill> for an explicit-only skill THIS location carries (the form is
-    unverified in a real session: docs/checklists/01b.md step 9.3)."""
+def _first_prompt(root, profile, start, playbook, room=None, phase=None):
+    """The Codex first prompt: a short opaque line, `$<phase> <room id>` for a room phase that has a playbook (the twin of Claude's
+    `/<phase> <room id>`), or $<skill> for an explicit-only skill THIS location carries (the form is unverified in a real session:
+    docs/checklists/01b.md step 9.3)."""
     if playbook is None:
+        if profile == "room":
+            if phase in {n for n, _f, _b in roomkit.skill_sources(root)}:
+                return "%s %s" % (codex_adapter.playbook_prompt(phase), room)
+            return PROMPTS[profile] % (phase, room)
         return PROMPTS[profile]
     kind = "root" if os.path.realpath(str(start)) == os.path.realpath(str(root)) else "piece"
     try:
@@ -145,21 +152,31 @@ def _first_prompt(root, profile, start, playbook):
     return name
 
 
-def _codex_plan(c, root, profile, cfg, environ, wall, start, session_dir, dirs, mode, playbook):
+def _codex_plan(c, root, profile, cfg, environ, wall, start, session_dir, dirs, mode, playbook, prof, env, room, phase, context_note):
     """The Codex half of build_plan (every check that needs the start directory has already run)."""
     config_home, home, tmp = session_dir / "codex-home", session_dir / "home", session_dir / "tmp"
     try:
-        config = codex_adapter.build_config(wall, start, cfg=cfg, tmp_dir=tmp)
-        argv = codex_adapter.build_argv(c["path"], wall, _first_prompt(root, profile, start, playbook), mode=mode)
+        reads = codex_adapter.read_dirs(root, env.pieces, prof)
+        config = codex_adapter.build_config(wall, start, cfg=cfg, tmp_dir=tmp, extra_read=reads)
+        argv = codex_adapter.build_argv(c["path"], wall, _first_prompt(root, profile, start, playbook, room, phase), mode=mode)
         env_out = codex_adapter.build_env(environ, home=home, codex_home=config_home, tmp=tmp)
     except claude_adapter.AdapterError as e:
         raise LaunchError(str(e)) from None
+    bad = agentprobes.table_problems(wall, config["permissions"][codex_adapter.PROFILE_NAME]["filesystem"], start, env.sealed, room)
+    if bad:
+        raise LaunchError("the generated Codex permission table is unsafe: %s. Next: ./machinery/bin/eng agents check codex --force" %
+                          "; ".join(bad))
+    text, why = codexctx.basket(root, profile, start, phase=phase if profile == "room" else None)
+    session = codexctx.session_text(profile, room, context_note=context_note, basket_text=text, basket_note=why)
     files = [FileSpec(config_home / "config.toml", codex_adapter.render_config(config)),
-             FileSpec(config_home / "auth.json", codex_adapter.auth_placeholder())]
+             FileSpec(config_home / "auth.json", codex_adapter.auth_placeholder()),
+             FileSpec(config_home / "AGENTS.md", session)]
     notes = ["no login is placed in the per-launch CODEX_HOME: auth.json is an empty placeholder (the owner's login step is "
              "docs/checklists/01b.md step 0.4)",
-             "no hooks are installed for a Codex session (none has passed docs/checklists/01b.md item 1): no prompt warning, "
-             "no Stop record, no lesson injection"]
+             "no hooks are installed for a Codex session (a Codex prompt hook has not passed docs/checklists/01b.md item 1): the "
+             "lessons, the basket and the context note are in the per-session file (CODEX_HOME/AGENTS.md), bought once at launch"]
+    if why:
+        notes.append("no context-shop basket was added to the Codex session (%s)" % why)
     if any(k in environ for k in ("OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_HOME")):
         notes.append("OpenAI and Codex variables were dropped from the session environment (credentials never ride in env)")
     return argv, env_out, files, dirs + [config_home, home, tmp], notes
@@ -180,12 +197,9 @@ def build_plan(root, profile, room, cfg, config_dir, state_dir, environ, proc_ta
                           "Next: start without a playbook")
     if agent == "codex":
         try:
-            codex_adapter.check_profile(profile)         # the sealed room is refused before anything else is read
+            codex_adapter.check_profile(profile)         # a profile Codex does not offer is refused before anything else is read
         except claude_adapter.AdapterError as e:
             raise LaunchError(str(e)) from None
-        if context_note:
-            raise LaunchError("Codex has no channel for a context note (no hook, no append-prompt file: docs/checklists/01b.md "
-                              "item 1), so it would be silently dropped. Next: start the session without one")
     root = Path(root)
     env = pieces_env or make_env(root, cfg, config_dir, state_dir, room)
 
@@ -204,7 +218,7 @@ def build_plan(root, profile, room, cfg, config_dir, state_dir, environ, proc_ta
     prof = policy.load_profile(root, profile)
     wall = policy.generate(prof, env)  # validates the room id and the profile/room pairing
 
-    # agent gate: Claude only, and only for synthetic rooms until 02c writes sealed-ok and the gate (07d) is done
+    # real-data gate: only synthetic rooms until the real-data gate (07d) is done, for both agents
     if profile == "room" and add_registry_check:
         reg = env.sealed / "registry" / "rooms" / ("%s.yaml" % room)
         try:
@@ -212,8 +226,8 @@ def build_plan(root, profile, room, cfg, config_dir, state_dir, environ, proc_ta
         except (OSError, ValueError):
             raise LaunchError("the room has no readable registry entry. Next: run the sealed-repo checks (eng doctor)") from None
         if not synthetic:
-            raise LaunchError("this room is not marked synthetic, and no sealed-ok verdict exists yet (spec 02c) nor "
-                              "the real-data gate (spec 07d). Next: use the practice room, or finish those specs")
+            raise LaunchError("this room is not marked synthetic, and the real-data gate (spec 07d) is not done. Next: use the "
+                              "practice room, or finish that spec")
 
     # the pinned binary (for Codex also the exact build the adapter's facts are for)
     c = _pinned_binary(cfg, agent, agent, codex_adapter.VERIFIED_BUILD if agent == "codex" else None)
@@ -238,11 +252,10 @@ def build_plan(root, profile, room, cfg, config_dir, state_dir, environ, proc_ta
 
     fresh = profile == "research" and cwd is None             # created by exec_plan, so there is nothing to inspect yet
     problems = []
-    if agent == "codex" and not fresh:
-        try:
-            codex_adapter.check_launch_dir(start, env.sealed)
-        except claude_adapter.AdapterError as e:
-            raise LaunchError(str(e)) from None
+    if agent == "codex":
+        gate = agentprobes.launch_problems(root, cfg, config_dir, "codex", codex_adapter.sealed_relation(start, env.sealed))
+        if gate:
+            raise LaunchError(gate[0])
     if not fresh:
         try:   # a room carries the committed baseline (07a): exactly that `.claude/`, nothing planted
             expected = roomkit.baseline_files(root) if profile == "room" else None
@@ -259,7 +272,7 @@ def build_plan(root, profile, room, cfg, config_dir, state_dir, environ, proc_ta
 
     if agent == "codex":
         argv, env_out, files, dirs, notes = _codex_plan(c, root, profile, cfg, environ, wall, start, session_dir, dirs, mode,
-                                                        playbook)
+                                                        playbook, prof, env, room, phase, context_note)
         _session_identity(env_out, session_person)
         return Plan(argv=argv, env=env_out, cwd=start, files=files, profile=profile, room=room, session_id=sid,
                     web=wall.web != "none", notes=notes, dirs=dirs, agent="codex")

@@ -40,7 +40,9 @@ ROOM_PHASES = ("frame", "options", "price", "package", "retro")
 LATER_PHASES = {"research": "07b (a typed brief, run headless in an empty folder)", "attack": "05b (the reviewer panel)"}
 PIECE_NAMES = {"business": ("pc_business", "crm"), "outreach": ("pc_outreach", "drafting")}
 RECENT_HOURS = 4
-USAGE = "usage: eng open [<room alias or a few words>] [<phase>]   |   eng open --free   |   eng open business|outreach"
+USAGE = ("usage: eng open [<room alias or a few words>] [<phase>]   |   eng open --free   |   eng open business|outreach   "
+         "(add --agent codex to start Codex instead of Claude)")
+AGENTS = ("claude", "codex")
 
 
 class UsageError(Exception):
@@ -104,13 +106,29 @@ def default_deps():
 class Opts:
     free: bool = False
     words: list = field(default_factory=list)
+    agent: str = "claude"
 
 
 def parse(argv):
     o = Opts()
-    for a in argv:
+    args, seen_agent, i = list(argv), False, 0
+    while i < len(args):
+        a = args[i]
+        i += 1
         if a == "--free":
             o.free = True
+        elif a == "--agent" or a.startswith("--agent="):
+            if seen_agent:
+                raise UsageError("--agent is given once")
+            seen_agent = True
+            if a == "--agent":
+                if i >= len(args):
+                    raise UsageError("--agent needs a name: %s" % " or ".join(AGENTS))
+                o.agent, i = args[i], i + 1
+            else:
+                o.agent = a.split("=", 1)[1]
+            if o.agent not in AGENTS:
+                raise UsageError("unknown agent. Next: eng open --agent %s" % " | --agent ".join(AGENTS))
         elif a.startswith("-"):
             raise UsageError("unknown option")
         else:
@@ -426,7 +444,8 @@ def _run(o, deps):
         deps.err.write("note: the context index could not be built (%s). The context shop answers nothing until it is. "
                        "Next: eng index ctx\n" % (e if isinstance(e, ctxindex.CompileError) else type(e).__name__))
 
-    deps.out.write("Opening %s as %s, profile %s%s.\n" % (display, me, profile, ", phase %s" % phase if profile == "room" else ""))
+    deps.out.write("Opening %s as %s, profile %s%s%s.\n" % (display, me, profile, ", phase %s" % phase if profile == "room" else "",
+                                                          ", agent codex" if o.agent == "codex" else ""))
     if profile != "free":
         try:  # the baseline for the next "since your last look" digest
             status.seen_set(deps.state(), target, _git(deps, repo, "rev-parse", "HEAD").stdout.strip())
@@ -435,7 +454,8 @@ def _run(o, deps):
     try:
         plan = launch.build_plan(root, profile, room, cfg, deps.cfg_dir(), deps.state(), deps.environ or dict(os.environ),
                                  proc_table=deps.table, mode="interactive", phase=phase,
-                                 context_note="\n".join(context) + ("\n" if context else ""), session_person=me)
+                                 context_note="\n".join(context) + ("\n" if context else ""), session_person=me,
+                                 agent=o.agent)
     except (launch.LaunchError, policy.PolicyError, claude_adapter.AdapterError) as e:
         raise Refusal("launch refused: %s" % e, EXIT_LAUNCH) from None
     for n in plan.notes:

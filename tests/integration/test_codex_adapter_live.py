@@ -100,6 +100,19 @@ class W17CodexTests(LiveCase):
             self.assertEqual(pi.skills, [], profile)
             self.assertTrue(pi.has_skills_block or True)
 
+    def test_w17_every_profile_codex_launches_shows_exactly_its_expected_list_the_room_included(self):
+        """WP6: the root profiles, the pieces and a sealed room (the room profile's own table, the sealed piece's generated skills)."""
+        reads = []
+        for profile, cwd, room, kind in (("free", self.c.root, None, "root"), ("admin", self.c.root, None, "root"),
+                                         ("crm", self.c.business, None, "piece"), ("drafting", self.c.outreach, None, "piece"),
+                                         ("room", self.c.sealed / "rm_0001", "rm_0001", "piece")):
+            wall = self.wall(profile, room)
+            cfg = codex_adapter.build_config(wall, cwd, cfg=self.cfg_tools, tmp_dir=self.tmp_dir)
+            (self.codex_home / "config.toml").write_text(codex_adapter.render_config(cfg))
+            pi = self.prompt_input(cwd)[0]
+            self.assertEqual(sorted(pi.skills), skillsgen.model_visible(self.c.root, kind), profile)
+            self.assertFalse({"imagegen", "openai-docs", "skill-creator", "skill-installer"} & set(pi.skills), profile)
+
     def test_the_four_bundled_skills_are_gone_with_the_generated_config(self):
         self.write_config("crm", self.c.business)
         with_cfg = self.prompt_input(self.c.business)[0]
