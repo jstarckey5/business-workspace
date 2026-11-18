@@ -63,7 +63,7 @@ class EmlTypedFieldsTests(ImportCase):
         self.assertEqual(sorted(r), ["channel", "contact", "created", "date", "direction", "id", "reply_kind", "sender",
                                      "thread_pointer"])
         self.assertEqual((r["channel"], r["direction"], r["contact"], r["reply_kind"]), ("email", "in", CT, ""))
-        self.assertEqual((r["sender"], r["date"], r["thread_pointer"]), (m.sender.lower(), m.day, m.message_id))
+        self.assertEqual((r["sender"], r["date"], r["thread_pointer"]), (m.sender.lower(), m.day, crmimport.pointer_of(m.message_id, "mid")))
         self.assertEqual(records.validate(self.b, "crm", people={"jacob", "jake"}), [p for p in
                          records.validate(self.b, "crm", people={"jacob", "jake"}) if p.level == "warn"])
 
@@ -85,7 +85,7 @@ class EmlTypedFieldsTests(ImportCase):
         m = Mail(extra_headers=[])
         raw = m.bytes().replace(b"Message-ID: ", b"Message-ID:\r\n ")
         res = crmimport.import_eml(self.b, raw, contact=CT, person="jacob", registry=NO_CLIENTS, today=TODAY)
-        self.assertEqual(self.rec(res)["thread_pointer"], m.message_id)
+        self.assertEqual(self.rec(res)["thread_pointer"], crmimport.pointer_of(m.message_id, "mid"))
         lf = Mail().bytes().replace(b"\r\n", b"\n")
         crmimport.import_eml(self.b, lf, contact=CT, person="jacob", registry=NO_CLIENTS, today=TODAY)
         enc = Mail().bytes().replace(b"From: ", b"From: =?utf-8?B?5aSp?= ", 1)
@@ -222,7 +222,7 @@ class FuzzTests(ImportCase):
             ok += 1
             r = json.loads(res["path"].read_text())
             self.assertRegex(r["sender"], crmimport.ADDR.pattern)
-            self.assertRegex(r["thread_pointer"], crmimport.MSG_ID.pattern)
+            self.assertRegex(r["thread_pointer"], r"^mid:[0-9a-f]{32}$")
             for needle in (m.subject, m.body, m.display):
                 self.assertEqual(crmfix.anywhere(self.b, needle), [], needle)
         self.assertGreater(refused, 20)                                               # the mutations do bite
@@ -314,7 +314,7 @@ class IcsTests(ImportCase):
         cal, res = self.ics()
         r = self.rec(res)
         self.assertEqual((r["channel"], r["direction"], r["sender"], r["date"]), ("meeting", "out", "jacob", cal.day))
-        self.assertEqual((r["attendees_count"], r["thread_pointer"]), (2, cal.uid))
+        self.assertEqual((r["attendees_count"], r["thread_pointer"]), (2, crmimport.pointer_of(cal.uid, "uid")))
         self.assertEqual(r["title_hash"], tombstone.digest(SALT, "title", cal.summary))
         self.assertRegex(r["title_hash"], r"^hmac-sha256:[0-9a-f]{64}$")
         self.assertEqual(records.validate(self.b, "crm", people={"jacob"}),
@@ -345,7 +345,7 @@ class IcsTests(ImportCase):
         raw = cal.bytes().replace(b"UID:", b"UID:\r\n ") + b"BEGIN:VEVENT\r\nUID:second\r\nDTSTART:20270101\r\nATTENDEE:mailto:x@y.invalid\r\nATTENDEE:mailto:z@y.invalid\r\nEND:VEVENT\r\n"
         _, res = self.ics(cal, data=raw)
         self.assertEqual(self.rec(res)["attendees_count"], 1)
-        self.assertEqual(self.rec(res)["thread_pointer"], cal.uid)
+        self.assertEqual(self.rec(res)["thread_pointer"], crmimport.pointer_of(cal.uid, "uid"))
 
     def test_each_defect_is_refused_with_a_next_line_and_writes_nothing(self):
         cal = Cal()
@@ -391,7 +391,7 @@ class MarkClientTests(ImportCase):
         self.assertIn("clients intake", out["next"])
         (t,) = tombstone.load_all(self.tomb)[0]
         self.assertEqual((t["kind"], t["subject"]), ("thread", res["id"]))
-        self.assertEqual(tombstone.hits(self.tomb, SALT, "thread", m.message_id), [t["id"]])
+        self.assertEqual(tombstone.hits(self.tomb, SALT, "thread", crmimport.pointer_of(m.message_id, "mid")), [t["id"]])
         self.assertEqual(crmfix.anywhere(self.tomb, m.message_id), [])                # the pointer is not in the clear
         self.assertEqual(crmfix.anywhere(self.tomb, m.sender), [])
 
