@@ -1,5 +1,6 @@
-"""`engctl`: the internal verbs a room session may call (`new-id`, `validate`, `digest`, `quote-hash`). Every path argument is
-realpath-confined to the container (the current directory); a literal `../b` is refused here, not by the agent.
+"""`engctl`: the internal verbs a room session may call (`new-id`, `validate`, `digest`, `quote-hash`, and for the options and
+price step `snapshot`, `rates` and `reference`, spec 07b). Every path argument is realpath-confined to the container (the current
+directory); a literal `../b` is refused here, not by the agent.
 """
 import json
 import os
@@ -86,16 +87,37 @@ def cmd_digest(argv, root):
     """`engctl digest requirements`: the roll-up digest of the room's requirements, which the frame and its tasks are stamped
     with (read-only). `engctl digest inputs`: the manifest of filed inputs as one JSON list, which the frame records (CR-7).
     A session cannot compute a sha256, and a frame or task stamped with an old digest is STALE."""
-    if argv not in (["requirements"], ["inputs"]):
-        raise ValueError("usage: engctl digest <requirements|inputs>")
+    if len(argv) == 2 and argv[0] == "option" and re.fullmatch(r"op_[0-9a-f]{8}", argv[1]):
+        return _digest_option(argv[1], root)
+    if argv not in (["requirements"], ["inputs"], ["options"], ["costs"]):
+        raise ValueError("usage: engctl digest <requirements|inputs|options|costs|option <op id>>")
     base = os.path.realpath(root)
     if _kind(base, None) != "room":
         raise ValueError("requirements belong to a room: run it inside a client room")
+    if argv in (["options"], ["costs"]):
+        from . import optionsmodel
+        recs = records.load_all(base, "room")[0]
+        print(optionsmodel.options_digest(recs["option"]) if argv == ["options"] else optionsmodel.cost_digest(recs["cost-line"]))
+        return 0
     if argv == ["inputs"]:
         recs = records.load_all(base, "room")[0]["intake"]
         print(json.dumps(sorted(i for i, r in recs.items() if "stored_as" in r and r["kind"] != "snapshot")))
         return 0
     print(records.requirements_digest(base))
+    return 0
+
+
+def _digest_option(op_id, root):
+    """`engctl digest option <op id>`: the digest a cost line stamps as `priced_against.option_digest` (read-only; a session cannot
+    compute a sha256, and a cost line stamped with an old digest is STALE: a changed option makes its prices stale, CR-7)."""
+    from . import optionsmodel
+    base = os.path.realpath(root)
+    if _kind(base, None) != "room":
+        raise ValueError("options belong to a room: run it inside a client room")
+    opt = records.load_all(base, "room")[0]["option"].get(op_id)
+    if opt is None:
+        raise ValueError("no valid option has that id")
+    print(optionsmodel.option_digest(opt))
     return 0
 
 
@@ -131,8 +153,81 @@ def cmd_page(argv, root):
     return 0
 
 
+def _snapshot_deps():
+    """The real person, registry names, resolver and curl runner. Tests replace this function."""
+    from . import intake, paths, people, pieces
+    root = paths.tool_root()
+    return {"person": lambda room: people.identify(root, room), "resolver": None, "run": None,
+            "names": lambda room: [n for names in intake.registry_aliases(os.path.dirname(os.path.realpath(room))).values()
+                                   for n in names]}
+
+
+def cmd_snapshot(argv, root):
+    """`engctl snapshot <url>` (spec 07b): fetch ONE page on a domain a person confirmed (`eng approve --domains`), under the URL
+    rules of `snapurl`, and file the raw page as a snapshot input. Prints the new input id, which a claim names as its `snapshot`."""
+    from . import intake, people, snapshot
+    if len(argv) != 1:
+        raise ValueError("usage: engctl snapshot <https URL>")
+    base = os.path.realpath(root)
+    if _kind(base, None) != "room":
+        raise ValueError("snapshots belong to a room: run it inside a client room")
+    deps = _snapshot_deps()
+    try:
+        names = deps["names"](base)
+        person = deps["person"](base)
+        res = snapshot.fetch(base, argv[0], person=person, names=names, resolver=deps.get("resolver"), run=deps.get("run"))
+    except (snapshot.SnapshotError, intake.IntakeError, people.PeopleError) as e:
+        raise ValueError(str(e)) from None
+    print("%s filed (%d bytes, %d characters of visible text)%s" % (
+        res["id"], res["size"], res["visible"],
+        ". Next: this page shows little text, so it may be built by JavaScript: save it from a browser and run "
+        "eng intake --snapshot <URL> <file>" if res["visible"] < snapshot.THIN_PAGE else ""))
+    return 0
+
+
+def cmd_rates(argv, root):
+    """`engctl rates` (spec 07b): the rate band every build-hours line is held to (the rates file itself is denied to a room by
+    rule, so this is how a session learns it). Read-only."""
+    from . import rates
+    if argv:
+        raise ValueError("usage: engctl rates")
+    base = os.path.realpath(root)
+    if _kind(base, None) != "room":
+        raise ValueError("rates belong to a room: run it inside a client room")
+    try:
+        band = rates.for_room(base)
+    except rates.RatesError as e:
+        raise ValueError("%s. Next: a person writes rates.yaml in the sealed repo (docs/checklists/07b.md)" % e) from None
+    print("rate band: %s to %s %s%s (cite it as rate_source rates:rate_band)" % (
+        band["low"], band["high"], band["unit"], " in %s" % band["currency"] if band["currency"] else ""))
+    return 0
+
+
+def cmd_reference(argv, root):
+    """`engctl reference <task class>` (spec 07b, CR-11): the anonymous pricing history for one task class, as a reference class for
+    an estimate. Read-only; the entries are filled by hand until the relay verb is built."""
+    from . import optionsmodel, pricing
+    if len(argv) != 1 or argv[0] not in optionsmodel.TASK_CLASSES:
+        raise ValueError("usage: engctl reference <%s>" % "|".join(optionsmodel.TASK_CLASSES))
+    base = os.path.realpath(root)
+    if _kind(base, None) != "room":
+        raise ValueError("estimates belong to a room: run it inside a client room")
+    try:
+        ref = pricing.reference(pricing.load(pricing.business_dir_for_room(base)), argv[0])
+    except pricing.PricingError as e:
+        raise ValueError("%s. Say reference_class none on the estimate and note that there is no history" % e) from None
+    if ref is None:
+        print("no pricing history for %s yet: say reference_class none on the estimate" % argv[0])
+        return 0
+    print("reference class %s: %d entr%s%s; hours low %s, likely %s, bad-day %s%s" % (
+        argv[0], ref["n"], "y" if ref["n"] == 1 else "ies", " (thin: fewer than %d, treat it as a hint)" % pricing.THIN if ref["thin"] else "",
+        ref["low"], ref["likely"], ref["bad_day"],
+        "; actual median %s over %d" % (ref["actual"], ref["actuals_n"]) if ref["actual"] is not None else ""))
+    return 0
+
+
 VERBS = {"new-id": cmd_new_id, "validate": cmd_validate, "digest": cmd_digest, "quote-hash": cmd_quote_hash,
-         "page": cmd_page}
+         "page": cmd_page, "snapshot": cmd_snapshot, "rates": cmd_rates, "reference": cmd_reference}
 
 
 def main(argv):

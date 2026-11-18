@@ -357,16 +357,20 @@ def cmd_intake(argv):
     the file may be anywhere readable, a file placed directly in the room included; no consent, quarantine or staging copy.
     The CRM mail forms (`--eml`, `--ics`, `--mark-client`) were removed (WP5, owner decision D1) and are refused with a Next line.
     Plain file and paste intake serve room and outreach folders; a CRM container does not take intake yet (CR-4b, deferred)."""
+    from . import findings, snapshot
     for form, nxt in REMOVED_INTAKE_FORMS.items():
         if form in argv:
             print("eng intake %s: removed. %s" % (form, nxt), file=sys.stderr)
             return 2
-    usage = "usage: eng intake <file> [--to <container folder>] | eng intake --paste [--to <container folder>]"
-    paste, to, rest, i = False, None, [], 0
+    usage = ("usage: eng intake <file> [--to <container folder>] | eng intake --paste [--to <container folder>] | "
+             "eng intake --snapshot <https URL> <saved page file> [--to <room>] | eng intake --findings <file> [--to <room>]")
+    paste, form, to, rest, i = False, None, None, [], 0
     while i < len(argv):
         a = argv[i]
         if a == "--paste":
             paste = True
+        elif a in ("--snapshot", "--findings") and form is None:      # spec 07b: a saved research page; research claims
+            form = a
         elif a == "--to" and i + 1 < len(argv):
             to = argv[i + 1]
             i += 1
@@ -376,7 +380,7 @@ def cmd_intake(argv):
         else:
             rest.append(a)
         i += 1
-    if len(rest) != (0 if paste else 1):
+    if paste and form or len(rest) != (0 if paste else {"--snapshot": 2, "--findings": 1}.get(form, 1)):
         print(usage, file=sys.stderr)
         return 2
     root = paths.tool_root()
@@ -389,12 +393,22 @@ def cmd_intake(argv):
         if sealed is None:
             raise intake.IntakeError("no sealed clients piece is registered. Next: check registry/pieces.yaml")
         provider = lambda: intake.registry_aliases(sealed)  # noqa: E731 (read lazily, only when a guard needs it)
+        if form == "--snapshot":
+            res = snapshot.file_human(target, rest[0], rest[1], person=who, aliases_provider=provider)
+            print("filed snapshot %s of the page you saved (%d bytes) at %s. Next: write a claim that names it as its snapshot"
+                  % (res["id"], res["size"], res["stored_as"]))
+            return 0
+        if form == "--findings":
+            ids = findings.file_findings(target, rest[0], person=who, aliases_provider=provider)
+            print("imported %d claim(s): %s. Next: file a snapshot of each page they cite, then eng admin verify-claims"
+                  % (len(ids), ", ".join(ids)))
+            return 0
         if paste:
             data = intake.read_bounded(sys.stdin.buffer, intake.DEFAULT_MAX_BYTES)
             res = intake.paste_into(target, data, person=who, aliases_provider=provider)
         else:
             res = intake.file_into(target, rest[0], person=who, aliases_provider=provider)
-    except (intake.IntakeError, people.PeopleError) as e:
+    except (intake.IntakeError, people.PeopleError, snapshot.SnapshotError, findings.FindingsError) as e:
         return _refusal("eng intake", e, "eng intake --help")
     except (container.ContainerError, records.RecordError, ValueError, OSError) as e:
         return _refusal("eng intake", e, "run it from a container folder (one with .bw-container.json) or pass --to <folder>")

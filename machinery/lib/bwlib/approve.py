@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Callable, Optional, TextIO
 
 from . import approvals, clock, container, gates, paths, people, pieces, pin, procs, records, roomkit, sentinel, status, terminal
-from . import outreach, outreachsend, tools
+from . import outreach, outreachsend, snapurl, tools
 
 EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_AGENT, EXIT_NO_TTY, EXIT_NOT_CONFIRMED = 0, 1, 2, 3, 4, 5
 GIT_FALLBACK = "/usr/bin/git"
@@ -47,6 +47,7 @@ USAGE = """usage: eng approve [--to <folder>] [<review/person/id>]
        eng approve [--to <room>] --attest <gate> "<statement>"
        eng approve [--to <room>] --pack <slug>
        eng approve [--to <room>] --exception "<reason>" --for <absent person>
+       eng approve [--to <room>] --domains "<domain,domain>"
        eng approve [--to <crm>] --consent <contact id> <basis|unsubscribe|do-not-contact> [--basis <b>] [--date YYYY-MM-DD]
        eng approve [--to <outreach>] --sent <draft id> [--date YYYY-MM-DD] [--thread <message id>] [--crm <bw-business folder>]
        eng admin repin"""
@@ -94,6 +95,7 @@ class Deps:
     config_dir: Optional[Path] = None
     git: Optional[str] = None    # None: the git recorded in the per-machine tools file, read AFTER the guard has passed
     env: Optional[dict] = None   # environment for git children (None: the process's own, minus GIT_DIR and friends)
+    verify_invoke: Optional[Callable] = None   # `eng admin verify-claims`: (text, schema) -> structured output; None: the real claude call
 
     def cfg_dir(self):
         return Path(self.config_dir) if self.config_dir else paths.config_dir()
@@ -160,7 +162,7 @@ class Form:
     opts: dict = field(default_factory=dict)
 
 
-FORM_ARITY = {"--attest": 2, "--pack": 1, "--exception": 1, "--consent": 2, "--sent": 1}
+FORM_ARITY = {"--attest": 2, "--pack": 1, "--exception": 1, "--consent": 2, "--sent": 1, "--domains": 1}
 FORM_OPTS = {"--exception": ("--for",), "--consent": ("--basis", "--date"),
              "--sent": ("--date", "--thread", "--crm")}
 
@@ -355,6 +357,24 @@ def do_exception(form, deps):
                                            "inputs_digest": digest}, "eng approve --exception", person)
     print("recorded %s (exception for %s, expires in %d days; %s must acknowledge it)"
           % (p.stem, absent, approvals.EXCEPTION_DAYS, absent), file=deps.out)
+
+
+def do_domains(form, deps):
+    """A PERSON confirms the domains a research fetch in this room may reach (spec 07b, blueprint 6): the operator-confirmed
+    allowlist. A human-act record; the newest one is the list in force. Each domain covers its subdomains."""
+    (text,) = form.args
+    try:
+        domains = snapurl.parse_domains(text)
+    except snapurl.UrlRefused as e:
+        raise UsageError("%s. Next: eng approve --domains \"vendor.example,docs.example\"" % e) from None
+    target = _target(form)
+    info = _container(target, "room")
+    person = _person(deps, target)
+    digest = approvals.text_digest("domains", _today(), *domains)
+    _confirm(deps, ["Allow research fetches in room %s from these domains and their subdomains:" % info.scope]
+             + ["  " + d for d in domains] + ["Confirmed by: %s" % person], digest, "confirm this domain list")
+    p = _write(deps, target, "fetch-allowlist", {"domains": domains}, "eng approve --domains", person)
+    print("recorded %s (%d domain(s); this list replaces any earlier one)" % (p.stem, len(domains)), file=deps.out)
 
 
 def do_consent(form, deps):
@@ -581,7 +601,7 @@ def do_list(form, deps):
 
 
 HANDLERS = {"review": do_review, "attest": do_attest, "pack": do_pack, "exception": do_exception,
-            "consent": do_consent, "sent": do_sent, "list": do_list}
+            "consent": do_consent, "sent": do_sent, "list": do_list, "domains": do_domains}
 
 
 def _run(handler, deps):
@@ -667,6 +687,34 @@ def _room_baseline(rest, deps):
     print("baseline placed in %s. Next: eng close commits it" % info.scope, file=deps.out)
 
 
+def _verify_claims(rest, deps):
+    """`eng admin verify-claims [--to <room folder>]` (spec 07b): the verifier. One toolless model call per source page whose
+    stored verdict is missing or STALE, a script for the quote match, a `run` record per page. A person starts it: a headless call
+    on a subscription plan is the owner's decision (O-3), so nothing else ever runs one."""
+    from . import verifier
+    if rest not in ([], ) and not (len(rest) == 2 and rest[0] == "--to"):
+        raise UsageError("usage: eng admin verify-claims [--to <room folder>]")
+    folder = Path(rest[1]) if rest else Path(os.getcwd())
+    info = _container(folder, "room")
+    person = _person(deps, folder)
+    invoke = deps.verify_invoke
+    if invoke is None:
+        try:
+            cfg = tools.read_config(deps.cfg_dir() / "tools.json")
+            invoke = verifier.claude_invoke(cfg["claude"]["path"])
+        except (ValueError, OSError, KeyError, TypeError):
+            raise Refusal("the claude executable is not recorded in the per-machine tools file. Next: eng doctor") from None
+    rows = verifier.run_pages(folder, person=person, invoke=invoke)
+    for r in rows:
+        print("page %s: %s (%d claim(s)%s)%s" % (r["snapshot"], r["state"], r["claims"], ", model called" if r["called"] else "",
+                                                 " - %s" % r["why"] if r.get("why") else ""), file=deps.out)
+    if not rows:
+        print("no claim in room %s rests on a filed page, so there is nothing to verify" % info.scope, file=deps.out)
+    if any(r["state"] == "blocked" for r in rows):
+        raise Refusal("at least one page is blocked, so G3 still says its claims are not checked. Next: file the page again "
+                      "(engctl snapshot), or run eng admin verify-claims again")
+
+
 def run_admin(argv, deps):
     """`eng admin <task>`: terminal-only platform tasks. `repin` (02a) and `room-baseline` (07a) are built; `erase-contact` was removed on purpose (WP5, D1); the rest name their spec."""
     code = _guard(deps)
@@ -680,6 +728,8 @@ def run_admin(argv, deps):
         return _run(lambda: _repin(deps), deps)
     if task == "room-baseline":
         return _run(lambda: _room_baseline(rest, deps), deps)
+    if task == "verify-claims":
+        return _run(lambda: _verify_claims(rest, deps), deps)
     if task in REMOVED_ADMIN:
         why, runbook = REMOVED_ADMIN[task]
         print("eng admin %s: removed. %s Next: read %s" % (task, why, runbook), file=deps.err)
@@ -687,6 +737,7 @@ def run_admin(argv, deps):
     if task in UNBUILT_ADMIN:
         print("eng admin %s: not built yet (spec %s). Next: eng admin repin" % (task, UNBUILT_ADMIN[task]), file=deps.err)
         return EXIT_USAGE
-    print("usage: eng admin repin | eng admin room-baseline [--to <room folder>]   (other tasks arrive with their specs)",
+    print("usage: eng admin repin | eng admin room-baseline [--to <room folder>] | eng admin verify-claims [--to <room folder>]"
+          "   (other tasks arrive with their specs)",
           file=deps.err)
     return EXIT_USAGE

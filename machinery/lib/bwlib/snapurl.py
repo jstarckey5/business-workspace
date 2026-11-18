@@ -234,3 +234,32 @@ def check_redirect(base_url, location, allow):
     if registrable(here.host) != registrable(there.host):
         raise UrlRefused("a redirect leaves the site (a different registrable domain)")
     return there
+
+
+# ------------------------------------------------------------------------------------------------ the domain list
+
+MAX_DOMAINS = 20
+
+
+def parse_domains(text):
+    """The domain list a person confirms with `eng approve --domains`: comma or space separated plain DNS names, each of which
+    covers itself and its subdomains. Raises UrlRefused naming the rule (never echoing the entry). A public suffix (`com`,
+    `co.uk`, `github.io`) is not a domain anyone owns, so it is refused: it would allow every site under it."""
+    if not isinstance(text, str) or not text.strip():
+        raise UrlRefused("the list is empty")
+    out = []
+    for raw in re.split(r"[,\s]+", text.strip()):
+        d = raw.lower()
+        labels = d.split(".")
+        if (not d or len(d) > 253 or not all(0x21 <= ord(c) <= 0x7e for c in d) or len(labels) < 2
+                or not all(LABEL.match(x) for x in labels) or not TLD.match(labels[-1]) or labels[-1] in BAD_TLDS
+                or any(x.startswith("xn--") for x in labels)):
+            raise UrlRefused("an entry is not a plain DNS name (letters, digits and hyphens, a name and a suffix; no scheme, "
+                             "path, wildcard or address)")
+        if d in _SUFFIXES or _CCSLD.match(d):
+            raise UrlRefused("an entry is a public suffix, which would allow every site under it")
+        if d not in out:
+            out.append(d)
+    if len(out) > MAX_DOMAINS:
+        raise UrlRefused("at most %d domains" % MAX_DOMAINS)
+    return out
