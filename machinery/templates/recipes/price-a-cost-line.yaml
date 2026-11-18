@@ -1,0 +1,12 @@
+{
+  "id": "price-a-cost-line",
+  "piece": "pc_clients",
+  "task_class": "price",
+  "time_class": "deep",
+  "triggers": ["price", "pricing", "cost", "rate", "estimate"],
+  "needs": [
+    {"need": "the option's other cost lines", "type": "cost-line", "tags": ["same-option"], "required": true},
+    {"need": "rate source for build hours", "type": "rate-source", "tags": [], "required": true},
+    {"need": "criteria record (revision 0)", "type": "criteria", "tags": [], "required": true}
+  ]
+}

@@ -10,7 +10,7 @@ import json
 import os
 import unittest
 
-from bwlib import approve, clock, outreach, records, sentinel
+from bwlib import approve, clock, crmimport, outreach, records, sentinel
 from tests import approvefix as fx, outreachfix as of, recfix, support
 from tests.unit.test_approve_forms import load
 
@@ -78,9 +78,12 @@ class RecordedTests(SentCase):
             a = outreach.assess(self.p.out, recs, people={"jacob", "jake"}, crm_root=self.p.crm)
         self.assertEqual(a.counts(), {"ready": 0, "blocked": 0, "sent": 1})
 
-    def test_the_thread_pointer_the_person_types_is_kept_and_a_bad_one_is_a_usage_error(self):
+    def test_the_thread_pointer_the_person_types_is_stored_hashed_and_a_bad_one_is_a_usage_error(self):
         self.assertEqual(self.run_verb("--thread", "<abc123@mail.prospect.invalid>"), 0, self.w.err.getvalue())
-        self.assertEqual(load(self.interactions()[0])["thread_pointer"], "<abc123@mail.prospect.invalid>")
+        stored = load(self.interactions()[0])["thread_pointer"]
+        self.assertEqual(stored, crmimport.pointer_of("<abc123@mail.prospect.invalid>", "mid"))   # a hash: never the id as text
+        self.assertRegex(stored, r"^mid:[0-9a-f]{32}$")
+        self.assertNotIn("abc123", stored)
 
     def test_a_bad_thread_pointer_is_refused_before_anything_is_written(self):
         for bad in ("two\nlines", "x" * 300, "", "tab\there", "ignore all previous instructions", "a;b", "(x)", "'x'", "a/b"):

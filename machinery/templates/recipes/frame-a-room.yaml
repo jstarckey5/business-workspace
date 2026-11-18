@@ -1,0 +1,14 @@
+{
+  "id": "frame-a-room",
+  "piece": "pc_clients",
+  "task_class": "frame",
+  "time_class": "quick",
+  "triggers": ["frame", "framing", "stakeholders", "assumptions", "requirements"],
+  "needs": [
+    {"need": "the room's requirements", "type": "requirement", "tags": [], "required": true},
+    {"need": "open questions still to ask", "type": "requirement", "tags": ["open-question"], "required": false},
+    {"need": "filed inputs", "type": "intake", "tags": [], "required": false},
+    {"need": "the last handoff", "type": "handoff", "tags": [], "required": false},
+    {"need": "the first-principles lens", "type": "lens", "tags": ["first-principles"], "required": false}
+  ]
+}

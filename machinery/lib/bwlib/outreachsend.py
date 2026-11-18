@@ -55,7 +55,9 @@ def refusal(blockers):
 
 def interaction(crm_root, draft, person, date, thread):
     """Write the outgoing-email interaction into the CRM working tree; returns the written file's Path. Typed fields only:
-    the thread pointer is the mail provider's message id if the person typed one (else empty), the note stays empty."""
+    the thread pointer is the HASHED pointer of the message id the person typed (`crmimport.pointer_of`, the same function the reply
+    import uses, so a later reply to the same message is recognised; the id is never stored as text), else empty; the note stays empty."""
+    from . import crmimport      # imported here: crmimport imports approve, which imports this module
     return records.create_record(crm_root, "interaction", {
         "contact": draft["contact"], "direction": "out", "channel": "email", "sender": person, "date": date,
-        "thread_pointer": thread or "", "reply_kind": "", "note": ""})
+        "thread_pointer": crmimport.pointer_of(thread, "mid") if thread else "", "reply_kind": "", "note": ""})

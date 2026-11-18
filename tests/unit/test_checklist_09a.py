@@ -107,7 +107,8 @@ class WorldWalkthroughTests(support.TempCase):
         self.assertEqual(rc, 0, err)
         sends, inter = self.records()
         self.assertEqual((len(sends), len(inter)), (1, 1))
-        self.assertIn("<practice-1@mail.invalid>", inter[0].read_text())
+        self.assertIn("mid:", inter[0].read_text())
+        self.assertNotIn("practice-1", inter[0].read_text())
         self.assertEqual(self.sent()[0], 1)                          # step 6: a second record is refused
         self.assertEqual(tuple(len(x) for x in self.records()), (1, 1))
 

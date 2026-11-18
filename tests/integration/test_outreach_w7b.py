@@ -78,7 +78,6 @@ class LaunchBlindnessTests(W7bCase):
         for s in (name, secret, of.DR, of.CT, of.CL):
             self.assertNotIn(s, blob)
         self.assertEqual(after["cwd"], str(self.c.outreach))
-        self.assertFalse(after["web"])
 
     def test_the_generated_orientation_and_the_load_report_do_not_change_with_a_planted_prospect(self):
         before = self.generated()

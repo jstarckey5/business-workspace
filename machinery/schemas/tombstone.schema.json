@@ -45,6 +45,13 @@
     "person": {
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]{1,31}\\Z"
+    },
+    "suppression": {
+      "enum": [
+        "none",
+        "unsubscribe",
+        "do-not-contact"
+      ]
     }
   }
 }

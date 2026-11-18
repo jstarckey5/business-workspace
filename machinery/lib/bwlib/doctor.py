@@ -10,7 +10,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import (agentsmd, claude_adapter, clock, controlfiles, maintenance, paths, pieces, policy, prepush, procs, runner,
+from . import (agentsmd, claude_adapter, clock, controlfiles, crm, maintenance, paths, pieces, policy, prepush, procs, runner,
                sessions, tools, vendorsums)
 
 GIT_FALLBACK = "/usr/bin/git"
@@ -246,7 +246,8 @@ def _proof_agent_hooks(rep, root, cfg, scratch, env):
         rep.fail("the agent hook commands cannot be generated (%s)" % e, "./setup.sh")
         return
     state = scratch / "hook state"
-    probes = {"UserPromptSubmit": json.dumps({"prompt": "hello", "permission_mode": "default"}), "Stop": "this is not json"}
+    probes = {"UserPromptSubmit": json.dumps({"prompt": "hello", "permission_mode": "default"}), "Stop": "this is not json",
+              "SessionStart": json.dumps({"session_id": "doctor-proof", "source": "compact"})}
     for event in AGENT_HOOKS:
         marker = scratch / ("marker %s" % event)
         cmd = hooks[event][0]["hooks"][0]["command"]
@@ -263,11 +264,17 @@ def _proof_agent_hooks(rep, root, cfg, scratch, env):
                 said = json.loads(r.stdout).get("systemMessage", "")
             except ValueError:
                 said = ""
-            if "permission mode" in said:
-                rep.ok("UserPromptSubmit hook warns and blocks nothing (warn-only)")
+            if "permission mode" in said and "additionalContext" not in r.stdout:
+                rep.ok("UserPromptSubmit hook warns and blocks nothing (warn-only; no basket without a registered session)")
             else:
                 rep.fail("UserPromptSubmit hook did not warn about a prompt in the wrong permission mode",
                          "check machinery/lib/bwlib/hooks.py")
+        elif event == "SessionStart":
+            if r.stdout == "" and (state / "ctx-ledger" / "doctor-proof" / "epoch").is_file():
+                rep.ok("SessionStart hook begins a new context epoch after a compaction and prints nothing")
+            else:
+                rep.fail("SessionStart hook did not begin a new epoch after a compaction",
+                         "check machinery/lib/bwlib/ctxhook.py and machinery/hooks/session_start.py")
         else:
             blocked = state / "hooks" / "blocked.jsonl"
             if blocked.is_file() and "internal-error" in blocked.read_text():
@@ -561,6 +568,7 @@ def run(root=None, skip_tests=False, online=False):
     check_agent_sessions(rep, state_dir)
     check_unclosed(rep, state_dir)
     check_maintenance(rep, state_dir)
+    crm.check_tombstones(rep, root, cfg_dir)
     wp = policy.check_docs(root)
     for p in wp:
         rep.fail(p, "make DESIGN 2.3, spec 02a and the generator agree (W18)")

@@ -1,10 +1,10 @@
 """Spec 09a: the `drafting` profile and the outreach B' set at the policy level (DESIGN 2.4).
 
-`drafting`: no web (B' is present), reads the outreach piece and the CRM (B'), writes the outreach piece but NOT the CRM (the CRM is
+`drafting`: reads the outreach piece and the CRM (B'), writes the outreach piece but NOT the CRM (the CRM is
 a read-only `--add-dir`: the interaction after a send is written by the terminal verb, never by a session), can mint ids,
 validate and read a fenced page (`engctl`), and cannot reach `eng`. Filed inputs and their provenance are written only by
-`eng intake` at a terminal, so a session cannot invent the page a claim is checked against. The same properties under the real
-kernel sandbox and in a live session are in tests/integration/test_outreach_wall.py and tests/agent/test_outreach_wall.py."""
+`eng intake` at a terminal, so a session cannot invent the page a claim is checked against. The same properties in a live
+session are in tests/agent/test_outreach_wall.py (no kernel-level denial is assumed: rules plus hooks, CR-20)."""
 import json
 import unittest
 from pathlib import Path
@@ -31,10 +31,10 @@ class Case(support.TempCase):
 
 
 class ProfileFileTests(Case):
-    def test_drafting_has_no_web_no_connector_and_no_web_tool(self):
+    def test_drafting_has_no_connector_no_sealed_access_and_reads_outreach_and_the_crm(self):
+        # whether the profile has web is the owner's decision CR-1 (web in every profile): nothing here assumes either answer
         d = self.data("drafting")
-        self.assertEqual((d["web"], d["connectors"], d["sealed"]), ("none", "none", "deny"))
-        self.assertFalse(set(WEB_TOOLS) & set(d["tools"]))
+        self.assertEqual((d["connectors"], d["sealed"]), ("none", "deny"))
         self.assertEqual(d["b_prime_allowed"], ["pc_outreach", "pc_business"])
 
     def test_drafting_may_mint_ids_validate_and_read_a_fenced_page_and_nothing_else_of_ours(self):
@@ -56,7 +56,6 @@ class ProfileFileTests(Case):
 
     def test_research_has_no_b_prime_and_the_drafting_and_research_profiles_are_two_different_files(self):
         self.assertEqual(self.data("research")["b_prime_allowed"], [])
-        self.assertEqual(self.data("research")["web"], "allowlist")
         self.assertNotEqual(self.data("research"), self.data("drafting"))
 
 
@@ -103,6 +102,25 @@ class WallTests(Case):
             out = e.root / "pieces" / "outreach"
             for sub in ("drafts", "prospect-research", "send-log", "inputs", ".derived", ".git"):
                 self.assertIn(str(out / sub), w.deny_read, (name, sub))
+
+    def test_the_denials_are_deny_rules_a_session_is_handed_not_an_assumption_about_the_kernel(self):
+        """Read and Edit deny rules in the generated permissions (rules plus hooks, CR-20): free and crm cannot Read the outreach
+        B' paths; no profile can Edit `send-log/` or filed inputs; drafting cannot Edit the CRM; drafting can Edit drafts."""
+        for name in ("free", "crm", "research", "admin"):
+            w, e = self.wall(name)
+            rules = policy.permission_denies(w)
+            out = e.root / "pieces" / "outreach"
+            for sub in ("drafts", "prospect-research", "send-log", "inputs", ".derived"):
+                self.assertIn("Read(/%s/**)" % (out / sub), rules, (name, sub))
+        w, e = self.wall("drafting")
+        rules = policy.permission_denies(w)
+        out = e.root / "pieces" / "outreach"
+        for sub in ("send-log", "inputs"):
+            self.assertIn("Edit(/%s/**)" % (out / sub), rules, sub)
+        self.assertIn("Edit(/%s/**)" % (e.root / "pieces" / "business"), rules)
+        for sub in ("drafts", "prospect-research"):
+            self.assertNotIn("Edit(/%s/**)" % (out / sub), rules, sub)
+            self.assertNotIn("Read(/%s/**)" % (out / sub), rules, sub)
 
     def test_the_new_denials_use_documented_categories(self):
         for name in PROFILES:
