@@ -97,11 +97,14 @@ class WallTests(Case):
         self.assertEqual(default["b_prime"], out["b_prime"])
 
     def test_every_profile_that_may_not_hold_b_prime_cannot_read_drafts_claims_pages_or_derived_views(self):
-        for name in ("free", "research", "crm", "room", "admin"):
+        for name in ("free", "research", "crm", "admin"):
             w, e = self.wall(name)
             out = e.root / "pieces" / "outreach"
             for sub in ("drafts", "prospect-research", "send-log", "inputs", ".derived", ".git"):
                 self.assertIn(str(out / sub), w.deny_read, (name, sub))
+        w, e = self.wall("room")                         # CR-2: a room reads the open pieces, outreach included
+        for sub in ("drafts", "prospect-research", "send-log", "inputs", ".derived", ".git"):
+            self.assertNotIn(str(e.root / "pieces" / "outreach" / sub), w.rule_read_denies, sub)
 
     def test_the_denials_are_deny_rules_a_session_is_handed_not_an_assumption_about_the_kernel(self):
         """Read and Edit deny rules in the generated permissions (rules plus hooks, CR-20): free and crm cannot Read the outreach

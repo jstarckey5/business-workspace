@@ -468,30 +468,30 @@ class DoctorEnforcementTests(World):
         self.assertFalse(rep.failed)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class GoldenOsRendererTests(unittest.TestCase):
-    """WP1 acceptance: under `enforce: os` the sandbox renderer's output equals the golden file BYTE FOR BYTE. The golden was
-    produced by the renderer as it was before the rework (the profiles stored in it are the policy files of that time, so
-    later policy edits cannot move it), from a fixed fake world."""
+    """WP1 acceptance: under `enforce: os` the sandbox renderer's output equals the golden file BYTE FOR BYTE. The golden holds the
+    neutral Walls (as the generator made them in a fixed fake world) and the settings that the renderer produced for those Walls
+    BEFORE the rework; the test rebuilds the Walls from their stored field values, so a later change to the GENERATOR (new
+    write-denies, new profiles) cannot move it, and only a change to the renderer can."""
 
     GOLDEN = ROOT / "tests" / "golden" / "claude-os-settings.json"
 
+    def wall(self, d):
+        d = dict(d)
+        wp = d.get("write_protections")
+        if wp is not None:
+            d["write_protections"] = policy.WriteDenies(paths=[tuple(x) for x in wp["paths"]], globs=wp["globs"],
+                                                        relative_globs=wp["relative_globs"])
+        d["enforce"] = "os"
+        d.setdefault("categories", {})                  # not stored: the renderer does not read it
+        return policy.Wall(**d)
+
     def test_every_profile_under_os_renders_exactly_the_golden_settings(self):
         golden = json.loads(self.GOLDEN.read_text())
-        e = golden["env"]
+        self.assertEqual(sorted(golden["settings"]), sorted(PROFILES))
         for name in PROFILES:
-            env = policy.Env(root=Path(e["root"]), home=Path(e["home"]), sealed=Path(e["sealed"]), config_dir=Path(e["config_dir"]),
-                             state_dir=Path(e["state_dir"]), pieces=e["pieces"], rooms=e["rooms"],
-                             room="rm_0001" if name == "room" else None, enforce={name: "os"})
-            wall = policy.generate(golden["profiles"][name], env)
-            self.assertEqual(wall.enforce, "os")
-            root = Path(e["root"])
-            cwd = {"room": root / "pieces" / "clients" / "rm_0001", "crm": root / "pieces" / "business",
-                   "drafting": root / "pieces" / "outreach"}.get(name, root)
-            got = claude_adapter.build_settings(wall, cwd=cwd, root=root)
+            wall = self.wall(golden["walls"][name])
+            got = claude_adapter.build_settings(wall, cwd=golden["cwd"][name], root=golden["env"]["root"])
             self.assertEqual(json.dumps(got, indent=1, sort_keys=True), json.dumps(golden["settings"][name], indent=1, sort_keys=True), name)
 
     def test_the_golden_has_the_sandbox_the_deny_lists_and_no_web_allow(self):
@@ -499,3 +499,15 @@ class GoldenOsRendererTests(unittest.TestCase):
         for name, s in golden["settings"].items():
             self.assertTrue(s["sandbox"]["enabled"], name)
             self.assertFalse([r for r in s["permissions"]["allow"] if r in ("WebSearch", "WebFetch", "Bash(*)")], name)
+
+    def test_the_rules_renderer_is_not_the_golden_so_the_test_is_not_vacuous(self):
+        golden = json.loads(self.GOLDEN.read_text())
+        wall = self.wall(golden["walls"]["free"])
+        wall.enforce = "rules"
+        got = claude_adapter.build_settings(wall, cwd=golden["cwd"]["free"], root=golden["env"]["root"])
+        self.assertNotIn("sandbox", got)
+        self.assertNotEqual(got["permissions"], golden["settings"]["free"]["permissions"])
+
+
+if __name__ == "__main__":
+    unittest.main()
