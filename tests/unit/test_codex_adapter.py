@@ -407,6 +407,7 @@ class ToolListTests(unittest.TestCase):
             got = codex_adapter.tool_list_problems(["exec", t])
             self.assertEqual(len(got), 1, t)
             self.assertIn(t, got[0])
+            self.assertIn("subagent", got[0])                           # named as a spawn tool, not merely as unexpected
 
     def test_connector_app_plugin_browser_and_computer_tools_are_problems(self):
         for t in ("mcp__server__tool", "app_calendar", "plugin_x", "browser_open", "computer_use", "web_search"):

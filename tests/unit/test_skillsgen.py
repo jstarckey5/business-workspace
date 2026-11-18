@@ -125,6 +125,14 @@ class ExtraFilesTests(SkillsGenCase):
         with self.assertRaises(skillsgen.SkillsGenError):
             skillsgen.expected(self.root, "piece")
 
+    def test_a_symlinked_folder_inside_a_skill_source_refuses_it_is_not_silently_skipped(self):
+        d = self.root / "brain" / "skills" / "frame"
+        (self.tmp / "elsewhere dir").mkdir()
+        os.symlink(self.tmp / "elsewhere dir", d / "refs")
+        with self.assertRaises(skillsgen.SkillsGenError) as cm:
+            skillsgen.expected(self.root, "piece")
+        self.assertIn("symlink", str(cm.exception))
+
     def test_a_source_file_may_not_shadow_a_generated_one(self):
         brainfix.write(self.root / "brain" / "skills" / "frame" / "agents" / "openai.yaml", "policy:\n  allow_implicit_invocation: true\n")
         with self.assertRaises(skillsgen.SkillsGenError):

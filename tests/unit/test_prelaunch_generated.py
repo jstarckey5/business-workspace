@@ -178,6 +178,12 @@ class GeneratedFilesTests(Case):
         got = prelaunch.check_dir(self.piece, TEMPLATE, generated=boom)
         self.assertTrue(got)
         self.assertTrue(any("Next:" in p for p in got))
+        # on a directory with nothing generated in it nothing else could refuse: the locator failure alone must
+        clean = self.tmp / "clean dir"
+        clean.mkdir()
+        got = prelaunch.check_dir(clean, TEMPLATE, generated=boom)
+        self.assertEqual(len(got), 1, got)
+        self.assertIn("cannot be regenerated", got[0])
 
 
 class LocatorTests(Case):
