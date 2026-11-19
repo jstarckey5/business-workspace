@@ -29,7 +29,7 @@ See `docs/checklists/04b.md`: the positive path of each `eng approve` form at a 
 See `docs/checklists/08a.md`: the first `eng approve --consent` at a real terminal (item 2, world built by `spikes/owner/make_crm_world.py`). The former items on imports and erasure were removed with the code (WP5); erasure is now `docs/runbooks/contact-erasure.md`, which counsel (O-4) must see before the first real contact (spec 07d).
 
 ## Spec 07a (PR1 merged; owner-run, nothing marked done)
-Run `eng new` at a real terminal once; the first `eng approve` that notes recording consent for a transcript is owner-run (the G1 attestation and `eng intake --prep` are dropped, CR-3 and CR-4). The checklist `docs/checklists/07a.md` arrives with PR6.
+Run `eng new --synthetic --name "<practice client>"` once, `cd` into the room it prints and run `claude` there (checklist 07a item 1: the room's own `.claude/` rules and hooks apply with no `eng open`); the first `eng approve` that notes recording consent for a transcript is owner-run (the G1 attestation and `eng intake --prep` are dropped, CR-3 and CR-4). The checklist `docs/checklists/07a.md` arrives with PR6.
 
 ## Spec 09a (built, awaiting owner verification; nothing marked done)
 See `docs/checklists/09a.md`: the first `eng approve --sent` at a real terminal (item 3), after the refusals in items 1 and 2 and before the unsubscribe in item 4. World built by `spikes/owner/make_approve_world.py` (its practice outreach folder now holds a draft that passes every send check; record a consent basis first, item 2). Nothing is sent by any step: no mail, no network, no real prospect.

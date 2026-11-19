@@ -89,12 +89,14 @@ class RoomScopeTests(support.TempCase):
             raise RuntimeError("x")
         self.assertEqual(self.run_prompt({}, room_fn=boom), (0, ""))
 
-    def test_by_default_a_room_marker_on_the_path_up_from_the_folder_makes_it_a_room(self):
+    def test_by_default_a_room_started_by_hand_gets_no_permission_mode_warning(self):
+        """2026-11-18 (a room is entered by `cd`): no launcher record means no `dontAsk` design to warn about, in the room folder or
+        below it; only a launcher-registered room session (test_a_launcher_record_decides_before_the_folder_does) is warned."""
         from tests import recfix
         room = recfix.container(self.tmp / "sealed repo" / "rm_0001", "room")
         (room / "records" / "deep" / "er").mkdir(parents=True)
         for cwd in (room, room / "records", room / "records" / "deep" / "er"):
-            self.assertIn("permission mode", self.run_prompt({"cwd": str(cwd)})[1], cwd)
+            self.assertEqual(self.run_prompt({"cwd": str(cwd)}), (0, ""), cwd)
 
     def test_by_default_no_marker_a_non_room_marker_a_relative_or_missing_folder_is_not_a_room(self):
         from tests import recfix
@@ -273,15 +275,13 @@ class ScriptProcessTests(support.TempCase):
         from tests import recfix
         return recfix.container(self.tmp / "room dir" / "rm_0001", "room")
 
-    def test_a_prompt_with_the_wrong_permission_mode_warns_through_the_real_script_in_a_room(self):
+    def test_a_prompt_in_a_room_started_by_hand_gets_no_permission_mode_warning_through_the_real_script(self):
         room = self.room_dir()
         (room / "records").mkdir(exist_ok=True)
         for cwd in (room, room / "records"):                                  # the room folder or one inside it
             r = self.run_script("prompt_warn.py", json.dumps({"prompt": "hello", "permission_mode": "default", "cwd": str(cwd)}))
             self.assertEqual(r.returncode, 0)
-            out = json.loads(r.stdout)
-            self.assertEqual(set(out), {"systemMessage"})
-            self.assertIn("permission mode", out["systemMessage"])
+            self.assertNotIn("permission mode", r.stdout)
 
     def test_a_prompt_outside_a_room_gets_no_permission_mode_warning_through_the_real_script(self):
         """CR-23: a session that is not in a client room is a normal tab; there is no `dontAsk` to warn about."""
@@ -358,10 +358,11 @@ class ScriptProcessTests(support.TempCase):
         spaced = self.tmp / "a folder with spaces" / "machinery"
         shutil.copytree(support.ROOT / "machinery", spaced, ignore=shutil.ignore_patterns("__pycache__", "eng", "eng-approve",
                                                                                              "engctl"))
+        marker = self.tmp / "marker.txt"
         r = self.run_script("x", json.dumps({"prompt": "hi", "permission_mode": "default", "cwd": str(self.room_dir())}),
-                            script=spaced / "hooks" / "prompt_warn.py", shell=True)
+                            script=spaced / "hooks" / "prompt_warn.py", shell=True, extra_env={"BW_HOOK_MARKER": str(marker)})
         self.assertEqual(r.returncode, 0)
-        self.assertIn("permission mode", r.stdout)
+        self.assertEqual(marker.read_text(), "UserPromptSubmit fired\n")      # the script ran from the spaced path (the doctor's proof)
 
 
 if __name__ == "__main__":

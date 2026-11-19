@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from tests import support
-from bwlib import prelaunch, roomkit
+from bwlib import prelaunch, roomkit, roomsettings
 
 SKILL = """---
 name: sample-playbook
@@ -48,10 +48,10 @@ class Fixture(support.TempCase):
 
 
 class BaselineTests(Fixture):
-    def test_baseline_is_the_template_plus_the_clients_playbooks_only(self):
+    def test_baseline_is_the_static_room_settings_plus_the_clients_playbooks_only(self):
         b = roomkit.baseline_files(self.root)
         self.assertEqual(sorted(b), ["settings.json", "skills/sample-playbook/SKILL.md"])
-        self.assertEqual(b["settings.json"], self.tpl.read_bytes())
+        self.assertEqual(b["settings.json"], roomsettings.committed_text(self.tpl.read_text()).encode())   # the room's static settings
 
     def test_a_placed_playbook_is_explicit_only_for_claude_and_carries_its_body(self):
         text = roomkit.baseline_files(self.root)["skills/sample-playbook/SKILL.md"].decode()

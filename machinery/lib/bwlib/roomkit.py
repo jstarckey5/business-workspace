@@ -5,7 +5,8 @@ from `machinery/templates/room/agents.tmpl`) and a `CLAUDE.md` that imports it. 
 live only in client folders and are baked in by `eng new` (`place_instruction_files`; `eng admin room-baseline` refreshes an
 older room). The clients piece's generated file carries the same block (`client_rules_block`).
 
-The baseline is `.claude/settings.json` (the committed generic template, byte for byte) plus one explicit-only playbook per
+The baseline is `.claude/settings.json` (the room's static settings, `roomsettings.committed_text`: the template's denies, the
+room-relative deny rules and the two hooks, so `cd <room> && claude` is held with no `eng open`) plus one explicit-only playbook per
 `brain/skills/<name>` whose scope is `piece` and whose tags include `clients`, rendered for Claude (front matter with
 `disable-model-invocation: true`). The pre-launch check (`prelaunch.check_dir(..., expected=baseline_files(root))`)
 accepts a room's `.claude/` only if it equals this mapping exactly: a planted file, a changed playbook, a symlink or an
@@ -17,7 +18,7 @@ import os
 import stat
 from pathlib import Path
 
-from . import brainfiles, records, skillsgen
+from . import brainfiles, records, roomsettings, skillsgen
 
 TEMPLATE = Path("machinery") / "templates" / "claude-project-settings.json"
 ROOM_TEMPLATE = Path("machinery") / "templates" / "room"
@@ -124,10 +125,13 @@ def skill_sources(root):
 def baseline_files(root):
     """{path under `.claude/`: bytes} a client room must carry, no more and no less."""
     try:
-        tpl = brainfiles.read_text(Path(root) / TEMPLATE).encode("utf-8")
+        tpl = brainfiles.read_text(Path(root) / TEMPLATE)
     except brainfiles.BrainFileError:
         raise KitError("the committed settings template is missing (machinery/templates/claude-project-settings.json)") from None
-    files = {"settings.json": tpl}
+    try:
+        files = {"settings.json": roomsettings.committed_text(tpl).encode("utf-8")}
+    except roomsettings.RoomSettingsError as e:
+        raise KitError("the room settings cannot be rendered: %s" % e) from None
     for name, fields, body in skill_sources(root):
         files["skills/%s/SKILL.md" % name] = render_claude_skill(fields, body)
     return files
@@ -177,9 +181,12 @@ def place_instruction_files(root, room):
         _write_file(str(room / name), data)
 
 
-def place_baseline(root, room):
+def place_baseline(root, room, local=True):
     """Make `<room>/.claude` equal to the baseline: write what is wanted, remove everything else under it (symlinks are
-    unlinked, never followed). Idempotent. A symlinked `.claude` is refused."""
+    unlinked, never followed). Idempotent. A symlinked `.claude` is refused. The machine's own `settings.local.json` (deny rules
+    only, `roomsettings`) is the one other plain file kept; with `local` it is (re)written for this machine and the room's
+    `.gitignore` is made to name it. Returns True when the local file was written (False: the wall cannot be built here, so the
+    room holds the committed relative rules only)."""
     room = Path(room)
     claude = room / ".claude"
     want = baseline_files(root)
@@ -187,7 +194,10 @@ def place_baseline(root, room):
     for dirpath, dirnames, filenames in os.walk(claude, topdown=False, followlinks=False):
         for fn in filenames:
             p = Path(dirpath) / fn
-            if str(p.relative_to(claude)) not in want:
+            rel = str(p.relative_to(claude))
+            if rel == roomsettings.LOCAL and stat.S_ISREG(os.lstat(p).st_mode):
+                continue
+            if rel not in want:
                 os.unlink(p)
         for dn in dirnames:
             p = Path(dirpath) / dn
@@ -207,3 +217,7 @@ def place_baseline(root, room):
         if os.path.lexists(target) and not stat.S_ISREG(os.lstat(target).st_mode):
             raise KitError("%s is not a plain file" % rel)
         _write_file(str(target), data)
+    if not local:
+        return False
+    roomsettings.ensure_ignored(room)
+    return roomsettings.write_local(root, room)
