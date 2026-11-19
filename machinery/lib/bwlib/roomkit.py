@@ -1,5 +1,10 @@
 """The room kit (spec 07a): the skeleton of a client room and the committed `.claude/` BASELINE it carries.
 
+CR-25: a room also carries its own `AGENTS.md` (the client invariants and the client operating rules, copied byte for byte
+from `machinery/templates/room/agents.tmpl`) and a `CLAUDE.md` that imports it. The root AGENTS.md is generic; these rules
+live only in client folders and are baked in by `eng new` (`place_instruction_files`; `eng admin room-baseline` refreshes an
+older room). The clients piece's generated file carries the same block (`client_rules_block`).
+
 The baseline is `.claude/settings.json` (the committed generic template, byte for byte) plus one explicit-only playbook per
 `brain/skills/<name>` whose scope is `piece` and whose tags include `clients`, rendered for Claude (front matter with
 `disable-model-invocation: true`). The pre-launch check (`prelaunch.check_dir(..., expected=baseline_files(root))`)
@@ -17,6 +22,11 @@ from . import brainfiles, records, skillsgen
 TEMPLATE = Path("machinery") / "templates" / "claude-project-settings.json"
 ROOM_TEMPLATE = Path("machinery") / "templates" / "room"
 ROOM_FILES = {"README.md": "README.md", ".gitignore": "gitignore"}
+ROOM_AGENTS_TEMPLATE = "agents.tmpl"
+ROOM_CLAUDE_MD = "@AGENTS.md\n"
+RULES_BEGIN = "<!-- client-rules:begin -->"
+RULES_END = "<!-- client-rules:end -->"
+INSTRUCTION_FILES = ("AGENTS.md", "CLAUDE.md")
 CLIENTS_TAG = "clients"
 EXTRA_DIRS = ("inputs/diagrams", "inputs/summaries", "deliverables", "options")
 
@@ -48,6 +58,34 @@ def room_files(root):
         except brainfiles.BrainFileError:
             raise KitError("the room template is incomplete (machinery/templates/room/%s). Next: restore it from git" % src) from None
     return out
+
+
+def _agents_template(root):
+    try:
+        return brainfiles.read_text(Path(root) / ROOM_TEMPLATE / ROOM_AGENTS_TEMPLATE)
+    except brainfiles.BrainFileError:
+        raise KitError("the client rules template is missing (machinery/templates/room/%s). Next: restore it from version "
+                       "control" % ROOM_AGENTS_TEMPLATE) from None
+
+
+def client_rules_block(root):
+    """The text between the two marker lines of the room template (one trailing newline per line): the twelve client
+    invariants and the client operating rules, as the clients piece's generated file carries them."""
+    lines = _agents_template(root).split("\n")
+    begins = [i for i, l in enumerate(lines) if l == RULES_BEGIN]
+    ends = [i for i, l in enumerate(lines) if l == RULES_END]
+    if len(begins) != 1 or len(ends) != 1 or begins[0] >= ends[0]:
+        raise KitError("machinery/templates/room/%s needs exactly one %s ... %s pair of marker lines"
+                       % (ROOM_AGENTS_TEMPLATE, RULES_BEGIN, RULES_END))
+    return "".join(l + "\n" for l in lines[begins[0] + 1:ends[0]])
+
+
+def room_instruction_files(root):
+    """{name in the room: bytes} of the room's own instruction files: AGENTS.md (the template, byte for byte) and the
+    CLAUDE.md that imports it."""
+    text = _agents_template(root)
+    client_rules_block(root)                        # a template with broken markers is refused here, not later
+    return {"AGENTS.md": text.encode("utf-8"), "CLAUDE.md": ROOM_CLAUDE_MD.encode("utf-8")}
 
 
 def render_claude_skill(fields, body):
@@ -124,6 +162,19 @@ def _write_file(path, data):
         except OSError:
             pass
         raise
+
+
+def place_instruction_files(root, room):
+    """Write the room's AGENTS.md and CLAUDE.md (idempotent). A symlink or a non-file where one belongs is refused, never
+    written through."""
+    room = Path(room)
+    want = room_instruction_files(root)
+    for name in want:
+        target = room / name
+        if os.path.lexists(target) and not stat.S_ISREG(os.lstat(target).st_mode):
+            raise KitError("%s must be a plain file in the room (no symlink)" % name)
+    for name, data in want.items():
+        _write_file(str(room / name), data)
 
 
 def place_baseline(root, room):

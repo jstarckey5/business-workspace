@@ -25,7 +25,7 @@
 ## What the commit, merge and push hooks scan, and what they do not
 All three git hooks run the same scan (`bwlib/scan.py` through `bwlib/checks.py`) over what would be committed, merged or sent. **Scanned:**
 - **secret patterns**: GitHub tokens, AWS access key ids, private key headers, URLs with an embedded password, and assignments of a high-entropy value to a secret-like name, read as latin-1 and as UTF-16 (both byte orders), including a token split over two lines;
-- **instruction-named files** (`CLAUDE.md`, `AGENTS.md`, `.claude`, `.codex`, `.agents` and the like) **in any directory**, not only under imported-material folders (`bwlib/scan.py`, `check_forbidden_name`);
+- **instruction-named files** (`CLAUDE.md`, `AGENTS.md`, `.claude`, `.codex`, `.agents` and the like) **in any directory**, not only under imported-material folders (`bwlib/scan.py`, `check_forbidden_name`); the only exceptions are the root `AGENTS.md` and `CLAUDE.md` and byte-identical copies in `forbidden-allow.json` (generated piece files and skills, a room's `.claude/` baseline and, since CR-25, a room's own `AGENTS.md` and `CLAUDE.md` at `rm_<id>/` only);
 - **size**: a file over 1,000,000 bytes is a finding.
 
 **Not scanned: client names.** The identifier check is a stub (`scan.identifier_scan_stub`, built properly in spec 07a): it compares no client name, alias, domain or canary with any content, and fails closed only when the sealed repo is expected but is not readable (a finding that blocks the commit, merge or push with `Next:`). With the sealed repo present it prints a note and finds nothing. Names are compared in these other places, none of them a commit or push gate:

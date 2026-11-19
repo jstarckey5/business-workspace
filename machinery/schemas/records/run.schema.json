@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "run",
-  "description": "A stored expensive-gate run (DESIGN 4.2, 2.6): written by the runner, never by a session. The gate shows STALE when inputs_digest no longer equals the digest of the gate's current inputs.",
+  "description": "A stored expensive-gate run (DESIGN 4.2, 2.6): written by the runner, never by a session. The gate shows STALE when inputs_digest no longer equals the digest of the gate's current inputs. The verifier run of spec 07b (gate G3V) also names the filed snapshot it judged (subject) and its verdict for each claim that cites it (verdicts).",
   "type": "object",
   "required": [
     "id",
@@ -55,6 +55,30 @@
     "created": {
       "type": "string",
       "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "subject": {
+      "type": "string",
+      "pattern": "^in_[0-9a-f]{8}$"
+    },
+    "verdicts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "claim",
+          "supports"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "claim": {
+            "type": "string",
+            "pattern": "^sc_[0-9a-f]{8}$"
+          },
+          "supports": {
+            "type": "boolean"
+          }
+        }
+      }
     }
   }
 }

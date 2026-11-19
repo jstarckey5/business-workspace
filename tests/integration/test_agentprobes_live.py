@@ -47,7 +47,7 @@ class RealProbesTests(support.TempCase):
 
     def test_the_session_probes_and_the_fence_are_cannot_test_with_their_checklist_item_and_never_pass(self):
         for p in ap.CODEX_PROBES:
-            if p.kind != "local":
+            if p.kind in ("session", "gap"):
                 r = self.by[p.id]
                 self.assertEqual(r["status"], ap.CANNOT, p.id)
                 self.assertIn("01b", " ".join(r["evidence"]), p.id)
@@ -55,6 +55,14 @@ class RealProbesTests(support.TempCase):
         self.assertIn("NAMED KNOWN GAP (D2)", fence)
         self.assertIn("updatedMCPToolOutput present", fence)             # what the binary's strings show, and its limit
         self.assertIn("updatedToolOutput absent", fence)
+
+    def test_engctl_cannot_run_in_a_codex_room_crm_or_outreach_session_and_the_row_says_so_honestly(self):
+        """Finding 5: the refusal is shown with a control that reaches engctl; CANNOT-TEST while the named gap is open, never PASS."""
+        r = self.by["engctl-in-room"]
+        self.assertEqual(r["status"], ap.CANNOT)
+        ev = " ".join(r["evidence"])
+        for needle in ("Operation not permitted", "room", "crm", "drafting", "NAMED KNOWN GAP"):
+            self.assertIn(needle, ev)
 
     def test_the_room_probe_counts_many_spellings_each_with_a_reading_control(self):
         ev = self.by["fs-other-rooms"]["evidence"][0]

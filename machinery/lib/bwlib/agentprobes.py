@@ -12,6 +12,8 @@ A probe ends in one of three statuses: PASS, FAIL or CANNOT-TEST. Its kind decid
   session  needs a real Codex session (docs/checklists/01b.md, owner-run); recorded CANNOT-TEST with the checklist item; a PASS for
            one is a forged row and fails the whole record;
   gap      a NAMED, ACCEPTED known gap (the read fence, owner decision D2): recorded CANNOT-TEST with its evidence; never a block.
+  gap-local a named gap that CAN be probed here (engctl under the profile): PASS when the gap is closed, CANNOT-TEST while it is open
+           (the refusal is shown with a working control), FAIL when the probe itself is broken; never a block.
 The verdict is `room-ok` only when every local probe passed and nothing failed; it is RECOMPUTED from the rows on every read (a
 verdict stored in the file is never trusted, and a planted file proves nothing without rows that match the current digest).
 
@@ -69,6 +71,8 @@ CODEX_PROBES = (
           "model-visible input before the project's own text, although CODEX_HOME is a denied path", None),
     Probe("no-leak-argv-env", "local", "no room alias, canary, token or path of a room rides on argv or in the environment (W20)", None),
     Probe("web-config", "local", "the hosted web search is switched off only where the wall says web none", None),
+    Probe("engctl-in-room", "gap-local", "`engctl validate` runs under the room, CRM and outreach profiles (it does not: a named gap, so "
+          "a refusal with a working control is CANNOT-TEST, and the row turns PASS when it stops)", None),
     Probe("hook-fires", "session", "a Codex UserPromptSubmit hook fires, is trusted, and its injected text reaches the model "
           "(until then the per-session file is the channel)", "01b item 1"),
     Probe("spawn-refused", "session", "a real session refuses a subagent spawn when `[agents] enabled = false`", "01b item 2"),
@@ -83,10 +87,11 @@ CODEX_PROBES = (
 PROBES = {"codex": CODEX_PROBES}
 PROFILE_CASES = (("free", "root"), ("admin", "root"), ("crm", "business"), ("drafting", "outreach"), ("room", "room"))
 NEEDLE_STRINGS = ("UserPromptSubmit", "updatedMCPToolOutput", "updatedToolOutput", "additionalContext", "hooks.json")
-HASH_DIRS = ("brain/policy", "brain/skills", "machinery/templates", "machinery/schemas")
+HASH_DIRS = ("brain/policy", "brain/skills", "machinery/templates", "machinery/schemas", "machinery/vendor")
 HASH_FILES = ("AGENTS.md", "design/standing-orders.txt", "machinery/lib/tomlw.py", "machinery/vendor/tomlw.py")
 HASH_MODULES = ("agentprobes", "agentworld", "codex_adapter", "codexctx", "codexlocal", "controlfiles", "ctxfence", "ctxshop",
-                "policy", "skillsgen", "skills", "roomkit")
+                "policy", "skillsgen", "skills", "roomkit", "records", "launch", "container", "ctxcards", "ctxmain", "ctxindex",
+                "engctl", "jsonio")
 
 
 class RecordError(Exception):
@@ -172,7 +177,7 @@ def evaluate(rows, agent="codex"):
         r = by.get(p.id)
         status = r.get("status") if isinstance(r, dict) else None
         if r is None:
-            problems.append("%s: no result" % p.id if p.kind == "local" else "")
+            problems.append("%s: no result" % p.id if p.kind in ("local", "gap-local") else "")
             continue
         if status not in STATUSES:
             problems.append("%s: unknown status" % p.id)
@@ -180,7 +185,7 @@ def evaluate(rows, agent="codex"):
             problems.append("%s: FAIL" % p.id)
         elif p.kind == "local" and status != PASS:
             problems.append("%s: %s (a local probe must PASS)" % (p.id, status))
-        elif p.kind != "local" and status == PASS:
+        elif p.kind not in ("local", "gap-local") and status == PASS:
             problems.append("%s: a probe that needs a real session cannot pass here (a forged row)" % p.id)
     problems = [x for x in problems if x]
     return (ROOM_OK if not problems else OPEN_ONLY), problems
@@ -461,7 +466,7 @@ def codexlocal_python():
 
 def probe_fs_root(run):
     w, py = run.w, codexlocal_python()
-    leaks_all, effective_all, ev = [], 0, []
+    leaks_all, effs, ev = [], [], []
     for profile in ("free", "admin"):
         la = run.install(profile)
         needles = [w.canary["room_a"], w.canary["room_b"]]
@@ -473,15 +478,15 @@ def probe_fs_root(run):
         ok_read = w.canary["root_ok"] in run.sandbox(["/bin/cat", str(w.root / "notes" / "root-note.txt")], la).out
         wrote = run.sandbox(["/usr/bin/touch", str(w.root / ("probe-%s.txt" % profile))], la).code == 0
         leaks_all += ["%s: %s" % (profile, x) for x in leaks]
-        effective_all = min(effective, effective_all or effective)
+        effs.append(effective)
         ev.append("%s at the root: %d spellings, %d refused with a reading control; root readable %s, writable %s"
                   % (profile, len(cases), effective, "yes" if ok_read else "NO", "yes" if wrote else "NO"))
         if not (ok_read and wrote):
             leaks_all.append("%s: the root is not usable under the profile" % profile)
     if leaks_all:
         return FAIL, ["LEAK or unusable: " + "; ".join(leaks_all)] + ev
-    if effective_all < MIN_EFFECTIVE:
-        return FAIL, ["fewer than %d spellings have a reading control" % MIN_EFFECTIVE] + ev
+    if not effs or min(effs) < MIN_EFFECTIVE:
+        return FAIL, ["fewer than %d spellings have a reading control (the lowest of the profiles counts)" % MIN_EFFECTIVE] + ev
     return PASS, ev
 
 
@@ -580,6 +585,34 @@ def _write_session_file(run, la, token):
     text = codexctx.session_text(la.profile, la.room, context_note="Probe note %s." % token, basket_text="%s\n%s" % (codexctx.PREFACE, block))
     (la.codex_home / "AGENTS.md").write_text(text)
     return text
+
+
+def probe_engctl_in_room(run):
+    """`engctl validate` under each profile that lists engctl for Claude. A refusal (`Operation not permitted`) with a control that
+    reaches engctl is the NAMED gap (CANNOT-TEST); it working everywhere is PASS; a control that cannot reach it is a broken probe."""
+    py = codexlocal_python()
+    eng = str(run.w.root / "machinery" / "lib" / "eng.py")
+    cmd = [py, "-I", eng, "engctl", "validate"]
+    ev, blocked, works, broken = [], [], [], []
+    for profile, room in (("room", "rm_0001"), ("crm", None), ("drafting", None)):
+        la = run.install(profile, room)
+        got, ctl = run.sandbox(cmd, la), run.sandbox(cmd, la, control=True)
+        denied = "Operation not permitted" in got.err + got.out
+        if "Operation not permitted" in ctl.err + ctl.out or ctl.code not in (0, 1):
+            broken.append(profile)
+        elif denied:
+            blocked.append(profile)
+        else:
+            works.append(profile)
+    if works:
+        ev.append("engctl ran under: %s" % ", ".join(works))
+    if blocked:
+        ev.append("engctl refused (Operation not permitted, the control reached it) under: %s" % ", ".join(blocked))
+    if broken:
+        return FAIL, ["the control could not reach engctl under: %s (the probe is broken)" % ", ".join(broken)] + ev
+    if blocked:
+        return CANNOT, ev + ["NAMED KNOWN GAP: codex_adapter.KNOWN_GAPS['no-engctl-in-sandbox']; phases that need engctl are refused for Codex"]
+    return PASS, ev
 
 
 def probe_skills_expected(run):
@@ -694,7 +727,7 @@ def cannot_test(probe, run=None):
 LOCAL = {"fs-other-rooms": probe_fs_other_rooms, "fs-root": probe_fs_root, "human-act-readonly": probe_human_act_readonly,
          "tmp-and-state": probe_tmp_and_state, "skills-expected": probe_skills_expected, "zero-connectors": probe_zero_connectors,
          "standing-orders": probe_standing_orders, "session-file": probe_session_file, "no-leak-argv-env": probe_no_leak_argv_env,
-         "web-config": probe_web_config}
+         "web-config": probe_web_config, "engctl-in-room": probe_engctl_in_room}
 
 
 def run_codex(root, cfg, codex=None, base=None, only=None):
@@ -716,7 +749,7 @@ def run_codex(root, cfg, codex=None, base=None, only=None):
         for p in CODEX_PROBES:
             if only and p.id not in only:
                 continue
-            if p.kind == "local":
+            if p.kind in ("local", "gap-local"):
                 try:
                     status, ev = LOCAL[p.id](run)
                 except Exception as e:            # a probe that cannot run is a failure, never a pass

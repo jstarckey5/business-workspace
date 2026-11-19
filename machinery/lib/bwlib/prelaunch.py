@@ -121,6 +121,27 @@ def _check_baseline(d, claude, expected):
     return out
 
 
+NEXT_ROOM_FILES = " Next: restore it with `eng admin room-baseline --to <the room folder>` (an admin step)."
+
+
+def _check_room_files(d, room_files):
+    """A room's own AGENTS.md and CLAUDE.md (the client rules, CR-25) are trusted instruction text: when present they must be
+    the room template's bytes. An absent one is allowed (a room made before CR-25: the clients piece's file carries the same
+    rules; `eng admin room-baseline` adds them)."""
+    out = []
+    for name, want in sorted(room_files.items()):
+        f = d / name
+        if not os.path.lexists(f):
+            continue
+        st = os.lstat(f)
+        if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
+            out.append("%s in %s is a symlink or not a plain file.%s" % (name, d.name, NEXT_ROOM_FILES))
+        elif f.read_bytes() != want:
+            out.append("%s in %s is the room's own instruction file and it differs from the room template.%s"
+                       % (name, d.name, NEXT_ROOM_FILES))
+    return out
+
+
 def _check_one(d, template_bytes, tree, require, expected=None, project_bytes=None):
     out = []
     for name in (".codex", ".mcp.json"):
@@ -164,13 +185,15 @@ def _check_one(d, template_bytes, tree, require, expected=None, project_bytes=No
     return out
 
 
-def check_dir(target, template_file, generated=None, require=(), expected=None, project_settings=None):
+def check_dir(target, template_file, generated=None, require=(), expected=None, project_settings=None, room_files=None):
     """Problems with the launch directory and its enclosing directories up to the git root. `expected` (a room's committed
     baseline, `roomkit.baseline_files`) is the exact content the LAUNCH directory's `.claude/` must have; every enclosing
     directory still holds at most the plain template (and the generated skills of a generated location). `project_settings`
     (the text `projectsettings.render` makes for this machine, handoff group C) is the one other `settings.json` that is accepted
     in a non-room directory: the plain-tab context-shop hook; a room's `.claude/` is judged against its baseline and never
-    carries it."""
+    carries it. `room_files`
+    ({name: bytes}, `roomkit.room_instruction_files`) are the bytes the LAUNCH directory's own AGENTS.md and CLAUDE.md must
+    have when they exist (a room, CR-25)."""
     target = Path(target)
     if not target.is_dir():
         return ["the launch directory does not exist. Next: create it or check the room id."]
@@ -190,6 +213,8 @@ def check_dir(target, template_file, generated=None, require=(), expected=None, 
             continue
         # `require` binds the launch directory's own git root (the piece); a room folder inside it needs nothing
         problems += _check_one(x, template_bytes, tree, require if x == stop else (), expected if i == 0 else None, project_bytes)
+        if i == 0 and room_files:
+            problems += _check_room_files(x, room_files)
     return problems
 
 
