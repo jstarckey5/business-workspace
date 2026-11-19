@@ -40,6 +40,8 @@ Only read-only root skills are model-invocable; playbooks and every action-takin
 - router (model-invocable, read-only): decide whether a request touches this workspace, and which piece and profile.
 - index (model-invocable, read-only): what the brain holds and how to look it up (lenses, maps, memory notes).
 - frame (explicit-only, clients rooms): capture and frame a room's first material into records with quotes; the operator starts it.
+- options (explicit-only, clients rooms): research and options in one step for a room: dial box, sourced claims, distinct options; the operator starts it.
+- price (explicit-only, clients rooms): price the kept options on the same lines from the rate band, hours low, likely and bad-day; the operator starts it.
 - draft (explicit-only): a sourced email to a CRM contact for a person to read and send; every personal claim cites a filed page.
 - new-piece (explicit-only): ask what a new piece is for, then hand the operator the terminal command (`eng admin new-piece`).
 

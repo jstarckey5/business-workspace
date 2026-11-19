@@ -142,12 +142,31 @@ def _session_identity(env_out, session_person):
                         "GIT_COMMITTER_EMAIL": mail})
 
 
+def _needs_engctl(root, name, phase=None):
+    """True when the named playbook's text runs `engctl`, or the room phase is one whose work needs it. A Codex session cannot run
+    it (codex_adapter KNOWN_GAPS `no-engctl-in-sandbox`)."""
+    if phase in codex_adapter.ENGCTL_PHASES:
+        return True
+    try:
+        return any(src.name == name and "engctl" in src.body for src in skillsgen.load_sources(root))
+    except skillsgen.SkillsGenError:
+        return False
+
+
+def _refuse_engctl(what):
+    raise LaunchError("%s needs `engctl` (record ids, digests, validation), which cannot run in a Codex session: the profile grants "
+                      "no machinery and keeps the machine-written folders read-only. Next: open it with Claude (eng open <alias> "
+                      "<phase>, no --agent), or give Codex a phase or playbook that does not need it" % what)
+
+
 def _first_prompt(root, profile, start, playbook, room=None, phase=None):
     """The Codex first prompt: a short opaque line, `$<phase> <room id>` for a room phase that has a playbook (the twin of Claude's
     `/<phase> <room id>`), or $<skill> for an explicit-only skill THIS location carries (the form is unverified in a real session:
     docs/checklists/01b.md step 9.3)."""
     if playbook is None:
         if profile == "room":
+            if _needs_engctl(root, phase, phase):
+                _refuse_engctl("the %s phase" % phase)
             if phase in {n for n, _f, _b in roomkit.skill_sources(root)}:
                 return "%s %s" % (codex_adapter.playbook_prompt(phase), room)
             return PROMPTS[profile] % (phase, room)
@@ -158,6 +177,8 @@ def _first_prompt(root, profile, start, playbook, room=None, phase=None):
         name = codex_adapter.playbook_prompt(playbook)
     except (skillsgen.SkillsGenError, claude_adapter.AdapterError) as e:
         raise LaunchError("%s. Next: ./machinery/bin/eng brain check" % e) from None
+    if playbook in allowed and _needs_engctl(root, playbook):
+        _refuse_engctl("the %s playbook" % playbook)
     if playbook not in allowed:
         raise LaunchError("%r is not an explicit-only skill of this location (it carries: %s). Next: name one of them, or "
                           "start without a playbook" % (playbook, ", ".join(allowed) or "none"))
@@ -179,7 +200,8 @@ def _codex_plan(c, root, profile, cfg, environ, wall, start, session_dir, dirs, 
         raise LaunchError("the generated Codex permission table is unsafe: %s. Next: ./machinery/bin/eng agents check codex --force" %
                           "; ".join(bad))
     text, why = codexctx.basket(root, profile, start, phase=phase if profile == "room" else None)
-    session = codexctx.session_text(profile, room, context_note=context_note, basket_text=text, basket_note=why)
+    session = codexctx.session_text(profile, room, context_note=context_note, tool_note=codex_adapter.tool_note(wall),
+                                    basket_text=text, basket_note=why)
     files = [FileSpec(config_home / "config.toml", codex_adapter.render_config(config)),
              FileSpec(config_home / "auth.json", codex_adapter.auth_placeholder()),
              FileSpec(config_home / "AGENTS.md", session)]

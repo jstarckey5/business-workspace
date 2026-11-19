@@ -98,8 +98,9 @@ def blocking(results):
     return [g for g in results if g.get("severity") == "block" and g["state"] in NOT_PASSING]
 
 
-def store_run(root, gate_id, inputs_digest, result, person):
-    """Store an expensive-gate run as a `run` record (the runner's act; the stamp is not a security boundary)."""
+def store_run(root, gate_id, inputs_digest, result, person, subject=None, verdicts=None):
+    """Store an expensive-gate run as a `run` record (the runner's act; the stamp is not a security boundary). A verifier run
+    (spec 07b) also names the filed snapshot it judged (`subject`) and a verdict per claim (`verdicts`: [{claim, supports}])."""
     if not (isinstance(gate_id, str) and GATE_ID.fullmatch(gate_id)):
         raise ValueError("bad gate id")
     if not (isinstance(inputs_digest, str) and DIGEST.fullmatch(inputs_digest)):
@@ -115,6 +116,10 @@ def store_run(root, gate_id, inputs_digest, result, person):
     tmp = directory / ("." + rid + ".tmp")
     rec = {"id": rid, "created": clock.today_iso(), "gate": gate_id, "inputs_digest": inputs_digest,
            "result": result, "provenance": {"verb": RUNNER_VERB, "person": person, "at": clock.now_iso()}}
+    if subject is not None:
+        rec["subject"] = subject
+    if verdicts is not None:
+        rec["verdicts"] = verdicts
     try:
         fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
         with os.fdopen(fd, "w") as fh:

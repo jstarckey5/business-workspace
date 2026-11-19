@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "intake",
-  "description": "Provenance of one filed input (`eng intake`): a plain record, not a human-act record. The file itself is inputs/<id>.<ext> (inputs/diagrams/<id>.md for a diagram). No consent field lives here: recording consent is noted only at `eng approve` (CR-4).",
+  "description": "Provenance of one filed input (`eng intake`): a plain record, not a human-act record. The file itself is inputs/<id>.<ext> (inputs/diagrams/<id>.md for a diagram). No consent field lives here: recording consent is noted only at `eng approve` (CR-4). A `snapshot` is a research page (spec 07b): the page as fetched by `engctl snapshot` (captured: script) or as a person saved it (`eng intake --snapshot`, captured: human), with the URL and the date; it is evidence, never a client input.",
   "type": "object",
   "required": [
     "id",
@@ -29,7 +29,8 @@
         "file",
         "paste",
         "diagram",
-        "converted"
+        "converted",
+        "snapshot"
       ]
     },
     "stored_as": {
@@ -67,6 +68,20 @@
     "original_stored_as": {
       "type": "string",
       "pattern": "^inputs/raw/in_[0-9a-f]{8}\\.[a-z0-9]{1,8}$"
+    },
+    "source_url": {
+      "type": "string",
+      "pattern": "^https://[^\\s]+\\Z"
+    },
+    "retrieved": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "captured": {
+      "enum": [
+        "script",
+        "human"
+      ]
     }
   }
 }
