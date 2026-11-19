@@ -3,7 +3,8 @@
 A planted `.claude/settings.json` runs hooks at launch (spike 01a item 5), so the whole `.claude/` directory of
 the target (and of its enclosing git root) must hold only the committed template settings and the generated skills,
 `.codex` and `.mcp.json` must not exist, `.agents` must hold only the generated skills, and the generated `AGENTS.md` and
-`CLAUDE.md` of a piece must be byte-identical to what the generator makes. The generated set is the one `eng brain skills`
+`CLAUDE.md` of a piece must be byte-identical to what the generator makes. A client room's `.claude/settings.json` is its static
+settings (`roomsettings`, in the baseline); its machine-only `settings.local.json` may hold deny rules and nothing else. The generated set is the one `eng brain skills`
 writes (spec 02b); a planted skill is model-visible text, so anything else under `.claude/skills` or `.agents/skills` is refused.
 
 `generated` is a callable `locate(directory) -> {relative path: bytes} | None` (bwlib.controlfiles.tree_locator). Without it
@@ -15,7 +16,7 @@ import os
 import stat
 from pathlib import Path
 
-from . import skillsgen
+from . import roomsettings, skillsgen
 
 NEXT = " Next: remove it, or restore it with `git checkout -- .claude` (the template is machinery/templates/claude-project-settings.json)."
 NEXT_GEN = " Next: ./machinery/bin/eng brain skills --write (it regenerates the per-piece files and skills), then retry."
@@ -112,6 +113,10 @@ def _baseline_found(claude):
 def _check_baseline(d, claude, expected):
     found, problems = _baseline_found(claude)
     out = ["%s in %s.%s" % (p, d.name, NEXT_ROOM) for p in problems]
+    if roomsettings.LOCAL in found and roomsettings.LOCAL not in expected:
+        # the machine's own deny-only rules (`roomsettings`): accepted when they can only restrict, anything else is refused
+        bad = roomsettings.local_problems(found.pop(roomsettings.LOCAL))
+        out += ["%s in %s is not a deny-only rules file (%s).%s" % (roomsettings.LOCAL, d.name, bad[0], NEXT_ROOM)] if bad else []
     changed = sum(1 for k, v in expected.items() if k in found and found[k] != v)
     missing = sum(1 for k in expected if k not in found)
     extra = sum(1 for k in found if k not in expected)

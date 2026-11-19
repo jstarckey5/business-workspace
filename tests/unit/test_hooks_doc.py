@@ -70,7 +70,7 @@ class InventoryTests(unittest.TestCase):
     def test_the_rules_section_states_the_adr_0003_rules(self):
         text = DOC.read_text()
         for needle in ("Never print `allow`", "catches everything", "never a boundary", "Quote every path",
-                       "|| exit 0", "per-launch settings file", "No hook entry is committed"):
+                       "|| exit 0", "per-launch settings file", "No hook entry is committed in any other", "room's own committed `.claude/settings.json`"):
             self.assertIn(needle, text)
 
     def test_the_scan_section_says_exactly_what_is_and_is_not_scanned(self):

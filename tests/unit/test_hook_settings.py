@@ -127,11 +127,15 @@ class LaunchWiringTests(support.TempCase):
     def settings(self, plan):
         return json.loads(plan.files[0].text)
 
-    def test_the_per_launch_settings_file_carries_the_prompt_hook_for_every_profile_and_the_stop_hook_for_a_room(self):
+    def test_the_per_launch_settings_file_carries_the_prompt_hook_for_every_open_profile_and_a_room_carries_none_of_its_own(self):
         for profile, room in (("free", None), ("room", "rm_0001"), ("crm", None), ("drafting", None)):
             s = self.settings(self.plan(profile, room))
-            # CR-23: the blocking Stop hook is a client room's alone; every launched session gets the warn-only prompt hook
-            self.assertEqual(sorted(s["hooks"]), ["Stop", "UserPromptSubmit"] if profile == "room" else ["UserPromptSubmit"], profile)
+            if profile == "room":
+                # the room's hooks (warn-only prompt hook, blocking Stop hook) are in its own pinned `.claude/settings.json`
+                # (bwlib/roomsettings.py), which a launched and a `cd <room> && claude` session both load: none runs twice
+                self.assertNotIn("hooks", s)
+                continue
+            self.assertEqual(sorted(s["hooks"]), ["UserPromptSubmit"], profile)
             self.assertEqual(prelaunch.check_settings(s, approved_hooks=s["hooks"]), [], profile)
 
     def test_the_hook_scripts_named_are_the_ones_in_this_tree_and_inside_the_pinned_control_plane(self):
@@ -164,13 +168,13 @@ class LaunchWiringTests(support.TempCase):
         s = self.settings(self.plan())
         cmd = s["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"]
         from tests import recfix
-        room = recfix.container(self.tmp / "a room" / "rm_0001", "room")      # CR-23: the mode warning is a client room's
+        room = recfix.container(self.tmp / "a room" / "rm_0001", "room")      # a room started BY HAND: no launcher record, no mode warning
         r = subprocess.run(["/bin/sh", "-c", cmd], input=json.dumps({"prompt": "hi", "permission_mode": "default", "cwd": str(room)}),
                            capture_output=True, text=True,
                            env={"PATH": "/usr/bin:/bin", "BW_STATE_DIR": str(self.tmp / "st"), "BW_CONFIG_DIR": str(self.tmp / "cfg"),
                                 "HOME": str(self.tmp)})
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("permission mode", r.stdout)
+        self.assertNotIn("permission mode", r.stdout)      # 2026-11-18: `cd <room> && claude` has no dontAsk design to warn about
 
     def test_the_environment_the_agent_gets_does_not_change_because_of_hooks(self):
         plan = self.plan()

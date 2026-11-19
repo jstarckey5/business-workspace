@@ -1,16 +1,19 @@
 """`eng new` (spec 07a; blueprint 2; DESIGN 8.1): create a client room with the G0 setup gate.
 
-A person at a terminal runs it. The client's name is typed at a PROMPT, never on a command line (argv is readable by
-other processes of the same user, DESIGN 2.3), and it is never printed on stdout or stderr: the verb prints the opaque
-room id only. In order: the sandbox sentinel and the agent-ancestry check (shared with `eng approve`), the answers on
-/dev/tty, a typed "yes", then `create`, which
+No terminal is required (owner decision of 2026-11-18): an agent runs `eng new [--synthetic] --name "<name or comma separated short
+names>"`, and a person at a terminal who gives no `--name` is asked at the prompt as before (with no terminal and no `--name` the
+verb refuses). The client's name is on the command line then, so it is kept out of every record outside the sealed registry:
+the verb prints the opaque room id and the room folder only, never the name, and no log or commit message carries it. In order:
+the answers (the other fields take their defaults with `--name`), then `create`, which
 
  1. validates every answer BEFORE writing anything (G0's rules: closed vocabularies, L2 and L3 reuse disabled, owner and
     partner registered and different, no alias, domain or canary that another room already uses),
  2. writes the registry entry (the only place names live), the room skeleton (the record directories from the record
     types, the human-act and machine-written directories, the container marker, the README and `.gitignore`, the
-    committed `.claude/` baseline, and the room's own AGENTS.md and CLAUDE.md with the client rules, CR-25) and stages exactly those paths,
- 3. runs the leak scan on what is staged (a scanner that crashes blocks) and commits as the registered person.
+    committed `.claude/` baseline with the room's static settings (`roomsettings`: `cd <room> && claude` is held with no
+    `eng open`), and the room's own AGENTS.md and CLAUDE.md with the client rules, CR-25) and stages exactly those paths,
+ 3. runs the leak scan on what is staged (a scanner that crashes blocks) and commits as the registered person; then writes this
+    machine's own deny-only rules file (`roomsettings.write_local`, never committed).
 Any failure removes everything this run created and leaves the working tree as it found it. Nothing is pushed: `eng
 close` does that.
 """
@@ -25,11 +28,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional, TextIO
 
-from . import approve, checks, container, people, records, roomkit, rooms, scan, sentinel, status, terminal
+from . import checks, container, people, records, roomkit, roomsettings, rooms, scan, status, terminal
 
-EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_AGENT, EXIT_NO_TTY, EXIT_NOT_CONFIRMED = 0, 1, 2, 3, 4, 5
+EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_NO_TTY, EXIT_NOT_CONFIRMED = 0, 1, 2, 4, 5
 GIT_FALLBACK = "/usr/bin/git"
-USAGE = "usage: eng new [--synthetic]   (the client's name is typed at the prompt, never on the command line)"
+USAGE = 'usage: eng new [--synthetic] --name "<client name, or short names separated by commas>" [--tags "<a,b>"]'
+DEFAULT_TAGS = ["unsorted"]       # the setup gate wants a tag; --tags names better ones
 PERSON = re.compile(r"[a-z][a-z0-9-]{1,31}")
 
 
@@ -46,20 +50,12 @@ class Deps:
     root: Path
     sealed: Path
     open_tty: Callable = terminal.open_tty
-    sentinel: Callable = sentinel.check
-    table: Callable = None
-    pid: int = field(default_factory=os.getpid)
     out: TextIO = field(default_factory=lambda: sys.stdout)
     err: TextIO = field(default_factory=lambda: sys.stderr)
     git: Optional[str] = None
     env: Optional[dict] = None
     leak: Optional[Callable] = None
     hexgen: Optional[Callable] = None
-
-    def __post_init__(self):
-        if self.table is None:
-            from . import procs
-            self.table = procs.table
 
 
 def default_deps():
@@ -211,6 +207,10 @@ def create(root, sealed, answers, *, person, git=GIT_FALLBACK, env=None, hexgen=
                                                                   else (e.strerror or "an operating-system error")),
                           "eng doctor") from None
         raise
+    # this machine's own rules (deny only, never committed): the new room's, and every other room's refreshed to name it. Best
+    # effort: a machine that cannot build the wall holds the committed relative rules until `eng admin room-baseline` runs
+    roomsettings.write_local(root, room_dir)
+    roomsettings.refresh_all(root, sealed, skip=rid)
     return rid
 
 
@@ -221,44 +221,39 @@ def _csv(text):
 
 
 def _parse(argv):
-    synthetic = False
-    for a in argv:
+    """(synthetic, name or None, tags). `--name <value>` / `--name=<value>` and `--tags <csv>` / `--tags=<csv>`; anything else, or a
+    repeat, is a usage error."""
+    synthetic, name, tags, args = False, None, None, list(argv)
+    while args:
+        a = args.pop(0)
         if a == "--synthetic" and not synthetic:
             synthetic = True
+        elif a == "--name" and name is None and args:
+            name = args.pop(0)
+        elif a.startswith("--name=") and name is None:
+            name = a[len("--name="):]
+        elif a == "--tags" and tags is None and args:
+            tags = args.pop(0)
+        elif a.startswith("--tags=") and tags is None:
+            tags = a[len("--tags="):]
         else:
             raise ValueError("unknown or repeated argument")
-    return synthetic
+    if name is not None and not _csv(name):
+        raise ValueError("an empty name")
+    if tags is not None and name is None:
+        raise ValueError("--tags goes with --name")
+    return synthetic, name, _csv(tags) if tags else None
 
 
-def run(argv, deps):
-    code = approve._guard(deps)
-    if code is not None:
-        return code
-    for a in argv:
-        if a != "--synthetic" and not a.startswith("-"):
-            print("eng new: a name on the command line would be visible to other processes. %s" % USAGE, file=deps.err)
-            return EXIT_USAGE
-    try:
-        synthetic = _parse(argv)
-    except ValueError:
-        print("eng new: %s" % USAGE, file=deps.err)
-        return EXIT_USAGE
-    try:
-        person = people.identify(deps.root, deps.sealed, git=deps.git or GIT_FALLBACK)
-        registered = people.ids(deps.root)
-    except people.PeopleError as e:
-        print("eng new: %s" % e, file=deps.err)
-        return EXIT_FAIL
+def _ask(deps, synthetic, default_partner):
+    """The prompt form (a person at a terminal, no --name). Returns (answers dict or None, exit code or None)."""
     try:
         tty = deps.open_tty()
-    except terminal.TerminalError as e:
-        print("eng new: %s" % e, file=deps.err)
-        return EXIT_NO_TTY
-    others = sorted(registered - {person})
-    default_partner = others[0] if len(others) == 1 else ""
+    except terminal.TerminalError:
+        return None, EXIT_NO_TTY
     try:
         try:
-            aliases = _csv(tty.ask("Client name or short names, comma separated (typed here, never on a command line): "))
+            aliases = _csv(tty.ask("Client name or short names, comma separated: "))
             domains = _csv(tty.ask("Email domains of the client, comma separated (may be empty): "))
             canaries = _csv(tty.ask("Canary strings, comma separated (empty makes one): "))
             partner = tty.ask("Partner [%s]: " % default_partner) or default_partner
@@ -271,20 +266,46 @@ def run(argv, deps):
             tty.say("Room: %s; partner %s; sensitivity %s; reuse %s; raw %s; synthetic %s"
                     % (", ".join(aliases) or "(no name)", partner, sens, reuse, raw, synthetic))
             yes = tty.ask("Type yes to create this room (anything else cancels): ").strip().lower() == "yes"
-        except terminal.TerminalError as e:
-            print("eng new: %s" % e, file=deps.err)
-            return EXIT_NO_TTY
+        except terminal.TerminalError:
+            return None, EXIT_NO_TTY
     finally:
         try:
             tty.close()
         except Exception:
             pass
     if not yes:
-        print("eng new: not confirmed; nothing was created.", file=deps.err)
-        return EXIT_NOT_CONFIRMED
-    answers = {"aliases": aliases, "domains": domains, "canaries": canaries, "partner": partner, "sensitivity": sens,
-               "reuse_ceiling": reuse, "raw_policy": raw, "tags": tags, "storage": "in-repo", "referenceable": False,
-               "synthetic": synthetic, "contract_ref": contract, "letter_ref": letter}
+        return None, EXIT_NOT_CONFIRMED
+    return {"aliases": aliases, "domains": domains, "canaries": canaries, "partner": partner, "sensitivity": sens,
+            "reuse_ceiling": reuse, "raw_policy": raw, "tags": tags, "storage": "in-repo", "referenceable": False,
+            "synthetic": synthetic, "contract_ref": contract, "letter_ref": letter}, None
+
+
+def run(argv, deps):
+    try:
+        synthetic, name, tags = _parse(argv)
+    except ValueError:
+        print("eng new: %s" % USAGE, file=deps.err)
+        return EXIT_USAGE
+    try:
+        person = people.identify(deps.root, deps.sealed, git=deps.git or GIT_FALLBACK)
+        registered = people.ids(deps.root)
+    except people.PeopleError as e:
+        print("eng new: %s" % e, file=deps.err)
+        return EXIT_FAIL
+    others = sorted(registered - {person})
+    default_partner = others[0] if len(others) == 1 else ""
+    if name is not None:      # no prompt: the same defaults the prompt offers (an agent can run this)
+        answers = {"aliases": _csv(name), "domains": [], "canaries": [], "partner": default_partner, "sensitivity": "normal",
+                   "reuse_ceiling": "none", "raw_policy": "summaries-only", "tags": tags or DEFAULT_TAGS, "storage": "in-repo",
+                   "referenceable": False, "synthetic": synthetic, "contract_ref": "", "letter_ref": ""}
+    else:
+        answers, code = _ask(deps, synthetic, default_partner)
+        if code == EXIT_NO_TTY:
+            print('eng new: no name was given and there is no terminal to ask at. Next: eng new --name "<name>"', file=deps.err)
+            return code
+        if code is not None:
+            print("eng new: not confirmed; nothing was created.", file=deps.err)
+            return code
     try:
         rid = create(deps.root, deps.sealed, answers, person=person, git=deps.git or GIT_FALLBACK, env=deps.env,
                      hexgen=deps.hexgen, leak=deps.leak)
@@ -294,7 +315,8 @@ def run(argv, deps):
     except (rooms.RoomError, roomkit.KitError, OSError) as e:
         print("eng new: the room could not be created (%s). Next: eng doctor" % type(e).__name__, file=deps.err)
         return EXIT_FAIL
-    print("created room %s and committed it (nothing was pushed)." % rid, file=deps.out)
-    print("Next: eng open (type the client's name at the prompt) to start the frame phase; eng close pushes the room "
-          "and its registry entry.", file=deps.out)
+    folder = Path(deps.sealed) / rid
+    print("created room %s and committed it (nothing was pushed). Folder: %s" % (rid, folder), file=deps.out)
+    print("Next: cd \"%s\" && claude (the room's own settings apply; `eng open` still works); eng close pushes the room and its "
+          "registry entry." % folder, file=deps.out)
     return EXIT_OK
