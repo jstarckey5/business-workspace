@@ -394,6 +394,17 @@ class RootSkillsAreGeneratedTests(unittest.TestCase):
             self.assertTrue((support.ROOT / ".claude" / "skills" / name / "SKILL.md").is_file(), name)
             self.assertTrue((support.ROOT / ".agents" / "skills" / name / "SKILL.md").is_file(), name)
 
+    def test_skill_wording_matches_the_merged_design(self):
+        """Leftovers of the client-only-security work: the `--b-prime` flag is gone, and CONTEXT.md no longer lists pieces."""
+        newp = (support.ROOT / "brain" / "skills" / "new-piece" / "SKILL.md").read_text()
+        self.assertNotIn("b-prime", newp.lower())
+        self.assertNotIn("B'", newp)
+        router_skill = (support.ROOT / "brain" / "skills" / "router" / "SKILL.md").read_text()
+        self.assertNotIn("id from `CONTEXT.md`", router_skill)
+        self.assertIn("piece map in `AGENTS.md`", router_skill)
+        for d in (".claude/skills", ".agents/skills"):
+            self.assertNotIn("b-prime", (support.ROOT / d / "new-piece" / "SKILL.md").read_text().lower(), d)
+
     def test_the_generated_root_skills_are_committed_not_ignored(self):
         ignore = (support.ROOT / ".gitignore").read_text().splitlines()
         self.assertNotIn("/.claude/skills/", ignore)

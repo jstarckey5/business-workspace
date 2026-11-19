@@ -30,11 +30,11 @@ This repo is the whole business. Two operators and two coding agents run all of 
 ## How the pieces connect"""
 
 TAIL = """
-- A client room reaches the CRM only through a typed note (door two): fixed fields, no free text, the other operator approves it.
-- A story reaches marketing only with a recorded permission (door three). A lesson reaches every piece only after the other operator approves it (door one).
+- A client room reaches the CRM only through a typed note (door two): fixed fields, no free text.
+- A story reaches marketing only with a recorded permission (door three). A lesson reaches every piece once it is written into `brain/lessons/` (door one). Only `eng approve`, which opens the next phase of client work, needs a second person.
 - Outreach drafting reads the CRM's consent records and is blocked while the CRM piece is not cloned.
 - The CRM never holds a client: a prospect who becomes a client is converted at a terminal, and no name carries over.
-- `brain/` serves every piece; `machinery/` is read-only to every model session.
+- `brain/` serves every piece; `machinery/` is read-only to a client room session; elsewhere it is ordinary working context.
 
 ## Sessions
 - Free work starts at the workspace root. Web is allowed and open work has no wall by design; older rules that still block open work outside a client room are being removed.

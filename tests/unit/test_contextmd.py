@@ -71,6 +71,13 @@ class GenerateTests(unittest.TestCase):
         self.assertIn("Context shopping (`ctx`) is for every tab", text)
         self.assertNotIn("the sealed repo, personal data and credentials are unreadable", text)
 
+    def test_it_does_not_say_the_other_operator_approves_lessons_or_notes(self):
+        """The owner removed that approval (handoff item 5): only `eng approve` needs a second person."""
+        text = contextmd.generate(PIECES)
+        self.assertNotIn("other operator", text)
+        self.assertIn("`eng approve`", text)
+        self.assertNotIn("read-only to every model session", text)
+
     def test_it_says_it_is_generated(self):
         self.assertIn("generated", contextmd.generate(PIECES).splitlines()[0].lower())
 
