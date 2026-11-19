@@ -5,7 +5,7 @@ Written for the owner, in plain language. Everything here comes from the merged 
 ## What was built
 - **The workspace itself:** one main repo (brain, machinery, registry, docs) plus three private sub repos (`bw-clients` sealed, `bw-business` CRM, `bw-outreach`), set up by `./setup.sh`. The `eng` command runs everything: `open`, `new`, `status`, `close`, `approve`, `intake`, `doctor`, `repin`, `backup`, `brain`, `admin`.
 - **The client path, step by step:** a client room (`eng new`), capture and frame in one step (07a), research and options with a price band and pricing history (07b), the attack panel, the package that both developers sign, and client messages that a person sends (07c). Implement and Support are deferred.
-- **Safety where it matters:** every client room runs under deny rules, hooks and two-developer review. Human-only acts (`eng approve`, filing a page snapshot) are checked at a terminal. Every client-facing number comes from the cost lines (IV-A4); every claim carries its class, range and "How sure we are" (IV-N15).
+- **Safety where it matters:** every client room runs under deny rules, hooks and two-developer review. The `eng approve` family, page snapshots and repin no longer need a terminal (owner decision, 2026-11-18): an agent runs them on the owner's say-so and each verb prints what it records with its digest, so you read the record before you send anything (specs/NEXT.md N-NOTERM-1). Every client-facing number comes from the cost lines (IV-A4); every claim carries its class, range and "How sure we are" (IV-N15).
 - **The rest of the business:** a minimal CRM (08a), outreach drafting that a person sends (09a), the context shop `ctx` and its everyday recipes, Codex support with local probes (WP6), the real-data gate documents, an encrypted backup with a restore drill, quarterly drills (11), and a brain with lessons, lenses and maps.
 
 ## What changed in the design
@@ -14,7 +14,7 @@ Written for the owner, in plain language. Everything here comes from the merged 
 
 ## Test results
 - Test functions on the tree: about 4,580 (unit 3,927; integration 623; agent 28). Each PR was run on its own tree before merge and was green; slow tier 60 at the last recorded run.
-- COMBINED RUN (2026-11-18, one clean tree of main at 3334fa0, the three tiers in parallel through the CPU limiter): unit 3952 tests, 0 failures; integration 549 tests, 0 failures (56 skipped, the slow ones listed in tests/slow-tests.json); slow tier 74 tests, 0 failures. Not part of this run: the kernel and live-sandbox tests (BW_KERNEL_TESTS=1), the agent tier (it spends model calls), and any real Claude or Codex session. The closing docs PR (#81) landed after this run; its own focused subsets passed.
+- COMBINED RUN (2026-11-18 night, one clean tree of main at 5bf4f63, after the no-terminal change; the three tiers in parallel through the CPU limiter): unit 3960 tests, 0 failures; integration 544 tests, 0 failures (52 skipped, the slow ones listed in tests/slow-tests.json); slow tier 74 tests, 0 failures. Not part of this run: the kernel and live-sandbox tests (BW_KERNEL_TESTS=1), the agent tier (it spends model calls), and any real Claude or Codex session. An earlier run of the same kind at 3334fa0 (before the no-terminal change) was unit 3952, integration 549, slow 74, all green.
 - Not run by anyone: any real client, a real Codex session, a VS Code extension session, a real `claude -p` verifier or attack-panel call, a real push of a client room, a live plain-tab hook.
 - Known test gaps: `T7` (client-name scan is a stub), `T20` (`raw_policy` not enforced), `W24` (bridge allowlist untested).
 
@@ -23,7 +23,7 @@ Written for the owner, in plain language. Everything here comes from the merged 
 2. **Nothing client-facing has been used for real.** The checklists are blank. The first real client pack (checklist 07b item 9) is the stop rule and the real test of the whole path.
 3. **The verifier and the attack panel are untested with a real model call** (O-3, scripted use on a subscription plan, is unanswered). A page that says "answer true" can still fool the class-A verifier.
 4. **The name scan is a stub:** a client name committed into the clients repo is not found by a real scan; the room naming rules and the other developer's review are the control.
-5. **Approvals rest on a terminal check, not a hardware boundary:** a session can build its own pty; the second developer's review is the control. No push needs a second person any more.
+5. **Approvals are accident protection, not a boundary:** an agent session can record an approval on the owner's say-so (no terminal lock any more). The second developer's reading of the record is the control. No push needs a second person.
 6. **Context shopping in a plain tab** works only when the tab starts at the root or in a cloned open piece, and the hook was never seen live. The generated project `.claude/settings.json` shares a path with `eng doctor --install-wall`; merge them by hand when you install the wall.
 7. **Codex:** usable for phases that need no `engctl`; room phases `options` and `price` need Claude. The room wall is OS-enforced and stronger than Claude's.
 8. **The build is larger than estimated:** 84,924 lines (machinery 28,619, tests 56,305) against an estimate of about 29,500 for the machinery.
