@@ -78,11 +78,11 @@
   },
   {
    "path": "AGENTS.md",
-   "sha256": "86f84016bb2df005460d725cc289ef3ba4d80439a267b277bb57dbf2af1aa583"
+   "sha256": "a0263fc441a8a505163ce5b1cc6f601f6c395ae4152f7d946486683ea7883b0b"
   },
   {
    "path": "AGENTS.md",
-   "sha256": "a0263fc441a8a505163ce5b1cc6f601f6c395ae4152f7d946486683ea7883b0b"
+   "sha256": "a49c29415c4bd1531ab2ff28bd1aae6628680deefbc175ac9ab25fd0ddf0dfec"
   },
   {
    "path": "AGENTS.md",
@@ -114,7 +114,7 @@
   },
   {
    "path": "AGENTS.md",
-   "sha256": "301ea184c9d0bb2534bf8ff79fd777df586b46d4952151e1a8d324095aabedff",
+   "sha256": "e05bc1d34e24ee464fd45dd45dd43cf666b9a3a374dfe6ac922e2536e020dfee",
    "in": "room"
   },
   {

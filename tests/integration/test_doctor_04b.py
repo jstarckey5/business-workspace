@@ -436,7 +436,7 @@ class SessionsAndMaintenanceTests(DoctorBase):
         tbl = {10: (1, "launchd"), 30: (10, "claude")}
         rep = doctor.Report()
         doctor.check_agent_sessions(rep, self.state, tbl=tbl, starts={30: "9.000000"})   # same pid, different start time
-        self.assertIn("WARN 1 agent process(es)", rep.text())
+        self.assertIn("INFO 1 agent process(es)", rep.text())
 
     def test_the_check_is_read_only_it_does_not_retire_or_delete_session_files(self):
         from bwlib import sessions

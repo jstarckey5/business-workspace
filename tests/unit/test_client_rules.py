@@ -12,7 +12,7 @@ from tests import brainfix, genfix, roomfix, support
 from bwlib import contextmd, controlfiles, prelaunch, roomkit, router, rules, runner, scan, skills, skillsgen
 
 INVARIANTS = (
-    "- IV-A1: One launch function (terminal or VS Code extension), one room, one profile; a plain start is outside every guarantee (DESIGN 2.3)",
+    "- IV-A1: A client room is entered only through the one launch function (terminal or VS Code extension): one room, one profile; any other session is a normal tab (DESIGN 2.3)",
     "- IV-A2: Every gate is a script or a named person's attestation; cheap gates are recomputed, expensive runs keep an input digest (DESIGN 4.2)",
     "- IV-A4: Every client-facing number comes from the cost lines, never from memory or the model (DESIGN 8.1)",
     "- IV-A6: Every outbound item is a draft that a person sends; no session sends (DESIGN 8.3)",
@@ -22,7 +22,7 @@ INVARIANTS = (
     "- IV-N2: A client room blocks only other clients' rooms; its own content leaves only as a draft a person sends (DESIGN 2.4)",
     "- IV-N4: A gate never passes because the AI said so (DESIGN 0)",
     "- IV-N5: No build work starts before both developers approve the package; the client's approval email is kept in the room as a plain file (DESIGN 8.1)",
-    "- IV-N10: No lesson or platform change is approved by its author alone; both developers sign every package; a client message is a draft a person sends (DESIGN 3.2)",
+    "- IV-N10: Both developers sign every client package (`eng approve`); a client message is a draft a person sends (DESIGN 3.2)",
     "- IV-N15: No claim reaches a client without its class, its range and \"How sure we are\" (DESIGN 3.5)",
 )
 CLIENT_RULES = (
