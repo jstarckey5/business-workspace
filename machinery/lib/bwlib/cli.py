@@ -121,6 +121,44 @@ def cmd_setup_record(argv):
     return 0
 
 
+def cmd_setup_shop(argv):
+    """Internal: called by setup.sh after the sub repos are in place (handoff group C, item 7, CR-22). Makes the context shop work in
+    a plain tab: checks the `ctx` wrapper, writes the generated PROJECT settings file (the prompt hook) at the root and in every
+    cloned open piece, and builds the open (`free`) index. Never fails the setup: a problem is a note with a `Next:` line."""
+    from . import ctxindex, people, projectsettings
+    root = paths.tool_root()
+    if argv:
+        print("usage: eng setup-shop", file=sys.stderr)
+        return 2
+    if not (root / "machinery" / "bin" / "ctx").is_file():
+        print("note: machinery/bin/ctx is missing. Next: ./setup.sh --no-clone")
+    try:
+        cfg = tools.read_config(paths.config_dir() / "tools.json")
+        python = (cfg.get("python") or {}).get("path")
+        results = projectsettings.install(root, python)
+    except (ValueError, OSError) as e:
+        print("note: the context shop's project settings were not written (%s). Next: ./setup.sh" % e)
+        results = []
+    for path, status in results:
+        rel = os.path.relpath(str(path), str(root))
+        if status == "kept":
+            print("note: %s was kept as it is (it is not the generated context-shop file, or it is a link). Next: remove it "
+                  "yourself and rerun ./setup.sh --no-clone if you want the plain-tab hook there" % rel)
+        else:
+            print("ok: context shop hook in %s (%s)" % (rel, status))
+    try:
+        ids = None
+        try:
+            ids = people.ids(root)
+        except (people.PeopleError, OSError, ValueError):
+            pass
+        path = ctxindex.refresh(root, "free", root, people_ids=ids)
+        print("ok: context shop index written to %s" % os.path.relpath(str(path), str(root)))
+    except (ctxindex.CompileError, ValueError, OSError) as e:
+        print("note: the context shop index was not built (%s). Next: ./machinery/bin/eng index ctx" % e)
+    return 0
+
+
 def cmd_config_get(argv):
     cfg = tools.read_config(paths.config_dir() / "tools.json")
     value = cfg.get(argv[0]) if argv else None
@@ -374,19 +412,21 @@ def cmd_intake(argv):
     the file may be anywhere readable, a file placed directly in the room included; no consent, quarantine or staging copy.
     The CRM mail forms (`--eml`, `--ics`, `--mark-client`) were removed (WP5, owner decision D1) and are refused with a Next line.
     Plain file and paste intake serve room and outreach folders; a CRM container does not take intake yet (CR-4b, deferred)."""
-    from . import findings, snapshot
+    from . import attack, findings, snapshot
     for form, nxt in REMOVED_INTAKE_FORMS.items():
         if form in argv:
             print("eng intake %s: removed. %s" % (form, nxt), file=sys.stderr)
             return 2
     usage = ("usage: eng intake <file> [--to <container folder>] | eng intake --paste [--to <container folder>] | "
-             "eng intake --snapshot <https URL> <saved page file> [--to <room>] | eng intake --findings <file> [--to <room>]")
+             "eng intake --snapshot <https URL> <saved page file> [--to <room>] | eng intake --findings <file> [--to <room>] | "
+             "eng intake --client-approval <file> [--to <room>] | eng intake --review-findings <file> [--to <room>]")
     paste, form, to, rest, i = False, None, None, [], 0
     while i < len(argv):
         a = argv[i]
         if a == "--paste":
             paste = True
-        elif a in ("--snapshot", "--findings") and form is None:      # spec 07b: a saved research page; research claims
+        elif a in ("--snapshot", "--findings", "--client-approval", "--review-findings") and form is None:
+            # 07b: a saved research page, research claims; 07c: the client's approval email, a reviewer's findings
             form = a
         elif a == "--to" and i + 1 < len(argv):
             to = argv[i + 1]
@@ -397,7 +437,7 @@ def cmd_intake(argv):
         else:
             rest.append(a)
         i += 1
-    if paste and form or len(rest) != (0 if paste else {"--snapshot": 2, "--findings": 1}.get(form, 1)):
+    if paste and form or len(rest) != (0 if paste else {"--snapshot": 2}.get(form, 1)):
         print(usage, file=sys.stderr)
         return 2
     root = paths.tool_root()
@@ -424,6 +464,22 @@ def cmd_intake(argv):
             print("filed snapshot %s of the page you saved (%d bytes) at %s. Next: write a claim that names it as its snapshot"
                   % (res["id"], res["size"], res["stored_as"]))
             return 0
+        if form in ("--client-approval", "--review-findings"):
+            # both are CLAIMS about the world that a session could invent (the client said yes; a clean panel ran), so, like
+            # --snapshot, they are terminal-only (sentinel and agent ancestry, as `eng approve`)
+            code = approve._guard(approve.default_deps())
+            if code is not None:
+                return code
+            if form == "--client-approval":
+                res = intake.file_client_approval(target, rest[0], person=who, aliases_provider=provider)
+                print("filed the client's approval as %s (%d bytes) at %s. It is evidence only: the build-ready gate needs both "
+                      "developers' signatures. Next: eng status" % (res["id"], res["size"], res["stored_as"]))
+                return 0
+            intake.checked_text_file(target, rest[0], aliases_provider=provider)
+            role, ids = attack.import_review(target, rest[0], person=who)
+            print("imported %d finding(s) of reviewer %s and its run record. Next: eng status (G6), then triage the findings in an "
+                  "attack session" % (len(ids), role))
+            return 0
         if form == "--findings":
             ids = findings.file_findings(target, rest[0], person=who, aliases_provider=provider)
             print("imported %d claim(s): %s. Next: file a snapshot of each page they cite, then eng admin verify-claims"
@@ -434,7 +490,7 @@ def cmd_intake(argv):
             res = intake.paste_into(target, data, person=who, aliases_provider=provider)
         else:
             res = intake.file_into(target, rest[0], person=who, aliases_provider=provider)
-    except (intake.IntakeError, people.PeopleError, snapshot.SnapshotError, findings.FindingsError) as e:
+    except (intake.IntakeError, people.PeopleError, snapshot.SnapshotError, findings.FindingsError, attack.AttackError) as e:
         return _refusal("eng intake", e, "eng intake --help")
     except (container.ContainerError, records.RecordError, ValueError, OSError) as e:
         return _refusal("eng intake", e, "run it from a container folder (one with .bw-container.json) or pass --to <folder>")
@@ -546,7 +602,7 @@ def main(argv):
         return 0
     tools.apply_gh_config_dir()
     verbs = {"check-staged": cmd_check_staged, "test": cmd_test, "vendor": cmd_vendor, "doctor": cmd_doctor,
-             "setup-record": cmd_setup_record, "repin": cmd_repin, "engctl": engctl.main, "config-get": cmd_config_get,
+             "setup-record": cmd_setup_record, "setup-shop": cmd_setup_shop, "repin": cmd_repin, "engctl": engctl.main, "config-get": cmd_config_get,
              "pieces": cmd_pieces, "subprocessors": cmd_subprocessors, "backup": cmd_backup, "drills": cmd_drills, "status": cmd_status, "intake": cmd_intake, "index": cmd_index,
              "brain": cmd_brain, "audit": cmd_audit, "approve": cmd_approve,
              "admin": cmd_admin, "close": cmd_close, "open": cmd_open, "new": cmd_new, "pre-push": cmd_pre_push,

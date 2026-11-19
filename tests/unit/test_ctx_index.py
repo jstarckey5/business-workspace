@@ -100,11 +100,11 @@ class OpenCardTests(IndexCase):
 
 
 class ClassUniverseTests(IndexCase):
-    def test_free_holds_only_open_cards_and_no_recipes_for_pieces(self):
+    def test_free_built_without_folders_holds_only_open_brain_cards_and_no_room_recipe(self):
         idx = self.build("free")
         self.assertEqual((idx["class"], idx["universe"]), ("free", "workspace"))
         self.assertTrue(all(not c["sealed"] and c["piece"] == ctxcards.OPEN_PIECE for c in idx["cards"]))
-        self.assertEqual(idx["recipes"], [])
+        self.assertNotIn("pc_clients", {r["piece"] for r in idx["recipes"]})      # group C: open-piece recipes are in, a room's never
 
     def test_a_room_holds_its_own_records_the_open_cards_the_crm_and_outreach_cards_and_never_another_room(self):
         """CR-2 and W23: a room reads the open pieces, so its index also holds the CRM's and outreach's cards; other rooms stay

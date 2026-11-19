@@ -91,10 +91,11 @@ class RouteTests(HookCase):
         many = " ".join("rq_%08x" % i for i in range(1, 4))
         self.assertLessEqual(len(ctxhook.route(many, room)["ids"]), ctxhook.HOOK_ITEMS)
 
-    def test_a_free_index_has_no_recipes_so_only_explicit_ids_route(self):
+    def test_a_free_index_has_no_room_recipes_so_a_room_request_routes_to_nothing_and_ids_route(self):
         free = self.idx("free")
         lens = ctxcards.derived_id("lens", "first-principles")
-        self.assertIsNone(ctxhook.route("please frame the price and draft the email", free))
+        self.assertIsNone(ctxhook.route("please frame the requirements and list the stakeholders", free))
+        self.assertEqual(ctxhook.route("please draft the email", free), {"recipe": "draft-an-email"})   # an open piece's recipe
         self.assertEqual(ctxhook.route("what does %s say" % lens, free), {"ids": [lens]})
 
 
@@ -164,7 +165,7 @@ class PromptContextTests(HookCase):
 
     def test_a_free_session_gets_nothing_for_a_free_question_even_one_that_names_workspace_words(self):
         self.register("free", self.w.root, pid=os.getppid())
-        for prompt in ("what is a good price for a laptop?", "draft an email to my landlord", "frame the problem"):
+        for prompt in ("what is a good price for a laptop?", "frame the problem", "what is the capital of France?"):
             self.assertIsNone(self.ctx(self.event(prompt, self.w.root)), prompt)
 
     def test_must_know_items_are_delivered_every_time(self):
@@ -404,8 +405,8 @@ class ProcessTests(HookCase):
                 for word in ("allow", "ask", "permissionDecision"):
                     self.assertNotRegex(code, r"""["']%s["']""" % word, (f.name, line))
 
-    def test_the_hook_folder_holds_exactly_the_two_hook_scripts(self):
-        self.assertEqual(sorted(p.name for p in SCRIPTS.glob("*.py")), ["prompt_warn.py", "stop_guard.py"])
+    def test_the_hook_folder_holds_exactly_the_three_hook_scripts(self):
+        self.assertEqual(sorted(p.name for p in SCRIPTS.glob("*.py")), ["prompt_ctx.py", "prompt_warn.py", "stop_guard.py"])
 
 
 if __name__ == "__main__":

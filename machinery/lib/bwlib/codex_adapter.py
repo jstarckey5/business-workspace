@@ -177,14 +177,17 @@ _GAP_ALLOWLIST = ("no command allowlist: this profile lists the only commands th
 GAPS_BY_ID = {g[0]: g for g in KNOWN_GAPS}
 # room phases whose work needs `engctl` whatever their playbook says (the 07b playbooks for them are written by their own spec)
 ENGCTL_PHASES = ("options", "price")
+ENGCTL_BLOCKED_PROFILES = ("room", "crm", "drafting")      # the profiles whose Codex wall starts inside a piece or room (no machinery read)
 
 
 def tool_note(wall):
-    """What a Codex session is told about the commands its profile lists for Claude: `engctl` is among them and cannot run here."""
-    names = sorted({os.path.basename(p) for p in wall.allow_commands})
-    if "engctl" not in names:
+    """What a Codex session is told about `engctl`: in a room, CRM or outreach session it cannot run (KNOWN_GAPS `no-engctl-in-sandbox`).
+    Keyed on the PROFILE, not on the policy's `commands` list: since CR-23 only the room lists commands for Claude, but the Codex
+    filesystem wall (which an open profile keeps) still grants a piece or room session no read of `machinery/`, so the fact holds for
+    all three (the probe `engctl-in-room` checks each of them)."""
+    if wall.profile not in ENGCTL_BLOCKED_PROFILES:
         return ""
-    return ("The `engctl` commands this profile lists for Claude (new-id, validate, digest, quote-hash, page) cannot run in a Codex "
+    return ("The `engctl` commands (new-id, validate, digest, quote-hash, page) cannot run in a Codex "
             "session: the profile grants no machinery and keeps the machine-written folders read-only, so they answer `Operation not "
             "permitted`. Do not try them or work around it; say which id or validation you needed and the person runs it.")
 

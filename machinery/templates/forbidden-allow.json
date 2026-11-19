@@ -1,6 +1,14 @@
 {
  "allow": [
   {
+   "path": ".agents/skills/attack/SKILL.md",
+   "sha256": "bb729ad94288ece8d93abd37ca7d3d8025e5a6180a22118c58793d0b918d93c3"
+  },
+  {
+   "path": ".agents/skills/attack/agents/openai.yaml",
+   "sha256": "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94"
+  },
+  {
    "path": ".agents/skills/draft/SKILL.md",
    "sha256": "15753b4f51df530170acd4117f961316fb0418c036f4b03c1f106a10113ed7be"
   },
@@ -37,6 +45,14 @@
    "sha256": "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94"
   },
   {
+   "path": ".agents/skills/package/SKILL.md",
+   "sha256": "3498a8192d593299dcd89093bd9aad28d1acdf1a1ef2d28b2c51072a951431b7"
+  },
+  {
+   "path": ".agents/skills/package/agents/openai.yaml",
+   "sha256": "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94"
+  },
+  {
    "path": ".agents/skills/price/SKILL.md",
    "sha256": "e8d04e5b883d380c9cb22fa7ad8d41d4719e22d4b5ea8f6a1dd844ca91427afd"
   },
@@ -47,6 +63,10 @@
   {
    "path": ".agents/skills/router/SKILL.md",
    "sha256": "c6f86c51379ebc6de089a3b54eeff9c1c38041ffcd42f0809db6352711915475"
+  },
+  {
+   "path": ".claude/skills/attack/SKILL.md",
+   "sha256": "6233d82ece8c2a5289ec8541bccdfb77a70c051203db7582ab890ddd824ff71a"
   },
   {
    "path": ".claude/skills/draft/SKILL.md",
@@ -69,6 +89,10 @@
    "sha256": "2f9e5c0c16f82293fd144787b27cbf05550d81d8c2c5681772655260cc23323c"
   },
   {
+   "path": ".claude/skills/package/SKILL.md",
+   "sha256": "084eb94ab755d63d0ab1a24d685287c1aec987e21c8d419fe772ee4d50c8409f"
+  },
+  {
    "path": ".claude/skills/price/SKILL.md",
    "sha256": "e17a73a1b1ca9ff94a297732e324e9bbecb4de51fc9bf2c4d3843226e1d02463"
   },
@@ -78,15 +102,15 @@
   },
   {
    "path": "AGENTS.md",
-   "sha256": "2cd47592e42a884392a5b673a54a96bdcd1608bfee0b1a26505f893a36d0dc0c"
+   "sha256": "282c60d77051bd2432d7ace6d2351401a462fb145a5ca0324c710ba9873c363a"
   },
   {
    "path": "AGENTS.md",
-   "sha256": "d836b841c599037e2b0dc0b13e3972dc08cdaeef1f8e28dc8a266bc30306551d"
+   "sha256": "7f61709c6ba7d23a5c64f7ec753144c87a739678a5e21e0559ac6e054fc45bc4"
   },
   {
    "path": "AGENTS.md",
-   "sha256": "e974fbe213f9f775ba63227280ee6a8d17979502e563baab8f2809ca6baaed86"
+   "sha256": "be262ed4781a39c50f29064517dfc03adb1e37cc9d5c9c90551576a3b668fb23"
   },
   {
    "path": "CLAUDE.md",
@@ -95,6 +119,11 @@
   {
    "path": ".claude/settings.json",
    "sha256": "8e8156c6cdf0baee0eded500ac629e2574f77f4ef55fb9bd2c2477b6cedfa92e",
+   "in": "room"
+  },
+  {
+   "path": ".claude/skills/attack/SKILL.md",
+   "sha256": "6233d82ece8c2a5289ec8541bccdfb77a70c051203db7582ab890ddd824ff71a",
    "in": "room"
   },
   {
@@ -108,8 +137,23 @@
    "in": "room"
   },
   {
+   "path": ".claude/skills/package/SKILL.md",
+   "sha256": "084eb94ab755d63d0ab1a24d685287c1aec987e21c8d419fe772ee4d50c8409f",
+   "in": "room"
+  },
+  {
    "path": ".claude/skills/price/SKILL.md",
    "sha256": "e17a73a1b1ca9ff94a297732e324e9bbecb4de51fc9bf2c4d3843226e1d02463",
+   "in": "room"
+  },
+  {
+   "path": "AGENTS.md",
+   "sha256": "db03043611da6f65719f60362ec8cfd31b33e0396bb71f6a30b2788bab816816",
+   "in": "room"
+  },
+  {
+   "path": "CLAUDE.md",
+   "sha256": "336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49",
    "in": "room"
   }
  ]

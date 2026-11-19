@@ -114,7 +114,8 @@ def piece_dir(root, piece_id):
 
 
 def bases_for(cls, base, root):
-    """{piece id: folder} the card types of this class resolve their files under."""
+    """{piece id: folder} the card types of this class resolve their files under (only OPEN pieces: `piece_dir` never returns a
+    sealed one)."""
     if cls == "room":
         out = {"pc_clients": base}                  # CR-2: a room's index also holds the open pieces' cards (CRM, outreach)
         for pid in ("pc_business", "pc_outreach"):
@@ -130,7 +131,12 @@ def bases_for(cls, base, root):
         if crm is not None:
             out["pc_business"] = crm
         return out
-    return {}
+    out = {}                                        # free (handoff group C, D-E): the open pieces' cards live in its index too
+    for pid in ("pc_business", "pc_outreach"):
+        d = piece_dir(root, pid)
+        if d is not None:
+            out[pid] = d
+    return out
 
 
 def candidates(cwd, root):

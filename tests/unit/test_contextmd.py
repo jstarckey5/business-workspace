@@ -35,16 +35,16 @@ class GenerateTests(unittest.TestCase):
         self.assertLessEqual(len(text), contextmd.MAX_CHARS)
         self.assertLessEqual(len(text), 4500, "keep CONTEXT.md short: it is read at every root start")
 
-    def test_lists_piece_ids_from_the_registry_sorted(self):
+    def test_it_lists_no_pieces_the_piece_map_lives_in_agents_md(self):
+        """CR-25: one piece map, not two. The registry no longer shapes this file (a new piece changes AGENTS.md only)."""
         text = contextmd.generate(PIECES)
-        ids = [l.split("`")[1] for l in text.splitlines() if l.startswith("- `pc_")]
-        self.assertEqual(ids, ["pc_business", "pc_clients", "pc_outreach"])
-
-    def test_a_new_piece_is_listed_with_a_generic_line(self):
-        text = contextmd.generate(PIECES + [{"id": "pc_lab", "kind": "open", "path": "pieces/lab", "repo": "bw-lab",
-                                             "owner": "jstarckey5", "seal": False, "pending": True}])
-        line = next(l for l in text.splitlines() if "`pc_lab`" in l)
-        self.assertIn("bw-lab", line)
+        self.assertNotIn("`pc_", text)
+        self.assertNotIn("## Pieces", text)
+        self.assertIn("piece map", text)
+        self.assertIn("`AGENTS.md`", text)
+        lab = {"id": "pc_lab", "kind": "open", "path": "pieces/lab", "repo": "bw-lab", "owner": "jstarckey5", "seal": False,
+               "pending": True}
+        self.assertEqual(contextmd.generate(PIECES + [lab]), text)
 
     def test_pending_flag_and_other_state_do_not_change_the_text(self):
         flipped = [dict(p, pending=not p.get("pending", False)) for p in PIECES]
@@ -62,6 +62,14 @@ class GenerateTests(unittest.TestCase):
         self.assertEqual(contextmd.check(text, identifiers=lambda: []), [])
         for phrase in ("as of", "overdue", "behind", "unpushed"):
             self.assertNotIn(phrase, text.lower())
+
+    def test_it_frames_the_repo_as_the_whole_business_with_client_rooms_as_the_sealed_case(self):
+        text = contextmd.generate(PIECES)
+        self.assertIn("This repo is the whole business.", text)
+        self.assertIn("open working context with no wall", text)
+        self.assertIn("Client rooms (`pieces/clients/<room>`) are the one special, sealed case", text)
+        self.assertIn("Context shopping (`ctx`) is for every tab", text)
+        self.assertNotIn("the sealed repo, personal data and credentials are unreadable", text)
 
     def test_it_says_it_is_generated(self):
         self.assertIn("generated", contextmd.generate(PIECES).splitlines()[0].lower())
@@ -132,8 +140,8 @@ class FileTests(support.TempCase):
 
     def test_stale_file_is_found(self):
         contextmd.write(self.root)
-        brainfix.put_json(self.root / "registry" / "pieces.yaml", PIECES + [
-            {"id": "pc_lab", "kind": "open", "path": "pieces/lab", "repo": "bw-lab", "owner": "jstarckey5", "seal": False, "pending": True}])
+        with (self.root / "CONTEXT.md").open("a") as f:
+            f.write("\nA line a person added by hand.\n")
         got = contextmd.check_file(self.root, identifiers=lambda: [])
         self.assertEqual([i.code for i in got], ["context-md"])
         self.assertIn("stale", got[0].message)
@@ -170,7 +178,7 @@ class FileTests(support.TempCase):
 
 
 class RealContextTests(unittest.TestCase):
-    """The committed CONTEXT.md is exactly what the generator makes from the committed registry."""
+    """The committed CONTEXT.md is exactly what the generator makes (fixed text; the registry does not shape it)."""
 
     def test_committed_file_equals_the_generator_output(self):
         pcs = json.loads((support.ROOT / "registry" / "pieces.yaml").read_text())

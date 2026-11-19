@@ -146,9 +146,9 @@ class ModeTests(Case):
         self.assertEqual(r.returncode, 0, r.stderr)
         ls = parse_lines(r.stdout)[1:]
         self.assertTrue(any(l["item"] and l["item"].startswith("ln_") for l in ls))
-        self.assertEqual(sum(1 for l in ls if l["unfilled"]), 2)
-        for k in ("a", "contact"):
-            self.assertNotIn(self.w.canary[k], r.stdout)
+        self.assertEqual(sum(1 for l in ls if l["unfilled"]), 1)             # the requirement (a room's) is not in the open universe
+        self.assertNotIn(self.w.canary["a"], r.stdout)
+        self.assertIn(self.w.canary["contact"], r.stdout)                    # group C (D-E): the CRM is open work, in the free universe
 
     def test_a_subfolder_of_a_room_uses_the_room_and_an_unrelated_folder_uses_free(self):
         sub = self.w.room_a / "records" / "tasks"
@@ -165,8 +165,8 @@ class ModeTests(Case):
 class UniformAnswerTests(Case):
     def test_a_guessed_sealed_crm_or_unknown_id_gets_one_identical_answer(self):
         outs = {}
-        guesses = {"unknown": "rq_beefbeef", "other_room": "rq_00000001", "crm": "ct_00000001", "claim": "cl_00000001"}
-        # from the FREE session: every one of those is outside its universe
+        guesses = {"unknown": "rq_beefbeef", "other_room": "rq_00000001"}
+        # from the FREE session: both are outside its universe (the CRM and outreach cards are open work now, group C)
         for name, gid in guesses.items():
             r = self.ctx("fetch", gid, cwd=self.w.root)
             self.assertEqual(r.returncode, 3, name)
@@ -289,6 +289,7 @@ class FailClosedTests(Case):
         idx = self.w.room_a / ".derived" / "ctx-room.json"
         data = json.loads(idx.read_text())
         base = next(c for c in data["cards"] if c["sealed"])
+        data["cards"] = [c for c in data["cards"] if c["id"] != "ct_00000001"]      # a duplicate id would refuse the whole index
         data["cards"] += [dict(base, id="ct_00000001", atomic="contact", piece="pc_business", tags=["contact"]),   # the CRM's id
                           dict(base, id="ct_00000009", atomic="requirement", piece="pc_clients"),                  # prefix and type disagree
                           dict(base, id="zz_00000001", atomic="invented", piece="pc_clients")]                     # no such type

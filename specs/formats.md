@@ -270,3 +270,31 @@ falsification: [{claim_id: op_51d4a2f9, attempt: "...", result: "..."}]
 ```
 Two options differ only if they differ on three or more non-brand dimensions. `pricing/pr_*.json` entries (the anonymous history of the format above) hold hours in quarter hours.
 **Support item and retainer** (07g, CR-15): see `specs/07g-support-loop.md`; **delivery pointer** (07f, CR-14): see `specs/07f-implement.md`.
+
+## Spec 07c: the package, the attack, the signatures, the client message
+```yaml
+# records/packages/pk_*.json: the SOURCE of the short proposal (the playbook writes it; eng close renders deliverables/package/proposal.md and .html)
+id: pk_5c0e91aa
+created: 2026-11-21
+revision: 1
+recommendation: rc_9d2f1b07            # the newest recommendation; recommendation_revision must equal its revision
+recommendation_revision: 1
+built_from: {requirements_digest: "sha256:...", options_digest: "sha256:...", cost_digest: "sha256:..."}   # engctl digest requirements|options|costs
+summary: "We recommend ready-made tools only."             # plain words, no figure
+facts: [{text: "The vendor publishes a flat monthly price.", refs: [sc_3a91c0de]}]    # record-id tokens; a claim backs a sentence only at class A
+judgements: [{text: "We think this is the simplest way to meet the need."}]       # rendered under "Our judgement"
+rank_why: {text: "...", requirements: [rq_01c4d7e2]}       # required when the recommendation is not the cheapest on the likely first-year figure
+retainer: {cost_line: cx_77aa10c3, includes: ["Fixes to what we built"], exit_note: "Either side may end it with notice."}   # terms as data; the fee is that cost line's
+declared_lenses: [best-case-for-the-other-side]; lens_answers: [...]; falsification: [...]   # the author's reasoning: never reviewed, not in the attack digest
+# there is NO field for a class, a total or the conflict-of-interest block: all are derived
+# records/internal-calls/ic_*.json: a disagreement between the developers
+topic: "Which option do we recommend"; needed_by: 2026-11-25; blocks_build: true
+positions: [{person: jacob, stance: for, reason: "..."}, {person: jake, stance: against, reason: "..."}]
+outcome: {decided_by: jacob, decision: "go ahead", dissent: overridden}   # none | acknowledged | overridden; an outcome NEVER replaces the second signature
+# a package signature: an approval (HUMAN-ACT) of kind sign, one per person, written by eng approve --pack package
+kind: sign; subject: package; inputs_digest: "sha256:..."    # the bind digest: sent files + requirements + options + cost lines + claims and their derived class + client inputs
+# the attack: a run (HUMAN-ACT, verb runner) per reviewer, gate G6A, subject the role, inputs_digest the attack digest, tokens {input, output}
+# a finding (records/findings/fd_*.json) carries reviewer, severity (blocker|major|minor|nit), category, evidence, evidence_id, attack_digest
+# a client message sent: records/sent/st_*.json (HUMAN-ACT, eng approve --sent ms_...): kind client-message, message ms_..., date, inputs_digest = the sha256 of the body
+# the client's approval email: an intake record of kind client-approval (eng intake --client-approval <file>); never a new input, never a decision
+```

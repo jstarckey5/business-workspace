@@ -100,8 +100,9 @@ def cmd_digest(argv, root):
         print(optionsmodel.options_digest(recs["option"]) if argv == ["options"] else optionsmodel.cost_digest(recs["cost-line"]))
         return 0
     if argv == ["inputs"]:
+        from . import roomgates
         recs = records.load_all(base, "room")[0]["intake"]
-        print(json.dumps(sorted(i for i, r in recs.items() if "stored_as" in r and r["kind"] != "snapshot")))
+        print(json.dumps(sorted(i for i, r in recs.items() if "stored_as" in r and r["kind"] not in roomgates.NOT_CLIENT_INPUT)))
         return 0
     print(records.requirements_digest(base))
     return 0

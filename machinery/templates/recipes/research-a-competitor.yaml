@@ -1,0 +1,14 @@
+{
+  "id": "research-a-competitor",
+  "piece": "pc_brain",
+  "task_class": "research-competitor",
+  "time_class": "deep",
+  "triggers": ["competitor", "competitors", "competitive", "rival", "rivals"],
+  "needs": [
+    {"need": "Organisation records for the competitor (flag if none are filed)", "type": "organisation", "tags": [], "required": true},
+    {"need": "Sourced claims about the competitor (flag any claim without a source)", "type": "claim", "tags": [], "required": true},
+    {"need": "Interactions or lost deals involving them (flag if none)", "type": "interaction", "tags": [], "required": false},
+    {"need": "The best-case-for-the-other-side lens (flag if missing)", "type": "lens", "tags": ["best-case-for-the-other-side"], "required": false},
+    {"need": "Facts on file about the market (flag any that have expired)", "type": "fact", "tags": [], "required": false}
+  ]
+}
