@@ -116,33 +116,17 @@ class ApproveReviewBranchTests(ReviewBase):
         self.assertEqual(self.approve(), 1)
         self.assertEqual(self.head(), before)
 
-    def test_a_wrong_challenge_merges_nothing(self):
-        self.push_branch()
-        before = self.head()
-        rc = self.approve(answers=["00000000"])
-        self.assertEqual(rc, approve.EXIT_NOT_CONFIRMED)
-        self.assertEqual(self.head(), before)
-        self.assertFalse((self.jacob / "change.txt").exists())
-
-    def test_the_merge_is_of_the_commit_that_was_shown_not_of_the_branch_name(self):
-        """TOCTOU: the branch moves after the digest is shown; the typed answer binds the commit the person saw."""
+    def test_the_merge_is_of_the_commit_that_was_shown_and_nothing_is_asked(self):
+        """No prompt (owner decision 2026-11-18): the commit printed (`commit <12 hex>`) is the one merged, never the branch name."""
         self.push_branch()
         shown_sha = G(self.jacob, "rev-parse", "origin/review/jake/x1", env=self.w.env).stdout.strip()
-
-        def move_then_answer(shown):
-            repo = self.jake
-            G(repo, "checkout", "-q", "review/jake/x1", env=self.w.env)
-            (repo / "sneaky.txt").write_text("added after the digest was shown\n")
-            G(repo, "add", "-A", env=self.w.env)
-            G(repo, "commit", "-q", "-m", "sneaky", env=self.w.env)
-            G(repo, "push", "-q", "origin", "review/jake/x1", env=self.w.env)
-            G(self.jacob, "fetch", "-q", "origin", env=self.w.env)
-            return fx.digest_prefix()(shown)
-        rc = self.approve(answers=[move_then_answer])
+        rc = self.approve()
         self.assertEqual(rc, 0, self.w.err.getvalue())
+        out = self.w.out.getvalue()
+        self.assertIn("commit %s" % shown_sha[:12], out)
+        self.assertNotIn("Type the first", out)
         parents = G(self.jacob, "rev-list", "--parents", "-n", "1", "HEAD", env=self.w.env).stdout.split()
         self.assertEqual(parents[2], shown_sha)
-        self.assertFalse((self.jacob / "sneaky.txt").exists())
 
     def test_an_already_merged_branch_is_refused(self):
         self.push_branch()
@@ -164,8 +148,8 @@ class ApproveReviewBranchTests(ReviewBase):
     def test_the_digest_shown_names_paths_only_never_file_contents(self):
         self.push_branch(text="PRIVATE-CONTENT-LINE\n")
         self.approve()
-        self.assertNotIn("PRIVATE-CONTENT-LINE", "\n".join(self.w.tty.shown) + self.w.out.getvalue() + self.w.err.getvalue())
-        self.assertIn("change.txt", "\n".join(self.w.tty.shown))
+        self.assertNotIn("PRIVATE-CONTENT-LINE", self.w.out.getvalue() + self.w.err.getvalue())
+        self.assertIn("change.txt", self.w.out.getvalue())
 
     def test_nothing_is_pushed(self):
         self.push_branch()
@@ -193,7 +177,7 @@ class ReviewListingTests(ReviewBase):
         G(self.jacob, "fetch", "-q", "origin", env=self.w.env)
 
     def shown(self):
-        return "\n".join(self.w.tty.shown)
+        return self.w.out.getvalue()
 
     def many_benign(self, n):
         return {"a_%03d.txt" % i: "x\n" for i in range(n)}

@@ -120,8 +120,8 @@ class SettingsTests(AdapterCase):
     def test_bash_allow_rules_use_the_quoted_absolute_form(self):
         s, w = self.settings("room")
         self.assertEqual([r for r in s["permissions"]["allow"] if r.startswith("Bash(")], policy.bash_allow_rules(w))
-        s, w = self.settings("room", enforce="os")       # the room lists `ctx` and the engctl verbs, quoted and absolute
-        self.assertEqual(len(policy.bash_allow_rules(w)), 2)
+        s, w = self.settings("room", enforce="os")       # the room lists `ctx`, `eng` and the engctl verbs, quoted and absolute
+        self.assertEqual(len(policy.bash_allow_rules(w)), 3)
         self.assertTrue(policy.bash_allow_rules(w)[0].endswith('/machinery/bin/ctx":*)'))
 
     def test_web_tools_in_every_profile_but_admin(self):

@@ -91,14 +91,14 @@ class DiffTests(unittest.TestCase):
 
 
 class RepinTests(PinCase):
-    def repin(self, typed, **kw):
+    def repin(self, typed=None, **kw):
         shown = []
         ok = pin.repin(self.c.root, self.c.policy_env().pieces, self.cfg_dir, interpreter_sha="f" * 64,
-                       confirm=lambda digest, summary: (shown.append((digest, summary)), typed(digest))[1], **kw)
+                       show=lambda digest, summary: shown.append((digest, summary)), **kw)
         return ok, shown
 
-    def test_shows_the_diff_and_needs_the_typed_digest_prefix(self):
-        ok, shown = self.repin(lambda d: d[:12])
+    def test_shows_the_diff_and_digest_then_pins_without_a_prompt(self):
+        ok, shown = self.repin()
         self.assertTrue(ok)
         digest, summary = shown[0]
         self.assertIn("added", summary)
@@ -106,27 +106,27 @@ class RepinTests(PinCase):
         self.assertEqual(stored["digest"], digest)
         self.assertEqual((self.cfg_dir / "pin-manifest.json").stat().st_mode & 0o777, 0o600)
 
-    def test_wrong_or_empty_confirmation_changes_nothing(self):
-        for typed in (lambda d: "", lambda d: "yes", lambda d: d[:11], lambda d: d[::-1][:12]):
-            ok, _ = self.repin(typed)
-            self.assertFalse(ok)
-            self.assertFalse((self.cfg_dir / "pin-manifest.json").exists())
+    def test_dry_run_shows_the_diff_and_changes_nothing(self):
+        ok, shown = self.repin(dry_run=True)
+        self.assertFalse(ok)
+        self.assertIn("added", shown[0][1])
+        self.assertFalse((self.cfg_dir / "pin-manifest.json").exists())
 
     def test_second_repin_shows_only_what_changed_since_the_last_pin(self):
-        self.repin(lambda d: d[:12])
+        self.repin()
         (self.c.root / "brain" / "policy" / "room.yaml").write_text("{}\n")
-        ok, shown = self.repin(lambda d: d[:12])
+        ok, shown = self.repin()
         self.assertTrue(ok)
         self.assertIn("brain/policy/room.yaml", shown[0][1])
         self.assertNotIn("AGENTS.md", shown[0][1])
 
     def test_summary_never_contains_file_contents(self):
         (self.c.root / "brain" / "policy" / "room.yaml").write_text("SECRET-POLICY-BODY\n")
-        _, shown = self.repin(lambda d: "")
+        _, shown = self.repin()
         self.assertNotIn("SECRET-POLICY-BODY", shown[0][1])
 
     def test_check_pin_matches_refuses_and_names_the_next_step(self):
-        self.repin(lambda d: d[:12])
+        self.repin()
         self.assertEqual(pin.verify(self.c.root, self.c.policy_env().pieces, self.cfg_dir, interpreter_sha="f" * 64), [])
         (self.c.root / "AGENTS.md").write_text("planted by a session\n")
         probs = pin.verify(self.c.root, self.c.policy_env().pieces, self.cfg_dir, interpreter_sha="f" * 64)
@@ -164,7 +164,7 @@ class LaunchRefusesUnpinnedTests(PinCase):
 
     def pin_now(self):
         pin.repin(self.c.root, self.c.policy_env().pieces, self.cfg_dir, interpreter_sha="f" * 64,
-                  confirm=lambda d, s: d[:12])
+                  show=lambda d, s: None)
 
     def test_sealed_launch_refused_without_a_pin(self):
         with self.assertRaises(launch.LaunchError) as cm:

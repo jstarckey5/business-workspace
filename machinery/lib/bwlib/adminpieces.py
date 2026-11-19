@@ -1,11 +1,12 @@
-"""`eng admin new-piece | split-piece | retire-piece` (spec 06): terminal-only; the same guard as `eng approve`."""
+"""`eng admin new-piece | split-piece | retire-piece` (spec 06): an agent session may run them on the owner's instruction. The act
+goes outward (a GitHub repo, a retirement), so it needs an explicit `--yes` flag; without it the verb prints what it would do and stops."""
 import sys
 
-from . import approve, newpiece, paths
+from . import newpiece, paths
 
 TASKS = ("new-piece", "split-piece", "retire-piece")
-USAGE = ("usage: eng admin new-piece <name> --kind open|sealed --purpose \"<one line>\"\n"
-         "       eng admin split-piece <rm_id>\n       eng admin retire-piece <pc_id>")
+USAGE = ("usage: eng admin new-piece <name> --kind open|sealed --purpose \"<one line>\" --yes\n"
+         "       eng admin split-piece <rm_id> --yes\n       eng admin retire-piece <pc_id> --yes")
 
 
 def parse_new(args):
@@ -27,14 +28,12 @@ def parse_new(args):
 
 
 def run(argv, deps=None, services=None):
-    deps = deps or approve.default_deps()
-    code = approve._guard(deps)
-    if code is not None:
-        return code
     task, rest = argv[0], argv[1:]
+    yes = "--yes" in rest
+    rest = [a for a in rest if a != "--yes"]
     root = paths.tool_root()
     try:
-        svc = services or newpiece.default_services(root, paths.config_dir(), paths.state_dir())
+        svc = services or newpiece.default_services(root, paths.config_dir(), paths.state_dir(), yes=yes)
         if task == "new-piece":
             name, kind, purpose = parse_new(rest)
             r = newpiece.create(root, name, kind, svc, purpose)

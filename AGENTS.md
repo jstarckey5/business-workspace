@@ -45,7 +45,7 @@ Only read-only root skills are model-invocable; playbooks and every action-takin
 - package (explicit-only, clients rooms): the short proposal both developers sign, written as sourced sentences a script renders; the operator starts it.
 - attack (explicit-only, clients rooms): triage the independent review of the package and fix what it found; the operator starts it.
 - draft (explicit-only): a sourced email to a CRM contact for a person to read and send; every personal claim cites a filed page.
-- new-piece (explicit-only): ask what a new piece is for, then hand the operator the terminal command (`eng admin new-piece`).
+- new-piece (explicit-only): ask what a new piece is for, then run `eng admin new-piece` once the operator agrees.
 
 ## Output rules
 - Lead with the answer; give reasons only when they change a decision.

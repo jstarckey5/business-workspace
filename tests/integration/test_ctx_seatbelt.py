@@ -215,16 +215,16 @@ class WallProbeTests(support.TempCase):
                     self.assertNotIn("Bash(%s:*)" % name, s["permissions"]["deny"], (profile, name))
             self.assertIn(s["sandbox"]["autoAllowBashIfSandboxed"], (profile != "room",))
 
-    def test_only_the_quoted_absolute_ctx_and_engctl_are_ever_allowed_in_the_room_and_no_eng_form_anywhere(self):
+    def test_only_the_quoted_absolute_ctx_eng_and_engctl_are_ever_allowed_in_the_room_and_never_eng_approve(self):
         for profile, room in (("room", ctxfix.ROOM_A),):               # CR-23: an open profile has no allow list to check
             w, s = self.settings(profile, room)
             allow = [r for r in s["permissions"]["allow"] if r.startswith("Bash(")]
             self.assertIn('Bash("%s":*)' % (w.root / "machinery" / "bin" / "ctx"), allow, profile)
             wanted = {c.split(" ")[0] for c in policy.load_profile(w.root, profile)["commands"]}
-            self.assertLessEqual(wanted, {"ctx", "engctl"}, profile)                # the policy lists nothing else
+            self.assertLessEqual(wanted, {"ctx", "eng", "engctl"}, profile)         # the policy lists nothing else (eng: owner decision 2026-11-18)
             self.assertEqual(sorted(allow), sorted('Bash("%s":*)' % (w.root / "machinery" / "bin" / b) for b in wanted), profile)
             for rule in allow:
-                self.assertNotRegex(rule, r"/eng(-approve)?\"", (profile, rule))
+                self.assertNotRegex(rule, r"/eng-approve\"", (profile, rule))
 
     def test_a_free_session_under_the_real_sandbox_gets_a_usage_error_for_every_eng_verb_through_ctx(self):
         w = self.world

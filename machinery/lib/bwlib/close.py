@@ -31,8 +31,8 @@ GIT_FALLBACK = "/usr/bin/git"
 TRAP_MAX = 240
 DELEGATE_MAX = 200
 AWAY_MAX_DAYS = 60
-USAGE = ('usage: eng close [--to <folder>] [--checkpoint | --for-review] [--trap "<line>"] '
-         '[--away <YYYY-MM-DD> [--delegate "<what may be delegated>"]]')
+USAGE = ('usage: eng close [--to <folder>] [--checkpoint | --for-review] [--did "<line>"] [--next "<line>"] '
+         '[--dont-touch "<line>"] [--trap "<line>"] [--away <YYYY-MM-DD> [--delegate "<what may be delegated>"]]')
 QUESTIONS = ("1 of 3. What happened this session (one line)? ",
              "2 of 3. What is next (one line)? ",
              "3 of 3. What should the other person not touch (one line)? ")
@@ -126,6 +126,9 @@ class Opts:
     trap: Optional[str] = None
     away: Optional[str] = None
     delegate: Optional[str] = None
+    did: Optional[str] = None            # the three handoff lines (an agent passes them; a person at a terminal may be asked instead)
+    next: Optional[str] = None
+    dont_touch: Optional[str] = None
 
 
 def parse(argv):
@@ -135,13 +138,15 @@ def parse(argv):
         if a in ("--checkpoint", "--for-review"):
             setattr(o, a[2:].replace("-", "_"), True)
             i += 1
-        elif a in ("--to", "--trap", "--away", "--delegate"):
-            if i + 1 >= len(argv) or getattr(o, a[2:]) is not None:
+        elif a in ("--to", "--trap", "--away", "--delegate", "--did", "--next", "--dont-touch"):
+            if i + 1 >= len(argv) or getattr(o, a[2:].replace("-", "_")) is not None:
                 raise UsageError("%s needs exactly one value" % a)
-            setattr(o, a[2:], argv[i + 1])
+            setattr(o, a[2:].replace("-", "_"), argv[i + 1])
             i += 2
         else:
             raise UsageError("unknown argument")
+    if o.checkpoint and (o.did is not None or o.next is not None or o.dont_touch is not None):
+        raise UsageError("--checkpoint writes no handoff, so it takes no --did, --next or --dont-touch")
     if o.checkpoint and (o.for_review or o.away is not None):
         raise UsageError("--checkpoint is the quick push of unfinished work: it takes no --for-review or --away")
     if o.delegate is not None and o.away is None:
@@ -245,20 +250,28 @@ def _run(o, deps):
         problems = [] if o.checkpoint else checks.integrity_problems(target, info.kind, ids, git=deps.git_path())
         lines = []
         if not o.checkpoint:
+            given = [o.did, o.next, o.dont_touch]
             try:
-                tty = deps.open_tty()
-            except terminal.TerminalError as e:
-                raise Refusal("%s Next: run eng close in a terminal window, or `eng close --checkpoint` to push unfinished "
-                              "work to wip without questions" % e, EXIT_NO_TTY) from None
-            try:
-                for q, name in zip(QUESTIONS, LINE_NAMES):
-                    lines.append(handoff.clean_line(tty.ask(q), name))
-            except terminal.TerminalError as e:
-                raise Refusal("%s Next: run eng close again" % e, EXIT_NO_TTY) from None
+                lines = [handoff.clean_line(g, n) if g is not None else None for g, n in zip(given, LINE_NAMES)]
             except handoff.HandoffError as e:
-                raise UsageError("%s. Next: run eng close again and type one plain line for each question" % e) from None
-            finally:
-                tty.close()
+                raise UsageError("%s. Next: run eng close again with one plain line for each of --did, --next and --dont-touch" % e) from None
+            if None in lines:       # a person at a terminal may still be asked for the missing ones; an agent passes the flags
+                try:
+                    tty = deps.open_tty()
+                except terminal.TerminalError:
+                    raise Refusal("the three handoff lines are missing. Next: run eng close again with --did \"<what happened>\" "
+                                  "--next \"<what is next>\" --dont-touch \"<what the other person should not touch>\" "
+                                  "(or --checkpoint to push unfinished work to wip)", EXIT_USAGE) from None
+                try:
+                    for i, (q, name) in enumerate(zip(QUESTIONS, LINE_NAMES)):
+                        if lines[i] is None:
+                            lines[i] = handoff.clean_line(tty.ask(q), name)
+                except terminal.TerminalError as e:
+                    raise Refusal("%s Next: run eng close again" % e, EXIT_NO_TTY) from None
+                except handoff.HandoffError as e:
+                    raise UsageError("%s. Next: run eng close again and type one plain line for each question" % e) from None
+                finally:
+                    tty.close()
         head = _git(deps, repo, "rev-parse", "HEAD").stdout.strip()
         if not o.checkpoint:
             facts = handoff.facts_for(target, head=head, branch=branch, people_ids=ids, unclosed=len(mine), away=away,

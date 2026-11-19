@@ -55,12 +55,7 @@ class RecordingTests(MsgCase):
         self.assertEqual(len(self.records()), 1)
         self.assertEqual(self.records()[0]["provenance"]["person"], "jake")
         self.assertEqual(self.w.records("approval"), [])
-        self.assertEqual(self.w.tty.answers, [])                     # exactly one answer was consumed
-
-    def test_a_wrong_code_records_nothing(self):
-        self.body("Thank you.\n")
-        self.assertEqual(self.sent(answers=["nope"]), approve.EXIT_NOT_CONFIRMED)
-        self.assertEqual(self.records(), [])
+        self.assertNotIn("Type the first", self.w.out.getvalue())   # no prompt at all (owner decision 2026-11-18)
 
     def test_the_same_body_cannot_be_recorded_twice(self):
         self.body("Thank you.\n")
@@ -76,15 +71,6 @@ class RecordingTests(MsgCase):
         self.assertEqual(self.sent(), 0)
         self.assertEqual(len(self.records()), 2)
 
-    def test_a_body_that_changes_while_the_person_confirms_records_nothing(self):
-        p = self.body("Thank you.\n")
-
-        def edit(shown):
-            p.write_text("A different message.\n")
-            return fx.digest_prefix()(shown)
-        self.assertEqual(self.sent(answers=[edit]), 1)
-        self.assertEqual(self.records(), [])
-        self.assertIn("changed", self.w.err.getvalue())
 
 
 class RefusalTests(MsgCase):
@@ -93,7 +79,7 @@ class RefusalTests(MsgCase):
         rc = self.sent()
         self.assertEqual(rc, 1, self.w.err.getvalue())
         self.assertEqual(self.records(), [])
-        self.assertEqual(self.w.tty.shown, [])                      # refused BEFORE the person was asked anything
+        self.assertNotIn("Digest:", self.w.out.getvalue())          # refused BEFORE anything was shown for recording
         self.assertIn("Next:", self.w.err.getvalue())
         if why:
             self.assertIn(why, self.w.err.getvalue())

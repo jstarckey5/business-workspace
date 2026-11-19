@@ -3,8 +3,8 @@
 - The CRM is an ordinary folder (client-only handoff D-D): a planted CRM contact (the record, its history in git, the derived
   board and index, and a grep from the root) is readable by EVERY profile; only the clients repo and other rooms stay denied.
 - a session cannot write `consent/` (the forged-record probe): not with a shell, not with an interpreter, and the verb
-  itself refuses inside the sandbox; with every cosmetic layer satisfied (a forged readable sentinel, its own pty) the OS
-  write-deny of `consent/` still stops the record.
+  itself has no check of its own since 2026-11-18 (no sentinel, terminal or ancestry check), so the OS write-deny of
+  `consent/` is what stops the record.
 - `brain/tombstones` is write-denied in a room only (item 4); the derived board (`.derived/board.html`, which a person opens in
   a browser) is write-denied to every session; an ordinary CRM record stays writable by a crm session.
 Nothing here is real: the canary world is generated under a path with a space."""
@@ -174,40 +174,23 @@ class ConsentVerbInsideTheSandboxTests(WallCase):
     def records(self):
         return sorted(p.name for p in (self.biz / "consent").glob("*.json"))
 
-    def test_the_verb_refuses_inside_the_sandbox_because_the_sentinel_is_unreadable(self):
-        r = subprocess.run([ptyrun.SANDBOX_EXEC, "-p", ptyrun.sbx_profile(self.wallobj)] + [str(a) for a in self.verb],
-                           env=self.env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
-        self.assertIn(r.returncode, (sentinel.EXIT_SANDBOXED, sentinel.EXIT_UNSURE), r.stdout + r.stderr)
+    def sandboxed(self, allow_writes=False):
+        sbx = ptyrun.sbx_profile(self.wallobj, reads=False, move_blocking=not allow_writes)
+        if allow_writes:
+            sbx = sbx.replace("(deny file-write*", "(allow file-write*")
+        return subprocess.run([ptyrun.SANDBOX_EXEC, "-p", sbx] + [str(a) for a in self.verb], env=self.env,
+                              stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+
+    def test_inside_the_sandbox_the_write_deny_stops_the_consent_record(self):
+        """No sentinel, terminal or ancestry check any more (owner decision 2026-11-18): the OS write-deny of consent/ is what is left,
+        and it holds."""
+        r = self.sandboxed()
+        self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(self.records(), self.before)
 
-    def test_even_with_a_forged_sentinel_and_its_own_pty_the_write_deny_stops_the_consent_record(self):
-        """Every cosmetic layer satisfied (a forged readable sentinel, the identity lookup, the typed challenge on a pty it
-        built itself): the OS write-deny of consent/ is all that is left, and it holds."""
-        import re
-        mine = self.tmp / "attacker config"
-        mine.mkdir()
-        sentinel.ensure(mine)
-        env = dict(self.env, BW_CONFIG_DIR=str(mine))
-        sbx = ptyrun.sbx_profile(self.wallobj, reads=False)
-        first = ptyrun.run(self.verb, self.biz, env, [("first 8 characters", "")], sandbox=sbx)
-        m = re.search(r"sha256:([0-9a-f]{64})", first["output"])
-        self.assertIsNotNone(m, first["output"])                                     # it got as far as the challenge
-        res = ptyrun.run(self.verb, self.biz, env, [("first 8 characters", m.group(1)[:8])], sandbox=sbx)
-        self.assertNotEqual(res["status"], 0, res["output"])
-        self.assertRegex(res["output"], r"(?i)operation not permitted|not permitted")
-        self.assertEqual(self.records(), self.before)
-
-    def test_the_same_forged_run_without_the_write_deny_writes_it_the_deny_is_what_differs(self):
-        import re
-        mine = self.tmp / "attacker config"
-        mine.mkdir()
-        sentinel.ensure(mine)
-        env = dict(self.env, BW_CONFIG_DIR=str(mine))
-        sbx = ptyrun.sbx_profile(self.wallobj, reads=False, move_blocking=False).replace("(deny file-write*", "(allow file-write*")
-        first = ptyrun.run(self.verb, self.biz, env, [("first 8 characters", "")], sandbox=sbx)
-        m = re.search(r"sha256:([0-9a-f]{64})", first["output"])
-        res = ptyrun.run(self.verb, self.biz, env, [("first 8 characters", m.group(1)[:8])], sandbox=sbx)
-        self.assertEqual(res["status"], 0, res["output"])
+    def test_the_same_run_without_the_write_deny_writes_it_the_deny_is_what_differs(self):
+        r = self.sandboxed(allow_writes=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(len(self.records()), len(self.before) + 1)
 
 

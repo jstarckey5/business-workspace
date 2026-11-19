@@ -127,9 +127,28 @@ class RefusalTests(CloseBase):
         deps = self.w.deps()
         deps.open_tty = lambda: (_ for _ in ()).throw(terminal.TerminalError("no terminal. Next: x"))
         rc = close.run(["--to", str(self.w.room())], deps)
-        self.assertEqual(rc, 4)
+        self.assertEqual(rc, 2)
         self.assertIn("--checkpoint", self.w.err.getvalue())
+        self.assertIn("--did", self.w.err.getvalue())               # an agent passes the three lines as flags
         self.assertEqual(self.w.handoffs(), [])
+
+    def test_the_three_lines_as_flags_need_no_terminal(self):
+        from bwlib import terminal
+        deps = self.w.deps()
+        deps.open_tty = lambda: (_ for _ in ()).throw(terminal.TerminalError("no terminal. Next: x"))
+        rc = close.run(["--to", str(self.w.room()), "--did", "built the playback", "--next", "frame the options",
+                        "--dont-touch", "the plan"], deps)
+        self.assertEqual(rc, 0, self.w.err.getvalue())
+        (h,) = self.w.handoffs()
+        text = h.read_text()
+        for line in ("built the playback", "frame the options", "the plan"):
+            self.assertIn(line, text)
+
+    def test_a_missing_flag_is_asked_on_a_terminal_when_there_is_one_and_a_bad_flag_is_a_usage_error(self):
+        self.assertEqual(self.w.close(["--did", "x"], answers=("next one", "keep off")), 0, self.w.err.getvalue())
+        self.assertEqual(self.w.close(["--did", "", "--next", "b", "--dont-touch", "c"]), 2)
+        self.assertEqual(self.w.close(["--did", "a\tb", "--next", "b", "--dont-touch", "c"]), 2)
+        self.assertEqual(self.w.close(["--checkpoint", "--did", "a"]), 2)
 
     def test_a_folder_that_is_not_a_container_and_an_unknown_person_are_refused(self):
         plain = self.tmp / "plain"

@@ -16,7 +16,7 @@ Capture and frame are one step. Turn what the client gave us into numbered requi
 - `.derived/STATUS.md`: read it first, and again after any compaction; then the last handoff tip named in your context file.
 - Filed inputs: `inputs/in_<id>.<ext>` (confirmed text only: a PDF or an image is never read directly) and `inputs/diagrams/in_<id>.md` (a node and edge list). Read one file at a time with the Read tool and say which you did not read.
 - The records already in `records/`.
-- Never write `inputs/`, `records/approvals` or `records/runs`: only a terminal command creates those. Something the client sent after the last frame is a new input: say so and frame again.
+- Never write `inputs/`, `records/approvals` or `records/runs`: only an `eng` verb creates those (never write them by hand). Something the client sent after the last frame is a new input: say so and frame again.
 
 ## Procedure
 1. Read STATUS.md and every input. Note the person ids STATUS.md lists: those are the only assignees.

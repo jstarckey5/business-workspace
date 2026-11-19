@@ -128,7 +128,7 @@ The client-only-security work (handoff `docs/handoff-client-only-security.md`) i
 | `T13b` | built | `tests/unit/test_verifier.py::RunPagesTests`, `tests/unit/test_optionsgates.py` | built and merged in PR #68; owner 07b |
 | `T14a` | built | `tests/integration/test_open.py::SyncTests`, `tests/integration/test_close.py` | a local bare remote only |
 | `T14b` | built | `tests/unit/test_deletion_drill.py::DeletionDrill` | built and merged in PR #69; owner 11; a drill on synthetic clones that follows the delete-room runbook with real git, not a verb |
-| `T15` basics | built | `tests/unit/test_approve_forms.py`, `tests/unit/test_approve_guard.py`, `tests/integration/test_approve_review_branch.py`, `tests/integration/test_close.py` | the terminal challenge on a real tty is owner-run (`docs/checklists/04b.md`) |
+| `T15` basics | built | `tests/unit/test_approve_forms.py`, `tests/unit/test_approve_noterm.py`, `tests/integration/test_approve_review_branch.py`, `tests/integration/test_close.py` | the terminal challenge on a real tty is owner-run (`docs/checklists/04b.md`) |
 | `T15` two signatures (CR-12) | built | `tests/unit/test_signoff.py::TwoSignatureTests` | built and merged in PR #72; owner 07c |
 | `T16` basics | built | `tests/integration/test_close.py::TrapAndAwayTests`, `tests/unit/test_approve_forms.py::ExceptionTests` | a handoff with `--away` |
 | `T16` delegation, exception, expiry | built | `tests/unit/test_signoff.py::NoStandInTests` | built and merged in PR #72; owner 07c |
@@ -167,7 +167,7 @@ The client-only-security work (handoff `docs/handoff-client-only-security.md`) i
 | `W15a` | deferred | none | owner 10, `specs/later.md` |
 | `W15b` | deferred | none | owner 08b, `specs/later.md` |
 | `W15c` | deferred | none | owner 09b, `specs/later.md` |
-| `W16` | built | `tests/unit/test_approve_guard.py`, `tests/unit/test_policy_human_act_dirs.py`, `tests/unit/test_sentinel.py`, `tests/unit/test_author_layer.py`, `tests/unit/test_procs.py`, `tests/integration/test_w16_writedeny.py`, `tests/agent/test_w16_agent.py` | rules-tier parts are accident protection; the last two files run under `enforce: os` only; the positive path is owner-run |
+| `W16` | built | `tests/unit/test_approve_noterm.py`, `tests/unit/test_policy_human_act_dirs.py`, `tests/unit/test_sentinel.py`, `tests/unit/test_author_layer.py`, `tests/unit/test_procs.py`, `tests/integration/test_w16_writedeny.py`, `tests/agent/test_w16_agent.py` | rules-tier parts are accident protection; the last two files run under `enforce: os` only; the positive path is owner-run |
 | `W17` | built | `tests/agent/test_w17_skills_claude.py`, `tests/integration/test_codex_adapter_live.py::W17CodexTests`, `tests/unit/test_skillsgen.py` | the Codex half runs against the real binary with no model |
 | `W18` | built | `tests/unit/test_policy_generate.py::W18Tests` | |
 | `W19` | built | `tests/unit/test_rules_wall.py::BashRuleFormTests`, `tests/unit/test_rules_wall_r3.py`, `tests/agent/test_claude_wall.py::BashRuleTests` | a recursive `grep` naming no path is a recorded gap |

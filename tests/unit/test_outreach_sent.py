@@ -10,7 +10,7 @@ import json
 import os
 import unittest
 
-from bwlib import approve, clock, outreach, outreachsend, records, sentinel
+from bwlib import approve, clock, outreach, outreachsend, records
 from tests import approvefix as fx, outreachfix as of, recfix, support
 from tests.unit.test_approve_forms import load
 
@@ -97,7 +97,7 @@ class RecordedTests(SentCase):
 
     def test_the_draft_body_and_the_prospects_words_are_never_printed_by_the_verb(self):
         self.run_verb()
-        shown = self.w.out.getvalue() + self.w.err.getvalue() + "".join(self.w.tty.shown)
+        shown = self.w.out.getvalue() + self.w.err.getvalue()
         for text in ("Congratulations", "Hamburg", "Sam", "Prospect", "shipping data", of.PAGE_QUOTE):
             self.assertNotIn(text, shown)
 
@@ -189,34 +189,19 @@ class BlockedTests(SentCase):
             self.assertNotIn(secret, msg)
 
 
-class GuardTests(SentCase):
-    def test_a_sandboxed_run_records_nothing_anywhere(self):
-        rc = self.run_verb(sentinel_result=(False, sentinel.EXIT_SANDBOXED, "REFUSED: looks sandboxed. Next: x"))
-        self.assertEqual(rc, sentinel.EXIT_SANDBOXED)
-        self.assertNothingRecorded()
+class NoTerminalTests(SentCase):
+    """Owner decision 2026-11-18: the verb needs no terminal, no sentinel and looks at no ancestor; the draft gate still runs."""
 
-    def test_a_run_under_an_agent_session_records_nothing_anywhere(self):
-        rc = self.run_verb(table={4242: (4000, "Python"), 4000: (3000, "claude"), 3000: (1, "Terminal")})
-        self.assertEqual(rc, approve.EXIT_AGENT)
-        self.assertNothingRecorded()
+    def test_the_record_is_made_with_no_prompt_and_is_bound_to_the_body_digest(self):
+        rc = self.run_verb()
+        self.assertEqual(rc, 0, self.w.err.getvalue())
+        self.assertNotIn("Type the first", self.w.out.getvalue())
+        self.assertIn("Digest: sha256:", self.w.out.getvalue())
+        self.assertEqual(len(self.sent()), 1)
 
-    def test_a_wrong_typed_answer_records_nothing_anywhere(self):
-        rc = self.run_verb(answers=["00000000"])
-        self.assertEqual(rc, approve.EXIT_NOT_CONFIRMED)
-        self.assertNothingRecorded()
-
-    def test_no_terminal_records_nothing_anywhere(self):
-        from bwlib import terminal
-        rc = self.run_verb(tty_error=terminal.TerminalError("no terminal"))
-        self.assertEqual(rc, approve.EXIT_NO_TTY)
-        self.assertNothingRecorded()
-
-    def test_a_body_edited_while_the_person_was_confirming_is_not_recorded(self):
-        def edit_then_confirm(shown):
-            of.body_path(self.p).write_text(of.good_body() + "\nP.S. changed after you read it.\n")
-            return fx.digest_prefix()(shown)
-        rc = self.run_verb(answers=[edit_then_confirm])
-        self.assertEqual(rc, approve.EXIT_FAIL, self.w.err.getvalue())
+    def test_the_draft_gate_still_refuses_before_anything_is_recorded(self):
+        self.p.draft(1, body="Hi,\n\nI saw that you won in 2025. See https://evil.invalid/x\n")
+        self.assertNotEqual(self.run_verb(), 0)
         self.assertNothingRecorded()
 
 

@@ -50,17 +50,18 @@ class DomainsFormTests(support.TempCase):
         self.assertEqual([x for x in records.validate(self.w.room, "room", people={"jacob", "jake"}) if x.level == "error"], [])
         self.assertEqual(snapshot.current_allowlist(self.w.room), ["vendor.invalid", "docs.example-two.invalid"])
 
-    def test_the_person_sees_every_domain_before_the_challenge(self):
-        self.w.run(self.argv, answers=[fx.digest_prefix()])
-        shown = "\n".join(self.w.tty.shown)
+    def test_the_person_sees_every_domain_that_is_recorded(self):
+        self.w.run(self.argv)
+        shown = self.w.out.getvalue()
         self.assertIn("vendor.invalid", shown)
         self.assertIn("docs.example-two.invalid", shown)
         self.assertIn("subdomains", shown)
 
-    def test_the_wrong_challenge_writes_nothing(self):
-        rc = self.w.run(self.argv, answers=["00000000"])
-        self.assertEqual(rc, approve.EXIT_NOT_CONFIRMED)
-        self.assertEqual(self.w.records(self.w.room, "fetch-allowlist"), [])
+    def test_no_challenge_is_asked(self):
+        rc = self.w.run(self.argv)
+        self.assertEqual(rc, 0, self.w.err.getvalue())
+        self.assertNotIn("Type the first", self.w.out.getvalue())
+        self.assertEqual(len(self.w.records(self.w.room, "fetch-allowlist")), 1)
 
     def test_a_bad_list_is_a_usage_error_before_the_terminal_is_touched(self):
         for bad in ("https://vendor.invalid", "co.uk", "127.0.0.1", ""):

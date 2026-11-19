@@ -7,7 +7,7 @@ import sys
 import unittest
 from pathlib import Path
 
-from tests import support, approvefix as fx, recfix, ptyrun
+from tests import support, approvefix as fx, recfix
 from tests.integration.test_setup_sh import SetupCase
 from bwlib import sentinel
 
@@ -49,45 +49,37 @@ class CliTests(support.TempCase):
         self.assertIn("approve", r.stdout)
         self.assertIn("admin", r.stdout)
 
-    def test_a_run_without_a_sentinel_refuses_and_writes_nothing(self):
+    def test_a_run_with_no_sentinel_and_no_terminal_records(self):
+        """Owner decision 2026-11-18: no sentinel, no terminal and no ancestry check; the verb gets as far as the author identity (unit tests prove the record)."""
         w = fx.World(self.tmp)
         recfix.put(w.room, "requirement", 1)
-        before = w.tree(w.room)
         r = self.run_eng(["approve", "--to", str(w.room), "--attest", "G3", "x"])
-        self.assertEqual(r.returncode, sentinel.EXIT_UNSURE, r.stdout + r.stderr)
-        self.assertIn("Next:", r.stderr)
-        self.assertEqual(w.tree(w.room), before)
+        # the only refusal left is the author identity (a check that still applies): this process's tool root has its own registry
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("registry/people.yaml", r.stderr)
+        self.assertEqual(w.records(w.room, "approval"), [])
+        self.assertNotIn("agent session", r.stderr)
+        self.assertNotIn("sentinel", r.stderr)
 
-    def test_with_a_sentinel_but_no_terminal_it_still_refuses_and_writes_nothing(self):
-        w = fx.World(self.tmp)
-        recfix.put(w.room, "requirement", 1)
-        sentinel.ensure(Path(self.env["BW_CONFIG_DIR"]))
-        before = w.tree(w.room)
-        r = self.run_eng(["approve", "--to", str(w.room), "--attest", "G3", "x"])
-        self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)  # no tty (or an agent ancestor, in an agent session)
-        self.assertEqual(w.tree(w.room), before)
-
-    @unittest.skipUnless(ptyrun.can_pty_and_sandbox(), "needs a pty")
     def test_unknown_options_and_verbs_are_usage_errors(self):
-        """Run detached on its own pty so the real ancestry check (which would say 3 under an agent session, as in a
-        build session) cannot hide the usage error."""
-        sentinel.ensure(Path(self.env["BW_CONFIG_DIR"]))
-        env = dict(self.env, PATH="/usr/bin:/bin")
         for argv in (["approve", "--sentinel", "/x"], ["admin"], ["admin", "no-such-task"]):
-            res = ptyrun.run([sys.executable, "-I", str(ENG), *argv], self.tmp, env)
-            self.assertEqual(res["status"], 2, (argv, res["output"]))
+            r = self.run_eng(argv)
+            self.assertEqual(r.returncode, 2, (argv, r.stdout, r.stderr))
 
-    def test_the_old_repin_verb_goes_through_the_same_guard(self):
-        r = self.run_eng(["repin"])  # no sentinel in this fresh config dir
-        self.assertEqual(r.returncode, sentinel.EXIT_UNSURE, r.stdout + r.stderr)
+    def test_the_old_repin_verb_is_the_same_code_path_and_takes_only_dry_run(self):
+        r = self.run_eng(["repin", "--yes"])
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertNotIn("sentinel", r.stderr)
 
-    def test_no_session_profile_allowlists_the_human_act_wrappers(self):
-        for name in ("free", "research", "crm", "drafting", "room", "admin"):
+    def test_the_room_profile_allowlists_the_eng_binary_and_no_other_profile_needs_to(self):
+        """Owner decision 2026-11-18: a room session runs the eng verbs. The human-act record folders stay write-denied to its
+        Edit and Bash (tests/unit/test_policy_human_act_dirs.py), so a record exists only through the verb."""
+        room = json.loads((support.ROOT / "brain" / "policy" / "room.yaml").read_text())
+        self.assertIn("eng", room["commands"])
+        self.assertNotIn("eng-approve", room["commands"])
+        for name in ("free", "research", "crm", "drafting", "admin"):     # these allow any command (or none): nothing to add
             data = json.loads((support.ROOT / "brain" / "policy" / ("%s.yaml" % name)).read_text())
-            for cmd in data["commands"]:
-                self.assertNotIn(cmd.split(" ")[0], ("eng", "eng-approve"), (name, cmd))
-                self.assertNotIn("approve", cmd.split(" "), (name, cmd))
-                self.assertNotIn("admin", cmd.split(" "), (name, cmd))
+            self.assertNotIn("eng-approve", [c.split(" ")[0] for c in data["commands"]], name)
 
 
 if __name__ == "__main__":

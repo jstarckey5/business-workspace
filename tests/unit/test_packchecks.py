@@ -106,10 +106,7 @@ class ApprovePackTests(PackCheckCase):
     def deps(self, answers):
         self.out, self.err = io.StringIO(), io.StringIO()
         self.tty = fx.FakeTty(list(answers))
-        return approve.Deps(root=self.w.root, sentinel=lambda: (True, 0, "PROCEED"),
-                            table=lambda: {4242: (4000, "Python"), 4000: (3000, "zsh"), 3000: (1, "Terminal")}, pid=4242,
-                            open_tty=lambda: self.tty, fetch=None, out=self.out, err=self.err, env=self.w.env,
-                            idents=lambda pids: {})
+        return approve.Deps(root=self.w.root, fetch=None, out=self.out, err=self.err, env=self.w.env)
 
     def approve(self, answers=()):
         return approve.run(["--to", str(self.room), "--pack", "options-pack"], self.deps(answers))

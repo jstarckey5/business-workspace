@@ -74,7 +74,7 @@ def cmd_doctor(argv):
         print("usage: eng doctor [--skip-tests] [--online] | eng doctor --install-wall [--replace]", file=sys.stderr)
         return 2
     if "--install-wall" in argv:
-        # person only: the guarded admin task (sentinel, ancestry, terminal, typed confirmation); never part of a plain doctor run
+        # the admin task (it prints the file and its digest, then installs); never part of a plain doctor run
         return approve.run_admin(["install-wall"] + (["--replace"] if "--replace" in argv else []), approve.default_deps())
     return doctor.run(skip_tests="--skip-tests" in argv, online="--online" in argv)
 
@@ -115,7 +115,7 @@ def cmd_setup_record(argv):
         wrapper.write(root / "machinery" / "bin" / "eng-approve", cfg["python"]["path"], str(root), verb="approve")
         # the dedicated context-shop binary (spec 05a): its own entry point, so no other `eng` form is reachable through it
         wrapper.write(root / "machinery" / "bin" / "ctx", cfg["python"]["path"], str(root), entry="ctx.py")
-        sentinel.ensure(paths.config_dir())  # DESIGN 2.6 layer 2: a file every model profile denies; never overwritten
+        sentinel.ensure(paths.config_dir())  # still read by `eng new` (roomnew) until that verb drops its guard; no other verb checks it
         pieces.ensure_registry(root)
     except (ValueError, KeyError, OSError) as e:
         print("setup-record: %s" % e, file=sys.stderr)
@@ -209,13 +209,13 @@ def cmd_backup(argv):
 
 
 def cmd_repin(argv):
-    """`eng repin` is `eng admin repin`: the same guarded code path (sentinel, ancestry, typed confirmation)."""
+    """`eng repin [--dry-run]` is `eng admin repin`: the same code path (it prints the diff and the digest, then pins)."""
     return approve.run_admin(["repin"] + list(argv), approve.default_deps())
 
 
 def cmd_approve(argv):
-    """Terminal-only (spec 04b): creates human-act records. Never callable from a model session by policy and by
-    the OS write-deny of the record paths."""
+    """Spec 04b: creates human-act records. An agent session runs it on the owner's instruction (owner decision 2026-11-18); the
+    record folders stay write-denied to a session's Edit and Bash, so a record is written only through this verb."""
     return approve.run(argv, approve.default_deps())
 
 
@@ -453,13 +453,9 @@ def cmd_intake(argv):
             raise intake.IntakeError("no sealed clients piece is registered. Next: check registry/pieces.yaml")
         provider = lambda: intake.registry_aliases(sealed)  # noqa: E731 (read lazily, only when a guard needs it)
         if form == "--snapshot":
-            # a page a PERSON saved from a browser: a session could write a page file that "contains" any quote and file it as
-            # human-captured, so this form is terminal-only (sentinel and agent ancestry, as `eng approve`)
+            # a page a PERSON saved from a browser: it is shown (address, size, digest) and filed bound to that digest; no prompt
             deps = approve.default_deps()
-            code = approve._guard(deps)
-            if code is not None:
-                return code
-            code, digest = approve.confirm_snapshot(deps, rest[0], rest[1], target)       # the typed challenge at /dev/tty
+            code, digest = approve.confirm_snapshot(deps, rest[0], rest[1], target)
             if code is not None:
                 return code
             res = snapshot.file_human(target, rest[0], rest[1], person=who, aliases_provider=provider, expect_sha256=digest)
@@ -467,11 +463,8 @@ def cmd_intake(argv):
                   % (res["id"], res["size"], res["stored_as"]))
             return 0
         if form in ("--client-approval", "--review-findings"):
-            # both are CLAIMS about the world that a session could invent (the client said yes; a clean panel ran), so, like
-            # --snapshot, they are terminal-only (sentinel and agent ancestry, as `eng approve`)
-            code = approve._guard(approve.default_deps())
-            if code is not None:
-                return code
+            # both are CLAIMS about the world (the client said yes; a clean panel ran): an agent files them on the owner's
+            # instruction, and the other developer reads them in review (specs/NEXT.md N-NOTERM-1)
             if form == "--client-approval":
                 res = intake.file_client_approval(target, rest[0], person=who, aliases_provider=provider)
                 print("filed the client's approval as %s (%d bytes) at %s. It is evidence only: the build-ready gate needs both "
@@ -517,7 +510,7 @@ def _skills(rest, root, cfg):
         for s in res["skipped"]:
             print("skipped: " + s)
         print("note: the generated files are part of the control plane (pinned). Next: review them with git diff, then run "
-              "./machinery/bin/eng repin at a terminal before the next sealed launch")
+              "./machinery/bin/eng repin before the next sealed launch")
     issues = controlfiles.check(root, cfg) + controlfiles.check_hashlist(root)
     print(brain.render(issues, "generated files match: skills per agent, the per-piece AGENTS.md and CLAUDE.md, "
                                "the template-hash list"))

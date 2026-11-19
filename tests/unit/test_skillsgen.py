@@ -286,9 +286,9 @@ class RealTreeTests(unittest.TestCase):
         self.assertEqual(e[CODEX + "/new-piece/agents/openai.yaml"], skillsgen.OPENAI_YAML)
         self.assertNotIn(CLAUDE + "/new-piece/agents/openai.yaml", e)
 
-    def test_the_new_piece_text_hands_over_the_terminal_command_and_never_acts(self):
+    def test_the_new_piece_text_runs_the_command_only_with_an_explicit_yes_after_the_operator_agrees(self):
         text = (self.ROOT / "brain" / "skills" / "new-piece" / "SKILL.md").read_text()
-        for needle in ("eng admin new-piece", "eng admin split-piece", "eng admin retire-piece", "typed", "terminal",
+        for needle in ("eng admin new-piece", "eng admin split-piece", "eng admin retire-piece", "--yes", "operator",
                        "eng brain skills --write", "eng repin"):
             self.assertIn(needle, text)
         self.assertIn("never create", text)

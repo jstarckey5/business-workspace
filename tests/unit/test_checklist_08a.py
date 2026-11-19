@@ -100,9 +100,7 @@ class WorldTests(support.TempCase):
         env = dict(support.clean_env(self.tmp))
         tty = fx.FakeTty([fx.digest_prefix()])
         out, err = io.StringIO(), io.StringIO()
-        deps = approve.Deps(root=ROOT, sentinel=lambda: (True, sentinel.EXIT_OK, "PROCEED"),
-                            table=lambda: {4242: (4000, "Python"), 4000: (3000, "zsh"), 3000: (1, "Terminal")}, pid=4242,
-                            open_tty=lambda: tty, fetch=None, out=out, err=err, env=env, config_dir=world / "config")
+        deps = approve.Deps(root=ROOT, fetch=None, out=out, err=err, env=env, config_dir=world / "config")
         rc = approve.run(["--to", str(world / "business"), "--consent", contact, "basis", "--basis", "legitimate-interest"], deps)
         self.assertEqual(rc, 0, err.getvalue())
         self.assertEqual(crm.build(world / "business", people={"jacob", "jake"}).data["consent"]["missing"], [])

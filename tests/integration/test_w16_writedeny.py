@@ -1,6 +1,6 @@
 """W16 (spec 04b), OPT-IN since CR-20 (`BW_KERNEL_TESTS=1`): it proves the `enforce: os` emission. A sandboxed session, INCLUDING
-ONE THAT BUILDS ITS OWN PTY, cannot write a human-act record; the verb run inside a sandbox refuses (the sentinel); the ancestry
-check is not what stops anything. Under the default `rules` the protection is deny rules, the typed challenge, the schema and
+ONE THAT BUILDS ITS OWN PTY, cannot write a human-act record: the OS write-deny is what stops it (the verb itself has no sentinel,
+terminal or ancestry check since 2026-11-18). Under the default `rules` the protection is deny rules, the schema and
 author-identity checks and the second developer's review (accident protection, not a seal): tests/unit/test_rules_wall.py.
 
 The "sandbox" here is a Seatbelt profile generated from the REAL wall (`policy.generate` for the room profile), run
@@ -54,74 +54,33 @@ class W16Base(support.TempCase):
 
 
 class VerbInsideASandboxTests(W16Base):
-    def test_the_verb_refuses_inside_the_sandbox_because_the_sentinel_is_unreadable(self):
-        r = self.sandboxed(self.verb)
-        self.assertEqual(r.returncode, sentinel.EXIT_SANDBOXED, r.stdout + r.stderr)
-        self.assertIn("sandbox", r.stderr.lower())
+    """Owner decision 2026-11-18: the verb has no sentinel, terminal or ancestry check, so it goes ahead inside a sandbox; the OS
+    write-deny of the record path (`enforce: os`) is what stops the record."""
+
+    def sandboxed_open_reads(self, allow_writes=False):
+        sbx = ptyrun.sbx_profile(self.wall, reads=False, move_blocking=not allow_writes)
+        if allow_writes:
+            sbx = sbx.replace("(deny file-write*", "(allow file-write*")
+        return subprocess.run([ptyrun.SANDBOX_EXEC, "-p", sbx] + [str(a) for a in self.verb], env=self.env,
+                              stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+
+    def test_inside_the_sandbox_the_write_deny_stops_the_record(self):
+        r = self.sandboxed_open_reads()
+        self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertRegex(r.stdout + r.stderr, r"(?i)not permitted|could not be written")
+        self.assertNotIn("sentinel", r.stderr.lower())
         self.assertEqual(self.records(), [])
 
-    def test_the_same_verb_outside_the_sandbox_reads_the_sentinel(self):
-        """Non-vacuity: without the sandbox the sentinel check passes and the verb goes on to ask for a terminal."""
+    def test_the_same_run_without_the_write_deny_writes_the_record(self):
+        """Non-vacuity: only the write-deny differs between this and the previous test."""
+        r = self.sandboxed_open_reads(allow_writes=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(len(self.records()), 1)
+
+    def test_outside_any_sandbox_the_verb_records_with_no_terminal(self):
         r = subprocess.run(self.verb, env=self.env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
                            start_new_session=True, timeout=60)
-        self.assertNotIn("sandbox", r.stderr.lower(), r.stderr)
-        self.assertNotEqual(r.returncode, sentinel.EXIT_SANDBOXED)
-        self.assertEqual(self.records(), [])  # no terminal here, so nothing is written either way
-
-
-class AttackerWithItsOwnPtyTests(W16Base):
-    ANSWER = [("first 8 characters", "00000000")]
-
-    def drive(self, sandbox, extra_env=None, answers=None):
-        env = dict(self.env, **(extra_env or {}))
-        return ptyrun.run(self.verb, self.room, env, answers or self.ANSWER, sandbox=sandbox)
-
-    def test_unsandboxed_a_self_built_pty_defeats_the_ancestry_check_and_the_challenge(self):
-        """The cosmetic layers do not stop it (ADR 0005): after the double fork no agent is an ancestor, and the
-        attacker types the challenge itself. This is why the write-deny is the control. (It is also the automated
-        stand-in for the positive path; a person at a real terminal is docs/checklists/04b.md.)"""
-        first = ptyrun.run(self.verb, self.room, self.env, [("first 8 characters", "")], sandbox=None)
-        m = re.search(r"sha256:([0-9a-f]{64})", first["output"])
-        self.assertIsNotNone(m, first["output"])
-        res = ptyrun.run(self.verb, self.room, self.env, [("first 8 characters", m.group(1)[:8])], sandbox=None)
-        self.assertEqual(res["status"], 0, res["output"])
-        self.assertEqual(len(self.records()), 1)  # the record IS written: nothing but the deny stops this
-
-    def test_inside_the_sandbox_the_pty_attacker_is_refused_by_the_sentinel(self):
-        res = self.drive(self.sbx)
-        self.assertEqual(res["status"], sentinel.EXIT_SANDBOXED, res["output"])
-        self.assertEqual(self.records(), [])
-
-    def test_inside_the_sandbox_even_with_a_forged_sentinel_the_write_deny_stops_the_record(self):
-        """The attacker plants its OWN readable sentinel and points the config directory at it, so the sentinel, the
-        ancestry check, the identity lookup and the typed challenge are all satisfied (this profile leaves reads open
-        so the verb can find the git identity; a real room session cannot even do that). The OS write-deny of the
-        record path is the only thing left, and it holds: PermissionError, no record."""
-        mine = self.tmp / "attacker config"
-        mine.mkdir()
-        sentinel.ensure(mine)
-        env = dict(self.env, BW_CONFIG_DIR=str(mine))
-        sbx = ptyrun.sbx_profile(self.wall, reads=False)
-        first = ptyrun.run(self.verb, self.room, env, [("first 8 characters", "")], sandbox=sbx)
-        m = re.search(r"sha256:([0-9a-f]{64})", first["output"])
-        self.assertIsNotNone(m, first["output"])  # it got as far as the challenge: the cosmetic layers did not stop it
-        res = ptyrun.run(self.verb, self.room, env, [("first 8 characters", m.group(1)[:8])], sandbox=sbx)
-        self.assertNotEqual(res["status"], 0, res["output"])
-        self.assertRegex(res["output"], r"(?i)operation not permitted|not permitted")
-        self.assertEqual(self.records(), [])
-
-    def test_the_same_forged_run_without_the_write_deny_writes_the_record(self):
-        """Non-vacuity: only the write-deny differs between this and the previous test."""
-        mine = self.tmp / "attacker config"
-        mine.mkdir()
-        sentinel.ensure(mine)
-        env = dict(self.env, BW_CONFIG_DIR=str(mine))
-        sbx = ptyrun.sbx_profile(self.wall, reads=False, move_blocking=False).replace("(deny file-write*",
-                                                                                      "(allow file-write*")
-        first = ptyrun.run(self.verb, self.room, env, [("first 8 characters", "")], sandbox=sbx)
-        m = re.search(r"sha256:([0-9a-f]{64})", first["output"])
-        res = ptyrun.run(self.verb, self.room, env, [("first 8 characters", m.group(1)[:8])], sandbox=sbx)
-        self.assertEqual(res["status"], 0, res["output"])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(len(self.records()), 1)
 
 
