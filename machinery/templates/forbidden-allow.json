@@ -29,6 +29,22 @@
    "sha256": "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94"
   },
   {
+   "path": ".agents/skills/options/SKILL.md",
+   "sha256": "711fd12c4bde7aa3fa774a6fa81ebc47133ee9764ff2bef2154d510f6e5f6669"
+  },
+  {
+   "path": ".agents/skills/options/agents/openai.yaml",
+   "sha256": "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94"
+  },
+  {
+   "path": ".agents/skills/price/SKILL.md",
+   "sha256": "e8d04e5b883d380c9cb22fa7ad8d41d4719e22d4b5ea8f6a1dd844ca91427afd"
+  },
+  {
+   "path": ".agents/skills/price/agents/openai.yaml",
+   "sha256": "a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94"
+  },
+  {
    "path": ".agents/skills/router/SKILL.md",
    "sha256": "c6f86c51379ebc6de089a3b54eeff9c1c38041ffcd42f0809db6352711915475"
   },
@@ -49,20 +65,28 @@
    "sha256": "5d2725ae412278577790325e959f642e8014313102b99ed5d49d88165058866c"
   },
   {
+   "path": ".claude/skills/options/SKILL.md",
+   "sha256": "2f9e5c0c16f82293fd144787b27cbf05550d81d8c2c5681772655260cc23323c"
+  },
+  {
+   "path": ".claude/skills/price/SKILL.md",
+   "sha256": "e17a73a1b1ca9ff94a297732e324e9bbecb4de51fc9bf2c4d3843226e1d02463"
+  },
+  {
    "path": ".claude/skills/router/SKILL.md",
    "sha256": "c6f86c51379ebc6de089a3b54eeff9c1c38041ffcd42f0809db6352711915475"
   },
   {
    "path": "AGENTS.md",
-   "sha256": "2649afd480912bcc5c302ddfce6b8d59bc2def5f1a5da8e86249bee0300987a6"
+   "sha256": "2cd47592e42a884392a5b673a54a96bdcd1608bfee0b1a26505f893a36d0dc0c"
   },
   {
    "path": "AGENTS.md",
-   "sha256": "4df8deb4c16449804cd630cb42c921ca04fbfaaac942cbf374797660b3fd2b01"
+   "sha256": "d836b841c599037e2b0dc0b13e3972dc08cdaeef1f8e28dc8a266bc30306551d"
   },
   {
    "path": "AGENTS.md",
-   "sha256": "65cfcb227987d33f19a5f8916ba52f986887037a68b8c06dcf7ddba78a7c26b2"
+   "sha256": "e974fbe213f9f775ba63227280ee6a8d17979502e563baab8f2809ca6baaed86"
   },
   {
    "path": "CLAUDE.md",
@@ -76,6 +100,16 @@
   {
    "path": ".claude/skills/frame/SKILL.md",
    "sha256": "28a2fc819583125c2d481c7dca523453ba89eecbf982da6162942546bdd93b55",
+   "in": "room"
+  },
+  {
+   "path": ".claude/skills/options/SKILL.md",
+   "sha256": "2f9e5c0c16f82293fd144787b27cbf05550d81d8c2c5681772655260cc23323c",
+   "in": "room"
+  },
+  {
+   "path": ".claude/skills/price/SKILL.md",
+   "sha256": "e17a73a1b1ca9ff94a297732e324e9bbecb4de51fc9bf2c4d3843226e1d02463",
    "in": "room"
   }
  ]

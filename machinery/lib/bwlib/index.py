@@ -58,21 +58,33 @@ TYPED_FIELDS = {
     "claim": ("source_type", "retrieved"),
     "draft": ("state", "unsubscribe_line"),
     "send-log": ("draft", "date"),
+    # spec 07b: typed fields only (the statement, label, summary, reasons and notes never reach a card)
+    "source-claim": ("source_type", "retrieved"),
+    "option": ("kind",),
+    "cost-line": ("line", "payee", "unit", "kind", "as_of"),
+    "criteria": ("revision",),
+    "recommendation": ("revision", "criteria_revision"),
+    "pricing": ("task_class", "quarter"),
+    "fetch-allowlist": (),
 }
 COUNTED = {"handoff": ("human_lines",), "meeting-prep": ("participants",), "draft": ("claims",), "message": ("gaps",),
-           "frame": ("stakeholders", "dimensions", "assumptions")}
+           "frame": ("stakeholders", "dimensions", "assumptions"), "fetch-allowlist": ("domains",),
+           "criteria": ("criteria",)}
 TAG_FIELDS = {
     "requirement": ("kind",), "task": ("status",), "meeting-prep": ("capture_method",), "approval": ("kind",),
     "finding": ("severity",), "triage": ("disposition",), "run": ("result",), "intake": ("kind",),
     "contact": ("stage",), "organisation": ("stage",), "interaction": ("direction", "channel"),
     "next-action": ("kind",), "consent": ("kind",), "claim": ("source_type",), "draft": ("state",),
-    "message": ("purpose", "state"),
+    "message": ("purpose", "state"), "source-claim": ("source_type",), "option": ("kind",),
+    "cost-line": ("line", "payee", "kind"), "pricing": ("task_class",),
 }
 # fields that hold ids of other records (arrays of id patterns, or one id pattern)
 REQUIRES = {
     "task": ("depends_on",), "triage": ("finding",), "handoff": ("based_on_handoffs",), "contact": ("org",),
     "interaction": ("contact",), "next-action": ("contact",), "consent": ("contact",),
     "draft": ("contact", "claims"), "send-log": ("draft",), "claim": ("source_input",),
+    "source-claim": ("snapshot", "depends_on"), "option": ("claims",), "cost-line": ("option", "claim"),
+    "recommendation": ("option", "depends_on"),
 }
 _SAFE_TOKEN = re.compile(r"[A-Za-z0-9_.:+-]{1,40}")
 _ID = re.compile(r"[a-z]{2}_[0-9a-f]{8}")
@@ -147,6 +159,20 @@ def summarize(typ, rec):
         s = "Draft: %s, %d claim(s), unsubscribe line %s" % (t["state"], n["claims"], t["unsubscribe_line"])
     elif typ == "message":
         s = "Message: %s for %s, %s, %d gap(s)" % (t["purpose"], t["step"], t["state"], n["gaps"])
+    elif typ == "source-claim":
+        s = "Source claim: %s, retrieved %s" % (t["source_type"], t.get("retrieved", "no date"))
+    elif typ == "option":
+        s = "Option: %s" % t["kind"]
+    elif typ == "cost-line":
+        s = "Cost line: %s, %s, %s, %s" % (t["line"], t["payee"], t["unit"], t.get("kind", "unlabelled"))
+    elif typ == "criteria":
+        s = "Criteria: revision %s, %d criterion(s)" % (t["revision"], n["criteria"])
+    elif typ == "recommendation":
+        s = "Recommendation: revision %s, criteria revision %s" % (t["revision"], t["criteria_revision"])
+    elif typ == "pricing":
+        s = "Pricing history: %s, %s" % (t["task_class"], t["quarter"])
+    elif typ == "fetch-allowlist":
+        s = "Fetch allowlist: %d domain(s)" % n["domains"]
     else:  # send-log
         s = "Send log: %s on %s" % (t["draft"], t["date"])
     return clip(s)

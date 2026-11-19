@@ -23,6 +23,12 @@ Push only through `machinery/bin/bw-push` (it checks the GitHub account first). 
 ## What the seal means
 A client's folder is opened only through `eng open`, in a session that has deny rules against other clients' folders, the credential folders and the rules themselves. Client names exist only in the sealed repo. These rules **catch accidents**; they are **not a boundary**: a session that a web page, a mail or a document has tricked can get around them (DESIGN 2.4). So: never paste a client name, address or secret into a session, a commit message or a chat; never open a client's material in a plain `claude` or `codex` started by hand (a client room is entered only with `eng open`; a plain start there gets none of the room's rules; anywhere else a plain start is a normal tab); the second developer's review of every control-plane change is part of the protection. Secrets: `docs/SECRETS-POLICY.md`.
 
+## Rooms in the VS Code extension
+The Claude Code extension for VS Code is a supported front end by design (CR-6), but the owner-run test that proves it honours the room's deny rules and hooks has not been done (`docs/checklists/CR-6.md`). Until it passes, enter rooms with `eng open` in a terminal. Afterwards the extension is the same session in a tab: open the room folder, start the session there, and the rules still only catch accidents. Typed confirmations (`eng approve`, `eng drills record`) are always typed in a terminal; the VS Code integrated terminal has a real one and works.
+
+## Weekly and quarterly
+`eng status` shows three reminder lines (no scheduler): the weekly `eng doctor`, the backup last verified (`eng backup`, `docs/runbooks/backup-and-restore.md`) and the quarterly drills (`eng drills`, `docs/runbooks/quarterly-drills.md`). A tool update (the agents, Python, git) is `docs/runbooks/update-tools.md`; `eng doctor` warns when a pinned tool changed or left its tested range.
+
 ## When something blocks
 1. Read the last line: **Next: <exact command>**. Run it.
 2. `./machinery/bin/eng doctor` says what is wrong and one fix per line.

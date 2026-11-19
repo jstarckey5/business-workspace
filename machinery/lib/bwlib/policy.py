@@ -71,6 +71,9 @@ ROOM_READ_DENY_CONTROL = ("brain/policy", "machinery", "registry", ".githooks", 
 # written only by `eng intake` (spec 07a): the provenance records hold the digests a gate checks the filed inputs against,
 # and the raw originals are never edited. A session that could rewrite them could make a quote exist.
 ROOM_MACHINE_WRITTEN = ("inputs/provenance", "inputs/raw")
+# machine-written FILES of a room (spec 07b): the fetch log `engctl snapshot` appends to, which a person reads to see what a session
+# fetched. `engctl` is not a model tool, so denying the file to the model's Edit and writer commands leaves the append working.
+ROOM_MACHINE_WRITTEN_FILES = ("records/fetch-log.jsonl",)
 # the same for the outreach piece (spec 09a): `eng intake` files a prospect's page and its provenance record (the digest a claim's
 # quote is checked against), so a session could otherwise write the page a claim "quotes" and the record that vouches for it
 PIECE_MACHINE_WRITTEN = {"pc_outreach": ("inputs",)}
@@ -247,7 +250,7 @@ def generate(profile, env):
         add(tool_reads, sealed / ".git", "sealed-git")
         for other in sorted(set(env.rooms) - {env.room}):
             add(tool_reads, sealed / other, "sealed-repo")
-        for n in human_act_dirs("room") + list(ROOM_MACHINE_WRITTEN):
+        for n in human_act_dirs("room") + list(ROOM_MACHINE_WRITTEN) + list(ROOM_MACHINE_WRITTEN_FILES):
             add(deny_write, room_dir / n, "human-act")
         for n in GENERATED_CONTROL:
             add(deny_write, room_dir / n, "room-control")
