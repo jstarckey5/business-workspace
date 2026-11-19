@@ -1,10 +1,12 @@
 """The rules register: `brain/facts/rules.json` (spec 03; DESIGN 3.1 'rules are never unconditional: each carries a cost
 note and tags'; spec 03 risk 'rule accretion: every rule needs a cost note and a prune path').
 
-Every bullet rule in AGENTS.md (the twelve starred invariants, working rules, output rules, escalation) has exactly one
-entry here whose `line` equals the bullet text. An entry carries: id, kind, line, tags, cost_note (what obeying it
-costs, or what it prevents) and prune (the condition under which it is deleted). `router.check` compares the two files;
-a bullet with no entry, or an entry with an empty cost note, prune path or tags, is a finding.
+Every bullet rule in the root AGENTS.md (working rules, output rules, escalation) has exactly one entry here whose `line`
+equals the bullet text; every bullet of the client template (`machinery/templates/room/agents.tmpl`: the twelve starred
+client invariants and the client operating rules, CR-25) has one with `"scope": "clients"`. An entry carries: id, kind, line,
+tags, cost_note (what obeying it costs, or what it prevents), prune (the condition under which it is deleted) and an optional
+scope (`root`, the default, or `clients`). `router.check` compares the files; a bullet with no entry, or an entry with an
+empty cost note, prune path or tags, is a finding.
 """
 import re
 from pathlib import Path
@@ -15,7 +17,8 @@ from . import brainfiles
 from .brainfiles import Issue
 
 KINDS = ("invariant", "working", "output", "escalation")
-FIELDS = ("id", "kind", "line", "tags", "cost_note", "prune")
+FIELDS = ("id", "kind", "line", "tags", "cost_note", "prune", "scope")
+SCOPES = ("root", "clients")
 SLUG = re.compile(r"[a-z][a-z0-9-]{1,30}")
 WHERE = "brain/facts/rules.json"
 
@@ -64,6 +67,8 @@ def check(root):
             continue
         if r.get("kind") not in KINDS:
             issues.append(Issue("rule-register", at, "kind must be one of: %s" % ", ".join(KINDS)))
+        if "scope" in r and r["scope"] not in SCOPES:
+            issues.append(Issue("rule-register", at, "scope must be one of: %s" % ", ".join(SCOPES)))
         if r["id"] in ids:
             issues.append(Issue("rule-register", at, "duplicate id %s" % r["id"]))
         if r["line"] in lines:
