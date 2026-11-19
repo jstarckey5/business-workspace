@@ -75,6 +75,9 @@ See `docs/checklists/OWNER-TODO-WP6.md`: the first local probe run (`eng agents 
 2. Optional: remove the unused `expected_collaborators` key from `~/.config/business-workspace/tools.json` (it is ignored now, not rejected).
 3. Optional live check: in a free tab, read `~/.ssh` is no longer stopped by a rule, `machinery/` and `AGENTS.md` are editable, and the CRM folder is readable and writable; in a client room all three are still stopped (use decoy data only).
 
+## Group C: context shopping in every tab (handoff "security only for client rooms", items 7 to 9)
+In the main checkout after merging: `./setup.sh --no-clone` (writes `machinery/bin/ctx`, the generated `.claude/settings.json` hook at the root and in cloned open pieces, and the open index), then `./machinery/bin/eng doctor`. Then in a PLAIN `claude` tab started at the root, type "plan the week" and check that a fenced context-shop basket arrives (the hook is not proven live: ADR 0003); a general question must get nothing. Do not run `eng repin` for this PR unless the merge tells you to (control-plane files changed: `machinery/`).
+
 ## CR-25 (client rules moved into client folders; root skills committed)
 - **C1. In the real sealed checkout:** run `./machinery/bin/eng brain skills --write` (rewrites the clients piece's generated `AGENTS.md` with the client invariants, and the other pieces' files without them), then `eng admin room-baseline --to <room folder>` for each existing room (adds the room's own `AGENTS.md` and `CLAUDE.md`; a room without them still launches), commit and `eng close`.
 - **C2. Re-pin:** `./machinery/bin/eng repin` at a terminal (AGENTS.md, skills, templates and the committed root skills changed).
