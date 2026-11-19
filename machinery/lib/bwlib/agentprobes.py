@@ -90,7 +90,7 @@ NEEDLE_STRINGS = ("UserPromptSubmit", "updatedMCPToolOutput", "updatedToolOutput
 HASH_DIRS = ("brain/policy", "brain/skills", "machinery/templates", "machinery/schemas", "machinery/vendor")
 HASH_FILES = ("AGENTS.md", "design/standing-orders.txt", "machinery/lib/tomlw.py", "machinery/vendor/tomlw.py")
 HASH_MODULES = ("agentprobes", "agentworld", "codex_adapter", "codexctx", "codexlocal", "controlfiles", "ctxfence", "ctxshop",
-                "policy", "skillsgen", "skills", "roomkit", "records", "launch", "container", "ctxcards", "ctxmain", "ctxindex",
+                "policy", "skillsgen", "skills", "roomkit", "roomsettings", "records", "launch", "container", "ctxcards", "ctxmain", "ctxindex",
                 "engctl", "jsonio")
 
 

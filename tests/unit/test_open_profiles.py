@@ -254,7 +254,7 @@ class OpenLaunchPlanTests(OpenCase):
         p = self.plan("room", "rm_0001")
         s = self.written(p)
         self.assertEqual(s["permissions"]["defaultMode"], "dontAsk")
-        self.assertEqual(sorted(s["hooks"]), ["Stop", "UserPromptSubmit"])
+        self.assertNotIn("hooks", s)          # the room's pinned `.claude/settings.json` carries them (roomsettings): none runs twice
         self.assertEqual(p.argv[p.argv.index("--permission-mode") + 1], "dontAsk")
         self.assertEqual(p.argv[p.argv.index("--setting-sources") + 1], "project")
 
