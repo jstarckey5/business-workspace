@@ -1,22 +1,21 @@
-"""`eng approve` and `eng admin`: the verbs that create human-act records (spec 04b; DESIGN 2.6; ADR 0005).
+"""`eng approve` and `eng admin`: the verbs that create human-act records (spec 04b; DESIGN 2.6; owner decision "no terminal use").
 
-TERMINAL-ONLY by ACCIDENT PROTECTION PLUS TWO-DEVELOPER REVIEW, not an unforgeable seal (owner decision CR-20, 2026-11-17).
-In order of strength (DESIGN 2.6): (1) deny rules (`Edit` and `Bash`) on the record paths for every model profile
-(`policy.human_act_dirs`); under the opt-in `enforce: os` the same paths are also sandbox write-denies and then the OS is the
-control that stops a sandboxed descendant (W16, opt-in); (2) every verb here first runs the sandbox sentinel (`sentinel.py`),
-which is meaningful only under `enforce: os`; (3) it refuses when an ancestor process is named like an agent (`procs.py`, an
-injected table in tests) and asks a typed challenge on /dev/tty (`terminal.py`, two handles); (4) the record schema, the
-provenance stamp and the author-identity check, and the second developer's review. A session that builds its own pty defeats
-2 and 3 (ADR 0005), and under `rules` it can also write the record directly: a forged record is something the other developer
-is expected to see in `eng status` and in the shared history.
+An AGENT SESSION may run every verb here when the owner tells it to (owner decision, 2026-11-18: no terminal locking and no
+terminal use). Nothing here asks on a terminal, checks a sentinel or looks at the ancestors of the process any more (`sentinel.py` and `procs.agent_ancestor` are left unused). What still
+holds, in order of strength: (1) deny rules (`Edit` and `Bash`) on the record paths for every model profile
+(`policy.human_act_dirs`), so a session writes a human-act record only THROUGH this verb, never by editing the folder;
+(2) the record schema, the provenance stamp, the binding to the digests of what was approved (a late change makes the record
+STALE), the author-identity check (the person comes from `registry/people.yaml` by the typed identity) and the two-signature
+rule for a package; (3) the other developer's review of every human-act record. This is accident protection only: a session
+can record an approval on the owner's say-so, so the record is read before anything is sent (specs/NEXT.md, N-NOTERM-1).
 
-Order, always: sentinel, ancestry, parse and validate, show what will be recorded with its digest, the typed
-challenge (the first 8 hex characters of the digest shown), then the record through `records.create_human_act`
-(which stamps the provenance). Every refusal happens before the record and leaves nothing behind. Messages name the
-rule and end with `Next:`, never a value from a record.
+Order, always: parse and validate, show what will be recorded with its digest, then the record through
+`records.create_human_act` (which stamps the provenance). There is no prompt: the digest shown is the one the record is bound to.
+Every refusal happens before the record and leaves nothing behind. Messages name the rule and end with `Next:`, never a value
+from a record.
 
-All the outside world arrives through `Deps` (sentinel, process table, terminal, fetch, streams): tests pass fakes;
-there is no environment flag and no option that skips a check.
+All the outside world arrives through `Deps` (fetch, streams): tests pass fakes; there is no environment flag and no option that
+skips a check.
 """
 import datetime as dt
 import hashlib
@@ -28,10 +27,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional, TextIO
 
-from . import approvals, clock, container, gates, paths, people, pieces, pin, procs, records, roomkit, rooms, sentinel, signoff, status, terminal
+from . import approvals, clock, container, gates, paths, people, pieces, pin, records, roomkit, rooms, signoff, status
 from . import outreach, outreachsend, snapurl, tools
 
-EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_AGENT, EXIT_NO_TTY, EXIT_NOT_CONFIRMED = 0, 1, 2, 3, 4, 5
+EXIT_OK, EXIT_FAIL, EXIT_USAGE = 0, 1, 2
 GIT_FALLBACK = "/usr/bin/git"
 CONTACT = re.compile(r"ct_[0-9a-f]{8}")
 DRAFT = re.compile(r"dr_[0-9a-f]{8}")
@@ -41,7 +40,6 @@ THREAD_POINTER = re.compile(r"[A-Za-z0-9<>@._+=$%~-]{1,120}")
 CONSENT_KINDS = ("basis", "unsubscribe", "do-not-contact")
 BASES = ("consent", "legitimate-interest", "existing-relationship")
 MAX_TEXT, MAX_REASON = 1000, 500
-CODE_LEN = 8
 MAX_CONTROL_LISTED = approvals.MAX_CONTROL_LISTED
 
 USAGE = """usage: eng approve [--to <folder>] [<review/person/id>]
@@ -52,7 +50,7 @@ USAGE = """usage: eng approve [--to <folder>] [<review/person/id>]
        eng approve [--to <crm>] --consent <contact id> <basis|unsubscribe|do-not-contact> [--basis <b>] [--date YYYY-MM-DD]
        eng approve [--to <outreach>] --sent <draft id> [--date YYYY-MM-DD] [--thread <message id>] [--crm <bw-business folder>]
        eng approve [--to <room>] --sent <message id> [--date YYYY-MM-DD]        (a client message you sent yourself)
-       eng admin repin"""
+       eng admin repin [--dry-run]"""
 
 UNBUILT_ADMIN = {"convert-prospect": "08b", "new-piece": "06", "split-piece": "06", "retire-piece": "06",
                  "archive": "11", "migrate": "11", "adopt": "11", "promote": "10",
@@ -79,23 +77,14 @@ class Refusal(Exception):
         self.code = code
 
 
-def _default_sentinel():
-    return sentinel.check()
-
-
 @dataclass
 class Deps:
     root: Path
-    sentinel: Callable = _default_sentinel
-    table: Callable = procs.table
-    idents: Callable = procs.identities    # (pids) -> {pid: [names]}: executable path, argv[0], resolved path, script
-    pid: int = field(default_factory=os.getpid)
-    open_tty: Callable = terminal.open_tty
     fetch: Optional[Callable] = status.bounded_fetch
     out: TextIO = field(default_factory=lambda: sys.stdout)
     err: TextIO = field(default_factory=lambda: sys.stderr)
     config_dir: Optional[Path] = None
-    git: Optional[str] = None    # None: the git recorded in the per-machine tools file, read AFTER the guard has passed
+    git: Optional[str] = None    # None: the git recorded in the per-machine tools file
     env: Optional[dict] = None   # environment for git children (None: the process's own, minus GIT_DIR and friends)
     verify_invoke: Optional[Callable] = None   # `eng admin verify-claims`: (text, schema) -> structured output; None: the real claude call
     attack_invoke: Optional[Callable] = None   # `eng admin attack`: (text, schema) -> (structured output, token counts); None: the real call
@@ -115,44 +104,6 @@ class Deps:
 
 def default_deps():
     return Deps(root=paths.tool_root())
-
-
-# ---------------------------------------------------------------------------------------------------------- guard
-
-def _guard(deps):
-    """Sentinel, then ancestry. Returns None to go on, or the exit code (after printing the refusal)."""
-    ok, code, msg = deps.sentinel()
-    if not ok:
-        print(msg, file=deps.err)
-        return code
-    try:
-        tbl = deps.table()
-    except OSError:
-        print("note: the process table could not be read, so the agent-ancestry check was skipped (accident "
-              "protection only; the other developer's review of the record is what stands behind it).", file=deps.err)
-        return None
-    name = procs.agent_ancestor(tbl, deps.pid)
-    if name is None:
-        # p_comm is the RESOLVED file's name (a symlink `claude -> x` reads as `x`), so when no name matched the ancestors'
-        # executable identities are read too (cold review, minor 12)
-        # (a verb with its own Deps and no `idents` field reads them only with the REAL table: an injected table's pids
-        # may be real pids on this machine)
-        idents_fn = getattr(deps, "idents", None)
-        if idents_fn is None:
-            idents_fn = procs.identities if getattr(deps, "table", None) is procs.table else (lambda pids: {})
-        try:
-            idents = idents_fn([p for p, _n in procs.ancestors(tbl, deps.pid)])
-        except OSError:
-            print("note: the executable names of the ancestor processes could not be read, so the agent-ancestry check "
-                  "used process names only (accident protection only; the sandbox sentinel and the OS write-deny are the "
-                  "controls).", file=deps.err)
-            idents = None
-        name = procs.agent_ancestor(tbl, deps.pid, idents)
-    if name is not None:
-        print("REFUSED: this verb was started under an agent session, and only a person at a terminal creates "
-              "these records. Next: open your own terminal window and run it there.", file=deps.err)
-        return EXIT_AGENT
-    return None
 
 
 # --------------------------------------------------------------------------------------------------------- parsing
@@ -247,25 +198,11 @@ def _person(deps, target):
         raise Refusal(str(e)) from None
 
 
-def _confirm(deps, lines, digest, what):
-    """The typed challenge. Returns when confirmed; raises Refusal(code) otherwise."""
-    code = digest.split(":", 1)[1][:CODE_LEN]
-    try:
-        tty = deps.open_tty()
-    except terminal.TerminalError as e:
-        raise Refusal("REFUSED: %s" % e, EXIT_NO_TTY) from None
-    try:
-        ok = terminal.challenge(tty, list(lines) + ["Digest: %s" % digest], code,
-                                "Type the first %d characters of the digest to %s (anything else cancels): " % (CODE_LEN, what))
-    except terminal.TerminalError as e:
-        raise Refusal("REFUSED: %s" % e, EXIT_NO_TTY) from None
-    finally:
-        try:
-            tty.close()
-        except Exception:
-            pass
-    if not ok:
-        raise Refusal("not confirmed; nothing was recorded.", EXIT_NOT_CONFIRMED)
+def _show(deps, lines, digest):
+    """Print exactly what is about to be recorded and the digest it is bound to. There is no prompt (owner decision 2026-11-18):
+    the record follows, and the other developer reads it in review."""
+    for line in list(lines) + ["Digest: %s" % digest]:
+        print(line, file=deps.out)
 
 
 def _write(deps, target, typ, fields, verb, person):
@@ -308,8 +245,8 @@ def do_attest(form, deps):
         digest = approvals.gate_inputs_digest(target, gate)
     except (records.RecordError, OSError, ValueError):
         raise Refusal("the gate's inputs could not be read. Next: run engctl validate in the room") from None
-    _confirm(deps, ["Attest gate %s in room %s" % (gate, info.scope), "Statement: %s" % text,
-                    "Attested by: %s" % person], digest, "record this attestation")
+    _show(deps, ["Attest gate %s in room %s" % (gate, info.scope), "Statement: %s" % text,
+                    "Attested by: %s" % person], digest)
     p = _write(deps, target, "approval", {"kind": "attest", "subject": gate, "text": text, "inputs_digest": digest},
                "eng approve --attest", person)
     print("recorded %s (attest %s, bound to %s)" % (p.stem, gate, digest), file=deps.out)
@@ -360,8 +297,8 @@ def do_pack(form, deps):
         raise Refusal("send-time check failed: %s. Next: fix it and run the approval again" % "; ".join(problems))
     person = _person(deps, target)
     extra = _signature_lines(deps, target, slug, person) if slug == signoff.PACKAGE_SLUG else []
-    _confirm(deps, ["Sign pack %s in room %s as %s" % (slug, info.scope, person), "Sent-file digest: %s" % sent] + extra
-             + ["Signed by: %s" % person], digest, "sign this pack")
+    _show(deps, ["Sign pack %s in room %s as %s" % (slug, info.scope, person), "Sent-file digest: %s" % sent] + extra
+             + ["Signed by: %s" % person], digest)
     p = _write(deps, target, "approval", {"kind": "sign", "subject": slug, "text": "signed the pack for sending",
                                            "inputs_digest": digest}, "eng approve --pack", person)
     print("recorded %s (signature on pack %s). Sent-file digest: %s. Bound to: %s" % (p.stem, slug, sent, digest), file=deps.out)
@@ -385,9 +322,9 @@ def do_exception(form, deps):
     if absent not in registered or absent == person:
         raise UsageError("--for must name a registered person other than you")
     digest = approvals.text_digest("exception", absent, reason, _today())
-    _confirm(deps, ["Record an absence exception in room %s for %s (expires in %d days)" % (info.scope, absent,
+    _show(deps, ["Record an absence exception in room %s for %s (expires in %d days)" % (info.scope, absent,
                                                                                          approvals.EXCEPTION_DAYS),
-                    "Reason: %s" % reason, "Acted by: %s" % person], digest, "record this exception")
+                    "Reason: %s" % reason, "Acted by: %s" % person], digest)
     p = _write(deps, target, "approval", {"kind": "exception", "subject": absent, "text": reason,
                                            "inputs_digest": digest}, "eng approve --exception", person)
     print("recorded %s (exception for %s, expires in %d days; %s must acknowledge it)"
@@ -406,8 +343,8 @@ def do_domains(form, deps):
     info = _container(target, "room")
     person = _person(deps, target)
     digest = approvals.text_digest("domains", _today(), *domains)
-    _confirm(deps, ["Allow research fetches in room %s from these domains and their subdomains:" % info.scope]
-             + ["  " + d for d in domains] + ["Confirmed by: %s" % person], digest, "confirm this domain list")
+    _show(deps, ["Allow research fetches in room %s from these domains and their subdomains:" % info.scope]
+             + ["  " + d for d in domains] + ["Confirmed by: %s" % person], digest)
     p = _write(deps, target, "fetch-allowlist", {"domains": domains}, "eng approve --domains", person)
     print("recorded %s (%d domain(s); this list replaces any earlier one)" % (p.stem, len(domains)), file=deps.out)
 
@@ -437,9 +374,8 @@ def do_consent(form, deps):
     if basis:
         fields["basis"] = basis
     digest = approvals.text_digest("consent", contact, kind, basis or "", date)
-    _confirm(deps, ["Record a consent entry for %s: %s%s, dated %s" % (contact, kind, " (%s)" % basis if basis else "", date),
-                    "Recorded by: %s" % person], digest,
-             "record this consent entry")
+    _show(deps, ["Record a consent entry for %s: %s%s, dated %s" % (contact, kind, " (%s)" % basis if basis else "", date),
+                    "Recorded by: %s" % person], digest)
     p = _write(deps, target, "consent", fields, "eng approve --consent", person)
     print("recorded %s (%s for %s)" % (p.stem, kind, contact), file=deps.out)
 
@@ -481,10 +417,10 @@ def do_sent(form, deps):
     if blockers or not digest:
         raise Refusal(outreachsend.refusal(blockers or [("body-missing", "the body file could not be read")]))
     draft = recs["draft"][draft_id]
-    _confirm(deps, ["Record that %s sent draft %s to %s on %s" % (person, draft_id, draft["contact"], date),
+    _show(deps, ["Record that %s sent draft %s to %s on %s" % (person, draft_id, draft["contact"], date),
                     "Checks passed: every claim sourced, unsubscribe line present, links allowed, consent basis, no suppression.",
                     "This also adds an outgoing email interaction for that contact to the CRM working tree.",
-                    "(this only records it: nothing is sent from here)"], digest, "record this send")
+                    "(this only records it: nothing is sent from here)"], digest)
     ix, recorded = None, False
     try:
         if outreach.body_digest(target, draft) != digest:
@@ -538,10 +474,9 @@ def do_sent_message(form, deps):
     if blockers or not digest:
         raise Refusal("the message cannot be recorded as sent: %s. Next: fix the draft (messages/%s.md), then run eng approve --sent again"
                       % ("; ".join(blockers), mid))
-    _confirm(deps, ["Record that %s sent client message %s on %s" % (person, mid, date),
+    _show(deps, ["Record that %s sent client message %s on %s" % (person, mid, date),
                     "Checks passed: a plain text body, no internal id, every figure from a current cost line.",
-                    "(this only records it: nothing is sent from here, and no second person approves a message)"],
-             digest, "record this send")
+                    "(this only records it: nothing is sent from here, and no second person approves a message)"], digest)
     try:
         again = messages.body_digest(messages.read_body(target, valid["message"][mid]["body_file"]))
     except messages.MessageError:
@@ -624,8 +559,8 @@ def do_review(form, deps):
     except approvals.ApprovalError as e:
         raise Refusal("%s. Next: ask %s to split the branch (control-plane changes in their own review branches)"
                       % (e, m.group(1))) from None
-    _confirm(deps, ["Approve and merge %s (commit %s) into main as %s" % (branch, sha[:12], me),
-                    "%d commit(s)" % len(emails)] + listing, digest, "approve this merge")
+    _show(deps, ["Approve and merge %s (commit %s) into main as %s" % (branch, sha[:12], me),
+                    "%d commit(s)" % len(emails)] + listing, digest)
     # the merge is of the commit that was shown, never of the branch name (it may have moved since)
     r = _git(deps, repo, "merge", "--no-ff", "--no-commit", sha)
     if r.returncode != 0:
@@ -706,9 +641,6 @@ def _run(handler, deps):
 
 def run(argv, deps):
     """`eng approve ...`. Returns the exit code."""
-    code = _guard(deps)
-    if code is not None:
-        return code
     try:
         form = parse(argv)
     except UsageError as e:
@@ -719,7 +651,11 @@ def run(argv, deps):
 
 # ------------------------------------------------------------------------------------------------------ admin
 
-def _repin(deps):
+def _repin(rest, deps):
+    """`eng admin repin [--dry-run]`: pin the control plane as it is now. It prints the diff since the last pin and the digest, then
+    pins; `--dry-run` prints the same and changes nothing."""
+    if rest not in ([], ["--dry-run"]):
+        raise UsageError("usage: eng admin repin [--dry-run]")
     cfg_dir = deps.cfg_dir()
     try:
         cfg = tools.read_config(cfg_dir / "tools.json")
@@ -727,25 +663,13 @@ def _repin(deps):
     except (ValueError, OSError) as e:
         raise Refusal("the pieces or the per-machine tools file cannot be read (%s). Next: ./setup.sh" % type(e).__name__)
 
-    def confirm(digest_hex, summary):
-        try:
-            tty = deps.open_tty()
-        except terminal.TerminalError as e:
-            raise Refusal("REFUSED: %s" % e, EXIT_NO_TTY) from None
-        try:
-            return tty.say("Control-plane changes since the last pin:\n%s\n" % summary) or tty.ask(
-                "Type the first %d characters of %s to approve: " % (pin.CONFIRM_LEN, digest_hex))
-        except terminal.TerminalError as e:
-            raise Refusal("REFUSED: %s" % e, EXIT_NO_TTY) from None
-        finally:
-            tty.close()
+    def show(digest_hex, summary):
+        print("Control-plane changes since the last pin:\n%s\nDigest: %s" % (summary, digest_hex), file=deps.out)
     try:
-        ok = pin.repin(deps.root, pcs, cfg_dir, pin.interpreter_sha(cfg), confirm)
+        pin.repin(deps.root, pcs, cfg_dir, pin.interpreter_sha(cfg), show, dry_run=bool(rest))
     except pin.PinError as e:
         raise Refusal("repin: %s" % e) from None
-    if not ok:
-        raise Refusal("not confirmed; nothing was changed.", EXIT_NOT_CONFIRMED)
-    print("pinned.", file=deps.out)
+    print("dry run: nothing was changed." if rest else "pinned.", file=deps.out)
 
 
 def _install_wall(rest, deps):
@@ -782,10 +706,9 @@ def _room_baseline(rest, deps):
 
 
 def confirm_snapshot(deps, url, src, room):
-    """The typed challenge of `eng intake --snapshot` (cold review, minor 8): a page a PERSON saved is evidence for class A, so it is
-    filed only after the person at /dev/tty has seen the address and the file's size and typed the first characters of the file's own
-    digest. Returns `(None, digest)` to go on, or `(exit code, None)` after printing why not. The digest then binds the filing: the
-    file is refused if it changed between the challenge and the filing."""
+    """The preview of `eng intake --snapshot` (cold review, minor 8): a page a PERSON saved is evidence for class A, so the address, the
+    file's size and the file's own digest are printed before it is filed. Returns `(None, digest)` to go on, or `(exit code, None)` after
+    printing why not. The digest then binds the filing: the file is refused if it changed between the preview and the filing."""
     import hashlib
     from . import intake
     try:
@@ -796,10 +719,9 @@ def confirm_snapshot(deps, url, src, room):
         return EXIT_FAIL, None
     digest = "sha256:" + hashlib.sha256(data).hexdigest()
     try:
-        _confirm(deps, ["File a saved page as a research snapshot in room %s" % info.scope, "Page address: %s" % url,
+        _show(deps, ["File a saved page as a research snapshot in room %s" % info.scope, "Page address: %s" % url,
                         "File: %d bytes (%d lines)" % (len(data), data.count(b"\n") + 1),
-                        "It will count as a page a person captured; read it before you type the code."], digest,
-                 "file this page")
+                        "It will count as a page a person captured; the file is refused if it changes before it is filed."], digest)
     except Refusal as e:
         msg = str(e)
         print(msg if msg.startswith("REFUSED") else "eng intake --snapshot: " + msg, file=deps.err)
@@ -900,16 +822,10 @@ def _attack(rest, deps):
 
 
 def run_admin(argv, deps):
-    """`eng admin <task>`: terminal-only platform tasks. `repin` (02a), `room-baseline` (07a) and `install-wall` (07d) are built; `erase-contact` was removed on purpose (WP5, D1); the rest name their spec."""
-    code = _guard(deps)
-    if code is not None:
-        return code
+    """`eng admin <task>`: platform tasks (an agent session runs them on the owner's instruction). `repin` (02a), `room-baseline` (07a) and `install-wall` (07d) are built; `erase-contact` was removed on purpose (WP5, D1); the rest name their spec."""
     task, rest = (argv[0], argv[1:]) if argv else (None, [])
     if task == "repin":
-        if rest:
-            print("eng admin repin: it takes no arguments (it asks on the terminal)", file=deps.err)
-            return EXIT_USAGE
-        return _run(lambda: _repin(deps), deps)
+        return _run(lambda: _repin(rest, deps), deps)
     if task == "room-baseline":
         return _run(lambda: _room_baseline(rest, deps), deps)
     if task == "verify-claims":
@@ -925,7 +841,7 @@ def run_admin(argv, deps):
     if task in UNBUILT_ADMIN:
         print("eng admin %s: not built yet (spec %s). Next: eng admin repin" % (task, UNBUILT_ADMIN[task]), file=deps.err)
         return EXIT_USAGE
-    print("usage: eng admin repin | eng admin room-baseline [--to <room folder>] | eng admin install-wall [--replace] | "
+    print("usage: eng admin repin [--dry-run] | eng admin room-baseline [--to <room folder>] | eng admin install-wall [--replace] | "
           "eng admin verify-claims [--to <room folder>] | eng admin attack [--to <room folder>] [--continue] [--bundle-only]   (other tasks arrive with their specs)",
           file=deps.err)
     return EXIT_USAGE

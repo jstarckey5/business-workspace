@@ -1,12 +1,12 @@
 """Fixtures for the human-act verbs (spec 04b): a tool root with a people registry, a git-backed room, CRM and
-outreach container, and fakes for the three injected seams (sentinel, process table, terminal). Synthetic data only.
+outreach container. Synthetic data only.
 """
 import io
 import json
 from pathlib import Path
 
 from tests import support, recfix
-from bwlib import approve, procs, sentinel, terminal
+from bwlib import approve
 
 PEOPLE = {"people": [{"id": "jacob", "emails": ["1+jstarckey5@users.noreply.github.com"]},
                      {"id": "jake", "emails": ["jake@example.invalid"]}]}
@@ -63,37 +63,11 @@ class World:
         self.tty = None
 
     # --- injected seams -------------------------------------------------------------------------------------
-    def deps(self, answers=(), sentinel_result=None, table=None, tty_error=None, pid=4242, idents=None):
-        outcome = sentinel_result or (True, sentinel.EXIT_OK, "PROCEED")
-        tbl = {4242: (4000, "Python"), 4000: (3000, "zsh"), 3000: (1, "Terminal")} if table is None else table
-        self.tty = FakeTty(answers)
-
-        def open_tty():
-            self.opened += 1
-            if tty_error:
-                raise tty_error
-            return self.tty
-
-        def sent():
-            self.calls.append("sentinel")
-            return outcome
-
-        def tbl_fn():
-            self.calls.append("table")
-            if isinstance(tbl, Exception):
-                raise tbl
-            return tbl
-        self.idents_asked = []
-
-        def idents_fn(pids):
-            # the fake table's pids may be real pids on this machine: never read them (the executable identities are tested
-            # on their own in test_procs); a test that wants identities passes `idents={pid: [names]}`
-            self.calls.append("idents")
-            self.idents_asked.append(list(pids))
-            return dict(idents or {})
+    def deps(self, **_ignored):
+        """The verbs take no terminal, sentinel or process table any more (owner decision 2026-11-18); keyword arguments that
+        configured them are accepted and ignored so older call sites keep working."""
         self.out, self.err = io.StringIO(), io.StringIO()
-        return approve.Deps(root=self.root, sentinel=sent, table=tbl_fn, pid=pid, open_tty=open_tty,
-                            fetch=None, out=self.out, err=self.err, env=self.env, idents=idents_fn)
+        return approve.Deps(root=self.root, fetch=None, out=self.out, err=self.err, env=self.env)
 
     def run(self, argv, **kw):
         return approve.run(argv, self.deps(**kw))

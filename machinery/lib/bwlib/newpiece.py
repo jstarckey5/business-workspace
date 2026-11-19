@@ -101,11 +101,12 @@ def _owner_check(svc):
 
 
 def _confirm(svc, lines, expected):
+    """The explicit `--yes` of an act that goes outward (a GitHub repo, a retirement): without it nothing is done. No terminal is used."""
     if svc.confirm is None:
-        raise NewPieceError("no terminal confirmation is available. Next: " + "run this yourself in a terminal window")
+        raise NewPieceError("this act needs an explicit --yes, and none was given. Next: run it again with --yes")
     ok = svc.confirm(lines, expected)
     if not ok:
-        raise NewPieceError("not confirmed (you must type exactly: %s); nothing was changed" % expected)
+        raise NewPieceError("not confirmed (%s); nothing was changed. Next: read the lines above, then run it again with --yes" % expected)
 
 
 def _verify_repo(svc, repo):
@@ -345,8 +346,8 @@ def load_salt(config_dir):
     return salt
 
 
-def default_services(root, config_dir, state_dir, owner="jstarckey5"):
-    from . import identifiers, terminal
+def default_services(root, config_dir, state_dir, owner="jstarckey5", yes=False):
+    from . import identifiers
     cfg = tools.read_config(Path(config_dir) / "tools.json")
     gh_path, git_path = (cfg.get("gh") or {}).get("path"), (cfg.get("git") or {}).get("path") or "/usr/bin/git"
     if not gh_path:
@@ -360,11 +361,9 @@ def default_services(root, config_dir, state_dir, owner="jstarckey5"):
         return subprocess.run([git_path, *args], cwd=str(cwd), capture_output=True, text=True)
 
     def confirm(lines, expected):
-        tty = terminal.open_tty()
-        try:
-            return terminal.challenge(tty, lines, expected, "Type exactly '%s' to proceed: " % expected)
-        finally:
-            tty.close()
+        for line in lines:
+            print(line)
+        return bool(yes)
 
     def push(repo_dir, branch):
         r = subprocess.run([str(Path(root) / "machinery" / "bin" / "bw-push"), branch], cwd=str(repo_dir),

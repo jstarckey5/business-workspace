@@ -66,7 +66,7 @@ class GateMixin:
         agentprobes.check(self.c.root, self.cfg, self.c.config_dir, runner=lambda root, cfg: rows, force=True)
 
     def repin(self):
-        pin.repin(self.c.root, self.c.policy_env().pieces, self.c.config_dir, interpreter_sha="f" * 64, confirm=lambda d, s: d[:12])
+        pin.repin(self.c.root, self.c.policy_env().pieces, self.c.config_dir, interpreter_sha="f" * 64, show=lambda d, s: None)
 
 
 class RefusalTests(GateMixin, Case):
@@ -428,7 +428,7 @@ class ClaudeStillLaunchesWithGeneratedFilesTests(Case):
         self.cfg["claude"] = {"path": str(claude), "real_path": str(claude),
                               "sha256": hashlib.sha256(claude.read_bytes()).hexdigest()}
         from bwlib import pin
-        pin.repin(self.c.root, self.c.policy_env().pieces, self.c.config_dir, interpreter_sha="f" * 64, confirm=lambda d, s: d[:12])
+        pin.repin(self.c.root, self.c.policy_env().pieces, self.c.config_dir, interpreter_sha="f" * 64, show=lambda d, s: None)
 
     def test_root_piece_and_room_plans_build_for_claude(self):
         self.assertEqual(self.plan("free", agent="claude").cwd, self.c.root)

@@ -5,17 +5,14 @@ import unittest
 
 from tests import recfix
 from tests.integration.test_cli_status_intake import World
-from bwlib import sentinel
 
 PAGE = "<html><body><p>Plans start at 20 a month per team.</p></body></html>"
 
 
-# `eng intake --snapshot` is terminal-only (sentinel and agent ancestry, as `eng approve`). These tests run the real entry point
-# in a child process with ONLY the guard replaced, because they are themselves run under an agent session, which the real ancestry
-# check would refuse, and there is no /dev/tty here; the guard is tested below (a missing sentinel) and in test_approve_guard, the
-# typed challenge in test_snapshot_confirm.
+# `eng intake --snapshot` needs no terminal, sentinel or ancestry check any more (owner decision 2026-11-18); the preview that prints
+# the address, size and digest is tested in test_snapshot_confirm. `HUMAN` below only skips the preview for the filing tests.
 HUMAN = ("import sys; sys.path[:0] = [%r, %r]; sys.dont_write_bytecode = True\n"
-         "from bwlib import approve, cli\napprove._guard = lambda deps: None\napprove.confirm_snapshot = lambda *a: (None, None)\n"
+         "from bwlib import approve, cli\napprove.confirm_snapshot = lambda *a: (None, None)\n"
          "sys.exit(cli.main(sys.argv[1:]))")
 
 
@@ -41,15 +38,15 @@ class OptionsCliTests(World):
         (rec,) = [json.loads(p.read_text()) for p in (self.room() / "inputs" / "provenance").glob("in_*.json")]
         self.assertEqual((rec["kind"], rec["captured"], rec["source_url"]), ("snapshot", "human", "https://vendor.invalid/pricing"))
 
-    def test_snapshot_is_terminal_only_and_refuses_without_the_sentinel_and_files_nothing(self):
-        """Found in review: a session could write a page that contains any quote and file it as human-captured."""
-        r = self.eng("intake", "--snapshot", "https://vendor.invalid/pricing", str(self.save("page.html", PAGE)), cwd=self.room())
-        self.assertEqual(r.returncode, sentinel.EXIT_UNSURE, self.out(r))      # no sentinel in this scratch config: refused
-        self.assertIn("REFUSED", self.out(r))
-        self.assertFalse((self.room() / "inputs").exists() and list((self.room() / "inputs").glob("in_*")))
-        # the other intake forms stay open to a session (they are typed or plain files, never evidence of a page)
-        r = self.eng("intake", str(self.save("notes.md", "We need the monthly export.\n")), cwd=self.room())
+    def test_snapshot_needs_no_sentinel_or_terminal_and_is_bound_to_the_digest_it_prints(self):
+        """Owner decision 2026-11-18: an agent files the page the person saved; the address, size and digest are printed first."""
+        import hashlib
+        page = self.save("page.html", PAGE)
+        r = self.eng("intake", "--snapshot", "https://vendor.invalid/pricing", str(page), cwd=self.room())
         self.assertEqual(r.returncode, 0, self.out(r))
+        self.assertNotIn("REFUSED", self.out(r))
+        self.assertIn("sha256:" + hashlib.sha256(PAGE.encode()).hexdigest(), r.stdout)
+        self.assertRegex(r.stdout, r"filed snapshot in_[0-9a-f]{8} ")
 
     def test_snapshot_refuses_a_page_that_names_another_clients_alias(self):
         r = self.human("intake", "--snapshot", "https://vendor.invalid/p", str(self.save("p.html", "this belongs to Example Co")),

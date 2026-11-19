@@ -36,20 +36,15 @@ class AttestTests(support.TempCase):
         self.assertEqual([x for x in records.validate(self.w.room, "room", people={"jacob", "jake"})
                           if x.level == "error"], [])
 
-    def test_the_challenge_is_the_first_eight_hex_characters_of_the_digest_that_is_shown(self):
-        self.w.run(self.argv, answers=[fx.digest_prefix()])
-        shown = "\n".join(self.w.tty.shown)
+    def test_the_digest_and_what_is_attested_are_shown_and_no_question_is_asked(self):
+        self.w.run(self.argv)
+        shown = self.w.out.getvalue()
         digest = records.requirements_digest(self.w.room)
         self.assertIn(digest, shown)
         self.assertIn("nothing else is missing", shown)  # the person sees what they are attesting
         self.assertIn("G7", shown)
-        self.assertIn("first 8", shown)
-
-    def test_typing_the_wrong_prefix_of_the_digest_fails(self):
-        digest = records.requirements_digest(self.w.room)
-        rc = self.w.run(self.argv, answers=[digest.split(":")[1][1:9]])
-        self.assertEqual(rc, approve.EXIT_NOT_CONFIRMED)
-        self.assertEqual(self.w.records(self.w.room, "approval"), [])
+        self.assertNotIn("Type the first", shown)
+        self.assertEqual(json.loads(self.w.records(self.w.room, "approval")[0].read_text())["inputs_digest"], digest)
 
     def test_the_record_goes_stale_when_the_inputs_change_and_only_then(self):
         self.w.run(self.argv, answers=[fx.digest_prefix()])
@@ -282,9 +277,9 @@ class ConsentTests(support.TempCase):
                         answers=[fx.digest_prefix()])
         self.assertEqual(rc, approve.EXIT_USAGE)
 
-    def test_the_typed_challenge_is_required(self):
-        self.assertEqual(self.w.run(self.argv("unsubscribe"), answers=["nope"]), approve.EXIT_NOT_CONFIRMED)
-        self.assertEqual(self.w.records(self.w.crm, "consent"), [])
+    def test_no_typed_challenge_is_asked(self):
+        self.assertEqual(self.w.run(self.argv("unsubscribe")), 0, self.w.err.getvalue())
+        self.assertEqual(len(self.w.records(self.w.crm, "consent")), 1)
 
 
 class SentTests(support.TempCase):

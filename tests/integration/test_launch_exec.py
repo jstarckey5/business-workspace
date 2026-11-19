@@ -34,7 +34,7 @@ class ExecCase(support.TempCase):
         self.cfg_path.write_text(json.dumps(self.cfg))
         from bwlib import pin
         pin.repin(self.c.root, self.c.policy_env().pieces, self.c.config_dir, interpreter_sha="f" * 64,
-                  confirm=lambda d, s: d[:12])
+                  show=lambda d, s: None)
 
     def run_launch(self, profile="room", room="rm_0001"):
         code = ("import sys, json; sys.path[:0] = [%r, %r, %r]\n"

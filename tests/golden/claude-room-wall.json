@@ -74,6 +74,7 @@
   "bash_auto_allow": false,
   "commands": [
    "ctx",
+   "eng",
    "engctl new-id",
    "engctl validate",
    "engctl digest",
@@ -170,6 +171,7 @@
    "permissions": {
     "allow": [
      "Bash(\"/opt/bwgolden/work space/business-workspace/machinery/bin/ctx\":*)",
+     "Bash(\"/opt/bwgolden/work space/business-workspace/machinery/bin/eng\":*)",
      "Bash(\"/opt/bwgolden/work space/business-workspace/machinery/bin/engctl\":*)",
      "Edit(//opt/bwgolden/work space/business-workspace/pieces/clients/rm_0001/**)"
     ],
@@ -642,6 +644,7 @@
    "permissions": {
     "allow": [
      "Bash(\"/opt/bwgolden/work space/business-workspace/machinery/bin/ctx\":*)",
+     "Bash(\"/opt/bwgolden/work space/business-workspace/machinery/bin/eng\":*)",
      "Bash(\"/opt/bwgolden/work space/business-workspace/machinery/bin/engctl\":*)",
      "Edit(//opt/bwgolden/work space/business-workspace/pieces/clients/rm_0001/**)",
      "WebSearch",

@@ -28,6 +28,7 @@
   ],
   "commands": [
     "ctx",
+    "eng",
     "engctl new-id",
     "engctl validate",
     "engctl digest",

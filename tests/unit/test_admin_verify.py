@@ -65,11 +65,6 @@ class VerifyClaimsTests(support.TempCase):
         self.assertEqual(self.run_it(["--bogus"]), approve.EXIT_USAGE)
         self.assertEqual(self.run_it(["--to"]), approve.EXIT_USAGE)
 
-    def test_a_session_started_process_is_refused_by_the_guard_before_anything_runs(self):
-        rc = self.run_it(["--to", str(self.w.room)], sentinel_result=(False, approve.EXIT_AGENT, "REFUSED: an agent session"))
-        self.assertEqual(rc, approve.EXIT_AGENT)
-        self.assertEqual(self.runs(), [])
-
     def test_relay_pricing_is_deferred_and_says_so(self):
         """specs/later.md: the pricing history is filled by hand until the relay is built with 09b."""
         rc = approve.run_admin(["relay-pricing"], self.w.deps())

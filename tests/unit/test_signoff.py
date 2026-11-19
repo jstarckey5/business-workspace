@@ -38,7 +38,7 @@ class SignRecordTests(SignCase):
     def test_what_the_signer_reads_names_the_two_signature_rule_and_who_has_signed(self):
         self.w.sign("jacob")
         self.w.sign("jake")
-        shown = "\n".join(self.w.tty.shown)
+        shown = self.w.out.getvalue()
         self.assertIn("jacob", shown)
         self.assertRegex(shown, r"(?i)both")
 
@@ -51,10 +51,11 @@ class SignRecordTests(SignCase):
         (d / "what-we-heard.md").write_text("# hi\n")
         self.assertEqual(signoff.bind_digest(self.w.room, "playback-1"), approvals.pack_digest(self.w.room, "playback-1"))
 
-    def test_a_wrong_code_records_nothing(self):
-        rc = self.w.approve("jacob", ["--pack", "package"], answers=["zzzzzzzz"])
-        self.assertEqual(rc, approve.EXIT_NOT_CONFIRMED)
-        self.assertEqual(self.signs(), [])
+    def test_no_code_is_asked_and_one_signature_is_still_one_signature(self):
+        rc = self.w.approve("jacob", ["--pack", "package"])
+        self.assertEqual(rc, 0, self.w.err.getvalue())
+        self.assertNotIn("Type the first", self.w.out.getvalue())
+        self.assertEqual(len(self.signs()), 1)
 
     def test_a_missing_pack_is_a_usage_error(self):
         import shutil

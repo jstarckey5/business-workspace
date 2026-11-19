@@ -34,7 +34,7 @@ The Claude Code extension for VS Code is a supported front end by design (CR-6),
 1. Read the last line: **Next: <exact command>**. Run it.
 2. `./machinery/bin/eng doctor` says what is wrong and one fix per line.
 3. A check that fails is a finding. Do not work around it: no `--no-verify`, no editing a hook, no skipping the scan. Ask the other operator.
-4. `eng approve ...` (sign-offs, consent, a draft you sent) is yours alone, at a terminal; a session cannot run it and will tell you the command to type.
+4. `eng approve ...` (sign-offs, consent, a draft you sent): tell the agent, and it runs the verb for you (no terminal, no prompt: it prints what it recorded and the digest). Read the record before you send anything; the other developer's signature on a package is their say-so, recorded by the agent.
 5. A client asks for deletion, or a contact asks to be erased: stop and read `docs/runbooks/delete-room.md` or `docs/runbooks/contact-erasure.md`.
 
 More: `docs/how-to-run-the-tests.md`, `docs/pr-review-checklist.md`, `docs/runbooks/backup-and-restore.md`, `docs/checklists/07d.md` (what the owner runs before the first real client).

@@ -1,15 +1,13 @@
-"""The /dev/tty challenge: show what is about to be recorded, ask for a typed code, compare exactly.
+"""The /dev/tty reader: ask a person a question on the controlling terminal (`eng close`'s three lines when they are not given as flags;
+`eng new`'s answers). No verb uses a typed challenge any more (owner decision 2026-11-18).
 
 Two handles, one to read and one to write (ADR 0005 bug 1): on the pinned Python 3.13 / macOS,
 `open("/dev/tty", "r+")` raises `io.UnsupportedOperation: File or stream is not seekable` even WITH a controlling
 terminal (and `io.UnsupportedOperation` is an `OSError`, so a caller catching `OSError` reported "no terminal" to
 a person who had one). The opener is a parameter so tests inject files; there is no environment switch.
-
-A typed challenge is a friendly prompt and accident protection: whoever owns the pty can answer it. The control is
-the OS write-deny (DESIGN 2.6).
 """
 TTY_PATH = "/dev/tty"
-NEXT_TERMINAL = "Next: run this yourself in a terminal window, not through an agent or a pipe."
+NEXT_TERMINAL = "Next: give the answers as flags (see the usage line), or run this in a terminal window."
 
 
 class TerminalError(Exception):
@@ -54,10 +52,3 @@ def open_tty(opener=open):
                 pass
         raise TerminalError("there is no controlling terminal to ask on. " + NEXT_TERMINAL) from None
     return Tty(rd, wr)
-
-
-def challenge(tty, summary_lines, expected, question):
-    """Show the summary, ask `question`, and return True only if the typed line equals `expected` exactly. One try."""
-    for line in summary_lines:
-        tty.say(line)
-    return tty.ask(question) == expected

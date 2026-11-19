@@ -1,12 +1,11 @@
-"""Spec 04b: `eng admin repin` wraps 02a's repin with the same guard as every human-act verb (sentinel, ancestry,
-typed challenge on /dev/tty through two handles). `eng repin` is the same code path, so no unguarded door remains."""
-import io
+"""Spec 04b / owner decision 2026-11-18: `eng admin repin` prints the control-plane diff and its digest, then pins, with no prompt, no
+sentinel and no ancestry check. `--dry-run` prints the same and pins nothing. `eng repin` is the same code path."""
 import json
 import re
 import unittest
 
 from tests import support, canary, approvefix as fx
-from bwlib import approve, sentinel
+from bwlib import approve
 
 
 class RepinTests(support.TempCase):
@@ -17,51 +16,40 @@ class RepinTests(support.TempCase):
         self.w = fx.World(self.tmp / "aux")
         self.manifest = self.c.config_dir / "pin-manifest.json"
 
-    def deps(self, answers=(), **kw):
-        d = self.w.deps(answers=answers, **kw)
+    def deps(self, **kw):
+        d = self.w.deps(**kw)
         d.root = self.c.root
         d.config_dir = self.c.config_dir
         return d
 
-    def twelve(self):
-        def answer(shown):
-            hits = re.findall(r"first 12 characters of ([0-9a-f]{64})", "\n".join(shown))
-            return hits[-1][:12] if hits else ""
-        return answer
-
-    def test_pins_the_control_plane_after_the_typed_confirmation(self):
-        rc = approve.run_admin(["repin"], self.deps(answers=[self.twelve()]))
+    def test_pins_the_control_plane_and_prints_the_diff_and_digest(self):
+        rc = approve.run_admin(["repin"], self.deps())
         self.assertEqual(rc, 0, self.w.err.getvalue())
         self.assertTrue(self.manifest.exists())
-        self.assertIn("pinned", self.w.out.getvalue())
+        out = self.w.out.getvalue()
+        self.assertIn("pinned", out)
+        self.assertIn("added:", out)
+        digest = re.search(r"Digest: ([0-9a-f]{64})", out).group(1)
+        self.assertEqual(json.loads(self.manifest.read_text())["digest"], digest)     # the digest shown is the one pinned
+        self.assertLess(out.index("added:"), out.index("pinned."))
 
-    def test_the_diff_is_shown_before_the_question(self):
-        approve.run_admin(["repin"], self.deps(answers=[self.twelve()]))
-        shown = "\n".join(self.w.tty.shown)
-        self.assertIn("added:", shown)
-        self.assertLess(shown.index("added:"), shown.index("first 12 characters"))
-
-    def test_a_wrong_confirmation_pins_nothing(self):
-        rc = approve.run_admin(["repin"], self.deps(answers=["000000000000"]))
-        self.assertEqual(rc, approve.EXIT_NOT_CONFIRMED)
+    def test_dry_run_shows_the_diff_and_digest_and_pins_nothing(self):
+        rc = approve.run_admin(["repin", "--dry-run"], self.deps())
+        self.assertEqual(rc, 0, self.w.err.getvalue())
+        out = self.w.out.getvalue()
+        self.assertIn("added:", out)
+        self.assertRegex(out, r"Digest: [0-9a-f]{64}")
+        self.assertIn("nothing was changed", out)
         self.assertFalse(self.manifest.exists())
 
-    def test_sandboxed_and_agent_runs_pin_nothing_and_never_open_the_terminal(self):
-        rc = approve.run_admin(["repin"], self.deps(sentinel_result=(False, sentinel.EXIT_SANDBOXED, "REFUSED. Next: x")))
-        self.assertEqual(rc, sentinel.EXIT_SANDBOXED)
-        rc = approve.run_admin(["repin"], self.deps(table={4242: (3, "Python"), 3: (2, "claude"), 2: (1, "x")}))
-        self.assertEqual(rc, approve.EXIT_AGENT)
-        self.assertEqual(self.w.opened, 0)
-        self.assertFalse(self.manifest.exists())
-
-    def test_no_terminal_pins_nothing(self):
-        from bwlib import terminal
-        rc = approve.run_admin(["repin"], self.deps(tty_error=terminal.TerminalError("no controlling terminal. Next: x")))
-        self.assertEqual(rc, approve.EXIT_NO_TTY)
-        self.assertFalse(self.manifest.exists())
+    def test_there_is_no_terminal_or_agent_refusal(self):
+        rc = approve.run_admin(["repin"], self.deps())
+        self.assertEqual(rc, 0)
+        self.assertNotIn("agent session", self.w.err.getvalue())
+        self.assertTrue(self.manifest.exists())
 
     def test_unknown_tasks_and_arguments_are_usage_errors_and_unbuilt_tasks_say_which_spec(self):
-        d = self.deps(answers=[self.twelve()])
+        d = self.deps()
         self.assertEqual(approve.run_admin([], d), approve.EXIT_USAGE)
         self.assertEqual(approve.run_admin(["repin", "--yes"], d), approve.EXIT_USAGE)
         self.assertEqual(approve.run_admin(["no-such-task"], d), approve.EXIT_USAGE)

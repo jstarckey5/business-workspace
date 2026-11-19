@@ -1,12 +1,12 @@
 ---
 name: new-piece
-description: "Grow the workspace. Ask what a new piece is for, whether it holds client information and who needs access, show the proposal, then hand the operator the terminal command. Explicit-only."
+description: "Grow the workspace. Ask what a new piece is for, whether it holds client information and who needs access, show the proposal, then run the `eng admin` command once the operator agrees. Explicit-only."
 disable-model-invocation: true
 ---
 <!-- generated from brain/skills/new-piece/SKILL.md; do not edit (a check regenerates and compares) -->
 # New piece
 
-Start only when the operator asks for it by name. You never create, split or retire a piece yourself: a script does, at the operator's terminal, after a typed confirmation that you cannot give. Your job is the conversation before it.
+Start only when the operator asks for it by name. You never create, split or retire a piece by hand: the `eng admin` script does, and you run it only after the operator has agreed to the proposal, with its explicit `--yes`. Your job is the conversation before it.
 
 1. Ask, one question at a time, and wait for each answer:
    - What is the piece for, in one line? (It is stored as the piece's purpose.)
@@ -14,10 +14,10 @@ Start only when the operator asks for it by name. You never create, split or ret
    - Who needs access? Only the registered operators; this skill never adds anyone else, and sharing a repo is the owner's own decision.
 2. Check the name: a short lower-case slug, not a client name or alias, not already in `registry/pieces.yaml`, not a folder under `pieces/`. If a client could be identified from it, say so and ask for another.
 3. Show the proposal as plain lines: the name, `open` or `sealed`, the purpose, and what will be created (a private repo under the registered owner, the registry entry, the map and impact entries, an ADR, the skeleton on a review branch `setup/skeleton`). Ask the operator to confirm or change it.
-4. Then give the operator the exact command to run in a terminal (a model session cannot run it):
-   `eng admin new-piece <name> --kind open|sealed --purpose "<one line>"`
-   Tell them it asks for a typed phrase on the terminal, creates the repo private, checks its owner, visibility and collaborators afterwards, and runs `eng doctor`.
+4. When the operator says go, run the command yourself (without `--yes` it only prints what it would do and creates nothing):
+   `eng admin new-piece <name> --kind open|sealed --purpose "<one line>" --yes`
+   Tell them it creates the repo private, checks its owner, visibility and collaborators afterwards, and runs `eng doctor`.
    Tell them what comes after: `eng brain skills --write` (the new piece's own `AGENTS.md`, `CLAUDE.md` and skills and the template-hash list), a review of the diff, a commit, then `eng repin`.
-5. To move a room into its own repo or to retire a piece, give `eng admin split-piece <rm_id>` or `eng admin retire-piece <pc_id>` the same way. Retiring never deletes anything on GitHub.
+5. To move a room into its own repo or to retire a piece, run `eng admin split-piece <rm_id> --yes` or `eng admin retire-piece <pc_id> --yes` the same way. Retiring never deletes anything on GitHub.
 
-Return: the proposal, the command, and anything you could not decide. Do not write to `registry/`, `brain/` or `machinery/`, do not run `gh`, and never put a client name in the piece name, the purpose or your reply.
+Return: the proposal, the command you ran, and anything you could not decide. Do not write to `registry/`, `brain/` or `machinery/`, do not run `gh` yourself, and never put a client name in the piece name, the purpose or your reply.

@@ -312,6 +312,41 @@ class RetireTests(Case):
                 newpiece.retire_piece(self.root, pid, self.svc)
 
 
+class YesFlagTests(Case):
+    """Owner decision 2026-11-18: no typed challenge on a terminal; the outward act (a GitHub repo) needs an explicit --yes."""
+
+    def run_admin(self, *extra):
+        import io
+        from contextlib import redirect_stdout, redirect_stderr
+        from bwlib import adminpieces
+        out, err = io.StringIO(), io.StringIO()
+        from unittest import mock
+        with redirect_stdout(out), redirect_stderr(err), mock.patch.object(adminpieces.paths, "tool_root", lambda: self.root):
+            rc = adminpieces.run(["new-piece", "research", "--kind", "open", "--purpose", "Market research notes", *extra], services=self.svc)
+        return rc, out.getvalue(), err.getvalue()
+
+    def test_the_flag_is_accepted_and_is_not_an_unexpected_argument(self):
+        self.answer = True
+        rc, out, err = self.run_admin("--yes")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("created pc_research", out)
+
+    def test_without_the_flag_the_default_service_confirms_nothing_and_prints_what_it_would_do(self):
+        """The real services' confirm is `bool(yes)`: it prints the lines and answers the flag."""
+        import io
+        from contextlib import redirect_stdout
+        import inspect
+        src = inspect.getsource(newpiece.default_services)
+        self.assertIn("yes=False", src)
+        self.assertNotIn("open_tty", src)
+        self.assertNotIn("challenge", src)
+        self.answer = False
+        with self.assertRaises(newpiece.NewPieceError) as cm:
+            self.create()
+        self.assertIn("--yes", str(cm.exception))
+        self.assertFalse([c for c in self.gh.calls if c[:2] == ["repo", "create"]])
+
+
 class CliTests(unittest.TestCase):
     def test_admin_dispatch_names_exist(self):
         from bwlib import adminpieces

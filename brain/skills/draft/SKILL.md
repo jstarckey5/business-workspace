@@ -41,7 +41,7 @@ The send is gated by a script, not by you: `eng approve --sent` re-runs every ch
 ## Stop conditions
 - `engctl validate` shows no `send blocked` line for the draft.
 - Every personal sentence has its marker and every marker has a claim record.
-- The person has been told to read each draft, delete the `[cl_...]` markers, send it from their mailbox and run `eng approve --sent <draft id>` in their own terminal.
+- The person has been told to read each draft, delete the `[cl_...]` markers, send it from their mailbox and tell you so that you run `eng approve --sent <draft id>` (the agent records that they sent it; nothing is sent from here).
 Say plainly which condition is not met.
 
 ## Learning hook

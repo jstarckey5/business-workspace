@@ -279,6 +279,7 @@ class RulesTests(support.TempCase):
         w = policy.generate(policy.load_profile(ROOT, "room") , policy.Env(**{**e.__dict__, "room": "rm_0001"}))
         allow = policy.bash_allow_rules(w)
         self.assertEqual(allow, ['Bash("%s":*)' % (e.root / "machinery" / "bin" / "ctx"),
+                                 'Bash("%s":*)' % (e.root / "machinery" / "bin" / "eng"),
                                  'Bash("%s":*)' % (e.root / "machinery" / "bin" / "engctl")])
         deny = policy.bash_deny_rules(w)
         self.assertIn("Bash(cat:*)", deny)

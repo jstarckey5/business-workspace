@@ -20,7 +20,7 @@ import stat
 import sys
 from pathlib import Path
 
-from . import clock, jsonio, terminal, tools
+from . import clock, jsonio, tools
 
 OPS_FILE = "ops.json"
 BACKUP_FILE = "backup.json"
@@ -185,9 +185,10 @@ def record_drill(state_dir, name, today):
     _write(state_dir, mutate)
 
 
-def drills_main(argv, *, state_dir, open_tty=terminal.open_tty, out=sys.stdout, err=sys.stderr, today=None):
+def drills_main(argv, *, state_dir, out=sys.stdout, err=sys.stderr, today=None):
     """`eng drills` prints each drill, when it was last done and how; `eng drills record <deletion|review>` records a drill
-    the person did, at a terminal, after typing its name (a session cannot silence a reminder)."""
+    the person did, on their say-so (an agent session may run it when the owner says the drill was done: no prompt, owner decision
+    2026-11-18). The date is today's, so the record is read in the state file like any other."""
     today = today or clock.today()
     if not argv:
         dates = drill_dates(state_dir, today)
@@ -205,21 +206,6 @@ def drills_main(argv, *, state_dir, open_tty=terminal.open_tty, out=sys.stdout, 
         print(DRILLS_USAGE, file=err)
         return 2
     name = argv[1]
-    try:
-        tty = open_tty()
-    except terminal.TerminalError as e:
-        print("%s" % e, file=err)
-        return 1
-    try:
-        answer = tty.ask("Type %s to record that you did the %s drill today: " % (name, name))
-    except terminal.TerminalError as e:
-        print("%s" % e, file=err)
-        return 1
-    finally:
-        tty.close()
-    if answer != name:
-        print("not recorded. Next: ./machinery/bin/eng drills record %s" % name, file=err)
-        return 1
     try:
         record_drill(state_dir, name, today)
     except OpsError as e:

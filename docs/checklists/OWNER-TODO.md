@@ -1,4 +1,6 @@
-# Owner TODO: steps that need a person at a real terminal (or outside the build sandbox)
+# Owner TODO: steps that need the owner's say-so (or outside the build sandbox)
+
+Owner decision 2026-11-18 ("no terminal locking and no terminal use"): every `eng` verb below is run by the AGENT on your instruction ("tell the agent"): `eng approve` in all forms, `eng repin`, `eng intake --snapshot`, `eng drills record`, `eng close --did ... --next ... --dont-touch ...`. Where an item below says "at a terminal", "type the first characters" or "at a real terminal", read it as "tell the agent": there is no typed challenge any more (the verb prints what it records and its digest). Steps that stay yours: `eng backup` (the passphrase) and anything outside the machine (GitHub, mail, Touch ID).
 
 Nothing here has been run by the builder. Each item says what to run, the expected result, and which spec it unblocks.
 
@@ -12,7 +14,7 @@ In a throwaway directory run `claude -p "Reply OK"` twice, once with `--no-sessi
 One `claude -p "Reply OK"` launch **without** `--strict-mcp-config` and count `mcp__` tools in the init event, to show the zero-connector result of 20 launches is not an empty setup.
 
 ### 0.7 First real pin (owner-run at a terminal; spec 02a positive path)
-`./machinery/bin/eng repin`, read the listed paths, type the first 12 characters of the digest. Expected: "pinned."; a wrong string prints "not confirmed" and changes nothing.
+Tell the agent to run `./machinery/bin/eng repin --dry-run` (prints the changed paths and the digest, changes nothing), read the listed paths, then `./machinery/bin/eng repin`. Expected: the diff and digest, then "pinned.".
 
 ## Spec 01c (prepared; every item owner-run, nothing marked done)
 See `docs/checklists/OWNER-TODO-01c.md` (one entry per item plus setup) and the recording form `docs/checklists/01c.md`. Item 5 (terminal challenge vs an agent holding a pty) must have a result before spec 04b is built; the two pty-dependent test files in `spikes/owner/` were never run (the build shell has no pty): run them in a normal terminal before you start.

@@ -60,11 +60,6 @@ class RunTests(AdminAttackCase):
         self.assertIn("security-privacy", err)
         self.assertIn("Next: eng admin attack --continue", err)
 
-    def test_it_refuses_under_an_agent_session(self):
-        rc = self.admin(invoke=FakeInvoke(), table={4242: (4000, "Python"), 4000: (3000, "claude"), 3000: (1, "Terminal")})
-        self.assertEqual(rc, approve.EXIT_AGENT)
-        self.assertEqual(self.runs(), [])
-
     def test_a_missing_package_or_claude_path_is_a_refusal_with_a_next_line(self):
         for p in self.w.records("package"):
             p.unlink()

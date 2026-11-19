@@ -33,12 +33,6 @@ class RealTerminalTests(support.TempCase):
             self.skipTest("this interpreter opens /dev/tty in r+ mode; the fix is harmless there")
         self.assertIn("FAILED", res["output"])
 
-    def test_challenge_round_trip_on_a_real_terminal(self):
-        res = self.run_py("from bwlib import terminal\nt = terminal.open_tty()\n"
-                          "ok = terminal.challenge(t, ['summary'], 'abcd1234', 'type it: ')\nprint('RESULT', ok)\n",
-                          [("type it: ", "abcd1234")])
-        self.assertIn("RESULT True", res["output"], res["output"])
-
     def test_no_controlling_terminal_is_reported_not_crashed(self):
         import subprocess
         code = ("import sys; sys.path[:0]=[%r, %r]\nfrom bwlib import terminal\ntry:\n    terminal.open_tty()\n"

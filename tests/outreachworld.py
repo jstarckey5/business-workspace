@@ -81,8 +81,6 @@ class TwoOperators:
         from bwlib import approve, sentinel
         tty = fx.FakeTty([fx.digest_prefix()])
         out, err = io.StringIO(), io.StringIO()
-        deps = approve.Deps(root=self.root, sentinel=lambda: (True, sentinel.EXIT_OK, "PROCEED"),
-                            table=lambda: {4242: (4000, "Python"), 4000: (3000, "zsh"), 3000: (1, "Terminal")}, pid=4242,
-                            open_tty=lambda: tty, fetch=None, out=out, err=err, env=self.env, config_dir=self.tmp / "bw config")
+        deps = approve.Deps(root=self.root, fetch=None, out=out, err=err, env=self.env, config_dir=self.tmp / "bw config")
         rc = approve.run(argv, deps)
         return rc, out.getvalue(), err.getvalue()

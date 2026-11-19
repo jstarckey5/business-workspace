@@ -2,7 +2,8 @@
 real folder from `machinery/templates/claude-project-settings.json`, so a plain `claude` started in the tree gets the deny rules
 (a plain start is a normal tab: DESIGN 2.3, CR-23). What must hold:
 
-- person only: the sentinel, the agent-ancestry check, a controlling terminal and a typed confirmation of the content digest;
+- an agent session may run it on the owner's instruction (owner decision 2026-11-18): no sentinel, ancestry check, terminal or typed
+  confirmation; the file and its digest are printed and the file is installed;
 - NEVER by default (`eng doctor` alone writes nothing) and never in the builder's checkout: it refuses in a linked worktree, and
   while the real-data gate is not recorded in `docs/decisions.md` (the 07d record), each with a `Next:` line;
 - idempotent: a file equal to the template is a no-op; a different one is described by key names only (never a value) and refused
@@ -42,16 +43,9 @@ class WallCase(support.TempCase):
     def record_gate(self, text=GATE_LINE):
         (self.root / "docs" / "decisions.md").write_text("# Decisions\n\n- earlier line\n%s\n" % text)
 
-    def deps(self, answers=None, sentinel=None, tty_error=None):
-        self.tty = approvefix.FakeTty(answers if answers is not None else [approvefix.digest_prefix(12)])
+    def deps(self, **_ignored):
         self.out, self.err = io.StringIO(), io.StringIO()
-
-        def open_tty():
-            if tty_error:
-                raise approve.terminal.TerminalError(tty_error)
-            return self.tty
-        return approve.Deps(root=self.root, sentinel=sentinel or (lambda: (True, 0, "")), table=lambda: {}, open_tty=open_tty,
-                            out=self.out, err=self.err, config_dir=self.cfg)
+        return approve.Deps(root=self.root, out=self.out, err=self.err, config_dir=self.cfg)
 
     def wall(self, argv=(), **kw):
         d = self.deps(**kw)
@@ -71,7 +65,6 @@ class RefusalTests(WallCase):
         self.assertRegex(err, r"Next: .*docs/decisions\.md")
         self.assertIn("Real-data gate: open", err)
         self.assertFalse(self.target.exists())
-        self.assertEqual(self.tty.shown, [])                       # it did not even ask
 
     def test_it_refuses_without_a_decisions_file_or_with_a_symlinked_one(self):
         (self.root / "docs" / "decisions.md").unlink()
@@ -134,23 +127,11 @@ class RefusalTests(WallCase):
         shutil.rmtree(self.root / ".git")
         self.assertEqual(self.wall()[0], approve.EXIT_FAIL)
 
-    def test_it_refuses_for_an_agent_without_asking_or_writing(self):
-        rc, out, err = self.wall(sentinel=lambda: (False, approve.EXIT_AGENT, "REFUSED: run in a terminal"))
-        self.assertEqual(rc, approve.EXIT_AGENT)
-        self.assertFalse(self.target.exists())
-        self.assertEqual(self.tty.shown, [])
-
-    def test_it_refuses_without_a_terminal(self):
-        rc, out, err = self.wall(tty_error="no controlling terminal")
-        self.assertEqual(rc, approve.EXIT_NO_TTY)
-        self.assertFalse(self.target.exists())
-
-    def test_a_wrong_or_empty_confirmation_writes_nothing(self):
-        for typed in ("", "nope", "0" * 12, "x" * 40):
-            rc, out, err = self.wall(answers=[typed])
-            self.assertEqual(rc, approve.EXIT_NOT_CONFIRMED, typed)
-            self.assertFalse(self.target.exists(), typed)
-            self.assertFalse((self.root / ".claude").exists() and any((self.root / ".claude").iterdir()), typed)
+    def test_an_agent_session_or_a_missing_terminal_is_no_reason_to_refuse(self):
+        rc, out, err = self.wall()
+        self.assertEqual(rc, approve.EXIT_OK, err)
+        self.assertNotIn("agent session", err)
+        self.assertTrue(self.target.exists())
 
     def test_unknown_arguments_are_usage_errors_and_write_nothing(self):
         for argv in (["--force"], ["x"], ["--replace", "--replace"], ["--replace=1"]):
@@ -170,14 +151,14 @@ class InstallTests(WallCase):
         self.assertIn("installed", out)
         self.assertRegex(out, r"Next: .*eng doctor")
 
-    def test_the_prompt_shows_what_will_be_written_and_its_digest(self):
+    def test_the_output_shows_what_was_written_and_its_digest(self):
         self.wall()
-        shown = "\n".join(self.tty.shown)
+        shown = self.out.getvalue()
         self.assertIn(".claude/settings.json", shown)
         self.assertRegex(shown, r"sha256:[0-9a-f]{64}")
         self.assertIn("Bash(osascript:*)", shown)
 
-    def test_a_second_run_is_a_no_op_that_asks_nothing(self):
+    def test_a_second_run_is_a_no_op(self):
         self.wall()
         before = self.target.stat()
         rc, out, err = self.wall(answers=[])
@@ -185,7 +166,6 @@ class InstallTests(WallCase):
         self.assertIn("already installed", out)
         after = self.target.stat()
         self.assertEqual((before.st_ino, before.st_mtime_ns), (after.st_ino, after.st_mtime_ns))
-        self.assertEqual(self.tty.shown, [])
 
     def test_an_existing_equal_file_is_a_no_op_even_with_replace(self):
         self.target.parent.mkdir()
@@ -207,14 +187,10 @@ class InstallTests(WallCase):
         self.assertNotIn("value-not-to-print-qq", err + out)        # never a value
         self.assertNotIn("NESTED_SETTING", err + out)                  # not even nested key names
         self.assertEqual(json.loads(self.target.read_text()), mine)
-        self.assertEqual(self.tty.shown, [])
 
-    def test_replace_overwrites_a_different_file_only_after_the_typed_confirmation(self):
+    def test_replace_overwrites_a_different_file(self):
         self.target.parent.mkdir()
         self.target.write_text('{"permissions": {"defaultMode": "acceptEdits"}}')
-        rc, out, err = self.wall(["--replace"], answers=["wrong"])
-        self.assertEqual(rc, approve.EXIT_NOT_CONFIRMED)
-        self.assertIn("acceptEdits", self.target.read_text())
         rc, out, err = self.wall(["--replace"])
         self.assertEqual(rc, approve.EXIT_OK, err)
         self.assertEqual(self.target.read_bytes(), TEMPLATE.read_bytes())
@@ -353,7 +329,7 @@ class WiringTests(unittest.TestCase):
     def test_the_task_is_listed_as_built_and_the_usage_line_names_it(self):
         self.assertNotIn("install-wall", approve.UNBUILT_ADMIN)
         out = io.StringIO()
-        d = approve.Deps(root=REPO, sentinel=lambda: (True, 0, ""), table=lambda: {}, err=out)
+        d = approve.Deps(root=REPO, err=out)
         approve.run_admin(["no-such-task"], d)
         self.assertIn("install-wall", out.getvalue())
 

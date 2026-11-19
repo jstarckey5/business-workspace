@@ -101,24 +101,15 @@ class CrmWorld:
     def pull(self, who):
         G(self.crm(who), "pull", "-q", "--no-rebase", "--no-edit", "origin", "main", env=self.env)
 
-    def approve_deps(self, who, answers, sentinel_result=None, table=None, tty_error=None, **extra):
-        """Deps for `approve.run` / `run_admin` as `who`: a fake terminal, a sentinel that passes unless told otherwise,
-        no agent ancestor unless told otherwise, and a throwaway per-machine config directory."""
-        from bwlib import approve, sentinel
-        tty = fx.FakeTty(answers)
+    def approve_deps(self, who, answers=(), **extra):
+        """Deps for `approve.run` / `run_admin` as `who`: no terminal, sentinel or process table any more (owner decision
+        2026-11-18); `answers` is accepted and ignored so older call sites keep working."""
+        from bwlib import approve
         out, err = io.StringIO(), io.StringIO()
-        outcome = sentinel_result or (True, sentinel.EXIT_OK, "PROCEED")
-        tbl = {4242: (4000, "Python"), 4000: (3000, "zsh"), 3000: (1, "Terminal")} if table is None else table
-
-        def open_tty():
-            if tty_error:
-                raise tty_error
-            return tty
-        kw = dict(root=self.root, sentinel=lambda: outcome, table=lambda: tbl, pid=4242, open_tty=open_tty, fetch=None,
-                  out=out, err=err, env=self.env, config_dir=self.tmp / "bw config")
+        kw = dict(root=self.root, fetch=None, out=out, err=err, env=self.env, config_dir=self.tmp / "bw config")
         kw.update(extra)
         deps = approve.Deps(**kw)
-        deps.captured = (tty, out, err)
+        deps.captured = (None, out, err)
         return deps
 
     def consent(self, who, contact, *args):

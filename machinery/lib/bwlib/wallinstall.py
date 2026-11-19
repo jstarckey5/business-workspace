@@ -4,9 +4,9 @@ OWNER's real folder: it writes `.claude/settings.json` from `machinery/templates
 extra layer for the accident of starting an agent by hand where no launcher ran.
 
 What it refuses, and what it never does:
- - It is a person-only verb: `approve.run_admin` runs the sentinel, the agent-ancestry check and a terminal first, and this module
-   asks for a typed confirmation of the content digest. It is never part of a plain `eng doctor`, never run by a hook, a bridge
-   or a session, and it installs nothing by default.
+ - An agent session may run it on the owner's instruction (owner decision 2026-11-18: no terminal use): it prints the file and its
+   digest and installs, with no prompt. What stops a wrong install is the real-data gate below and the location checks. It is never
+   part of a plain `eng doctor`, never run by a hook or a bridge, and it installs nothing by default.
  - It refuses inside the builder's checkout: a linked git worktree (every builder worktree is one, and sits under
    `.claude/worktrees/`) and any folder without a plain `.git` directory. It also refuses until the real-data gate is RECORDED:
    `docs/decisions.md` holds a line `Real-data gate: open YYYY-MM-DD` (the 07d record; the last such line wins, so a later
@@ -37,7 +37,6 @@ TARGET = Path(".claude") / "settings.json"
 DECISIONS = Path("docs") / "decisions.md"
 MAX_DECISIONS = 2 * 1024 * 1024
 MAX_SETTINGS = 64 * 1024
-CONFIRM_LEN = 12
 GATE_LINE = re.compile(r"^\s*(?:[-*+]\s+)?(?:\*\*)?real-data gate(?::\*\*|\*\*:|:)\s*(?:\*\*)?(open|closed)\s+(\d{4}-\d{2}-\d{2})\b", re.I)
 FENCE = re.compile(r"^\s*(```|~~~)")
 MACHINE_PATH = re.compile(r"/(?:Users|home|var|private|tmp)/")
@@ -240,27 +239,10 @@ def install(argv, deps):
                "contents:\n%s\n  sha256:%s\n%s"
                % (len(template), "\n".join("    " + l for l in template.decode("utf-8").splitlines()), digest,
                   "  It REPLACES the existing file.\n" if have is not None else ""))
-    from . import terminal
-    try:
-        tty = deps.open_tty()
-    except terminal.TerminalError as e:
-        raise WallError("REFUSED: %s" % e, 4) from None
-    try:
-        tty.say(summary)
-        typed = tty.ask("Type the first %d characters of the sha256 above to install: " % CONFIRM_LEN)
-    except terminal.TerminalError as e:
-        raise WallError("REFUSED: %s" % e, 4) from None
-    finally:
-        tty.close()
-    if not isinstance(typed, str) or len(typed) != CONFIRM_LEN or typed != digest[:CONFIRM_LEN]:
-        raise WallError("not confirmed; nothing was changed.", 5)
-    again = _inspect_target(root)            # the file may have changed while the owner was reading
-    if again != have:
-        raise WallError("install-wall: .claude/settings.json changed while you were confirming. Nothing was written. Next: run it again")
     try:
         _write(root, template)
     except OSError as e:
         raise WallError("install-wall: cannot write .claude/settings.json (%s). Next: eng doctor" % (e.strerror or "an operating-system error"))
-    return ["install-wall: installed .claude/settings.json (%d bytes). Plain starts in this folder now get the deny rules; sessions "
+    return summary.splitlines() + ["install-wall: installed .claude/settings.json (%d bytes). Plain starts in this folder now get the deny rules; sessions "
             "opened by `eng open` carry their own settings." % len(template),
             "Next: eng doctor"]

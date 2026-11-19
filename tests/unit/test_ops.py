@@ -180,16 +180,10 @@ class RecordTests(StateCase):
 
 
 class DrillsVerbTests(StateCase):
-    def run_verb(self, argv, answers=(), tty=True):
-        t = FakeTty(list(answers))
+    def run_verb(self, argv):
         out, err = io.StringIO(), io.StringIO()
-
-        def opener():
-            if not tty:
-                raise terminal.TerminalError("no terminal. " + terminal.NEXT_TERMINAL)
-            return t
-        rc = ops.drills_main(argv, state_dir=self.state, open_tty=opener, out=out, err=err, today=TODAY)
-        return rc, out.getvalue(), err.getvalue(), t
+        rc = ops.drills_main(argv, state_dir=self.state, out=out, err=err, today=TODAY)
+        return rc, out.getvalue(), err.getvalue(), None
 
     def test_no_arguments_prints_the_drill_state_and_writes_nothing(self):
         rc, out, _err, _t = self.run_verb([])
@@ -198,17 +192,15 @@ class DrillsVerbTests(StateCase):
         self.assertIn("deletion", out)
         self.assertFalse((self.state / "ops.json").exists())
 
-    def test_record_needs_a_terminal_and_a_typed_confirmation(self):
-        rc, _o, err, _t = self.run_verb(["record", "deletion"], tty=False)
-        self.assertEqual(rc, 1)
-        self.assertIn("Next:", err)
-        self.assertFalse((self.state / "ops.json").exists())
-        rc, _o, err, _t = self.run_verb(["record", "deletion"], answers=["no"])
-        self.assertEqual(rc, 1)
-        self.assertFalse((self.state / "ops.json").exists())
-        rc, out, _e, _t = self.run_verb(["record", "deletion"], answers=["deletion"])
+    def test_record_needs_no_terminal_and_no_typed_confirmation(self):
+        rc, out, _e, _t = self.run_verb(["record", "deletion"])
         self.assertEqual(rc, 0, out)
         self.assertEqual(json.loads((self.state / "ops.json").read_text())["drills"]["deletion"], "2026-12-01")
+
+    def test_the_restore_drill_cannot_be_recorded_by_hand(self):
+        rc, _o, err, _t = self.run_verb(["record", "restore"])
+        self.assertEqual(rc, 2)
+        self.assertFalse((self.state / "ops.json").exists())
 
     def test_unknown_names_and_extra_words_are_usage_errors(self):
         for argv in (["record"], ["record", "restore"], ["record", "x"], ["record", "deletion", "extra"], ["bogus"], ["-x"]):

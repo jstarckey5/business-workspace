@@ -192,8 +192,7 @@ class FrameBaselineTests(support.TempCase):
         shutil.rmtree(room / ".claude" / "skills")
         out, err = io.StringIO(), io.StringIO()
         table = {4242: (4000, "Python"), 4000: (3000, "zsh"), 3000: (1, "Terminal")}
-        deps = approve.Deps(root=w.root, sentinel=lambda: (True, 0, "PROCEED"), table=lambda: table, pid=4242,
-                            open_tty=lambda: None, fetch=None, out=out, err=err, env=w.env, git=support.GIT)
+        deps = approve.Deps(root=w.root, fetch=None, out=out, err=err, env=w.env, git=support.GIT)
         rc = approve.run_admin(["room-baseline", "--to", str(room)], deps)
         self.assertEqual(rc, 0, err.getvalue())
         self.assertTrue((room / ".claude" / "skills" / "frame" / "SKILL.md").is_file())
@@ -204,8 +203,7 @@ class FrameBaselineTests(support.TempCase):
         crm = recfix.container(self.tmp / "crm", "crm")
         out, err = io.StringIO(), io.StringIO()
         table = {4242: (4000, "Python"), 4000: (3000, "zsh"), 3000: (1, "Terminal")}
-        deps = approve.Deps(root=w.root, sentinel=lambda: (True, 0, "PROCEED"), table=lambda: table, pid=4242,
-                            open_tty=lambda: None, fetch=None, out=out, err=err, env=w.env, git=support.GIT)
+        deps = approve.Deps(root=w.root, fetch=None, out=out, err=err, env=w.env, git=support.GIT)
         self.assertEqual(approve.run_admin(["room-baseline", "--to", str(crm)], deps), 2)
         self.assertIn("Next:", err.getvalue())
 

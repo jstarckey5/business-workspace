@@ -39,14 +39,14 @@
     {
       "id": "IV-A6",
       "kind": "invariant",
-      "line": "IV-A6: Every outbound item is a draft that a person sends; no session sends (DESIGN 8.3)",
+      "line": "IV-A6: Every outbound item is a draft that a person sends; no session sends mail or messages; a session may record that a person sent one, on that person's say-so (DESIGN 8.3)",
       "scope": "clients",
       "tags": [
         "outreach",
         "send"
       ],
       "cost_note": "One line; no session has a send tool, so this only guards drafts and wording. Carried only in client folders (CR-25): free work pays nothing for it.",
-      "prune": "Delete if no draft path exists, or a hook proves no session can mark a draft sent."
+      "prune": "Delete if no draft path exists, or a hook proves no session can send."
     },
     {
       "id": "IV-A11",
@@ -57,7 +57,7 @@
         "consent",
         "clients"
       ],
-      "cost_note": "One line; keeps provenance on every transcript and puts consent at the terminal verb. Carried only in client folders (CR-25): free work pays nothing for it.",
+      "cost_note": "One line; keeps provenance on every transcript and puts consent in the `eng approve` verb. Carried only in client folders (CR-25): free work pays nothing for it.",
       "prune": "Delete when provenance is enforced by intake alone and consent has its own approve form with a test."
     },
     {

@@ -1,8 +1,8 @@
 """The control-plane pin (DESIGN 2.5): sealed launches are built only from approved code.
 
 The trust anchor is a per-machine manifest in the config directory (denied to every model session), written only
-by `repin`, which shows what changed since the last pin and needs the person to type the new digest's first 12
-characters on the terminal. Reading policy from `origin/main` is never the anchor (a session could forge that ref).
+by `repin`, which prints what changed since the last pin and its digest, then pins (`--dry-run` only prints; an agent session may
+run it on the owner's instruction, owner decision 2026-11-18). Reading policy from `origin/main` is never the anchor (a session could forge that ref).
 Manifest keys are relative paths; diffs name paths only, never contents.
 """
 import hashlib
@@ -11,12 +11,11 @@ import os
 import stat
 from pathlib import Path
 
-from . import policy, terminal
+from . import policy
 
 SKIP_DIRS = {".git"}
 SKIP_SUFFIX = (".pyc",)
 MANIFEST = "pin-manifest.json"
-CONFIRM_LEN = 12
 
 
 class PinError(ValueError):
@@ -123,8 +122,8 @@ def _write(config_dir, data):
     os.replace(tmp, d / MANIFEST)
 
 
-def repin(root, pieces, config_dir, interpreter_sha, confirm):
-    """Compute the manifest, show the diff via `confirm(digest, summary)`, store only on the exact typed prefix."""
+def repin(root, pieces, config_dir, interpreter_sha, show, dry_run=False):
+    """Compute the manifest, show the diff and digest via `show(digest, summary)`, then store the pin (nothing with `dry_run`)."""
     new = manifest(root, pieces)
     try:
         old = _load(config_dir)
@@ -132,8 +131,8 @@ def repin(root, pieces, config_dir, interpreter_sha, confirm):
         old = None
     d = digest(new, interpreter_sha)
     summary = _summary(diff(old["files"] if old else None, new))
-    typed = confirm(d, summary)
-    if not isinstance(typed, str) or len(typed) != CONFIRM_LEN or typed != d[:CONFIRM_LEN]:
+    show(d, summary)
+    if dry_run:
         return False
     _write(config_dir, {"digest": d, "interpreter": interpreter_sha, "files": new})
     tools_file = Path(config_dir) / "tools.json"
@@ -152,9 +151,9 @@ def verify(root, pieces, config_dir, interpreter_sha):
     try:
         stored = _load(config_dir)
     except PinError as e:
-        return ["%s. Next: run `eng admin repin` at a terminal" % e]
+        return ["%s. Next: run `eng admin repin`" % e]
     if stored is None:
-        return ["no control-plane pin exists. Next: review the tree and run `eng admin repin` at a terminal"]
+        return ["no control-plane pin exists. Next: review the tree and run `eng admin repin`"]
     try:
         current = manifest(root, pieces)
     except PinError as e:
@@ -165,20 +164,4 @@ def verify(root, pieces, config_dir, interpreter_sha):
     ch = diff(stored["files"], current)
     names = ch["added"] + ch["removed"] + ch["changed"]
     why = ", ".join(names[:8]) if names else "the interpreter changed"
-    return ["the control plane differs from the pin (%s). Next: review it and run `eng admin repin` at a terminal" % why]
-
-
-def tty_confirm(digest_hex, summary):
-    """Terminal-only confirmation: show the diff and read the typed prefix from /dev/tty (two handles: see terminal.py;
-    `open('/dev/tty', 'r+')` fails on Python 3.13 even with a terminal)."""
-    try:
-        tty = terminal.open_tty()
-    except terminal.TerminalError as e:
-        raise PinError("repin needs a real terminal: %s" % e) from None
-    try:
-        tty.say("Control-plane changes since the last pin:\n%s\n" % summary)
-        return tty.ask("Type the first %d characters of %s to approve: " % (CONFIRM_LEN, digest_hex))
-    except terminal.TerminalError as e:
-        raise PinError(str(e)) from None
-    finally:
-        tty.close()
+    return ["the control plane differs from the pin (%s). Next: review it and run `eng admin repin`" % why]
