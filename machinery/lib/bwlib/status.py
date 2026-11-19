@@ -318,7 +318,8 @@ def collect(root, kind=None, *, today=None, people=None, author_check=None, gate
         except rooms.RoomError as e:
             registry, registry_error = None, str(e)
         facts["late"] = roomgates.late_info(valid["frame"], valid["intake"], digest,       # CR-7: what arrived after the frame
-                                            built=bool(valid["option"] or valid["cost-line"]))
+                                            built=bool(valid["option"] or valid["cost-line"]),
+                                            packaged=bool(valid["package"]))
         ctx = {"stale_plan": facts["stale_plan"], "cycles": facts["cycles"], "requirements_digest": digest,
                "root": root, "records": valid, "people": people, "approvals": facts["approvals"],
                "registry": registry, "registry_error": registry_error}
@@ -412,7 +413,7 @@ def _approval_subject(a):
     Anything of another shape is never printed (the subject field is free text in the schema)."""
     s, k = a["subject"], a["kind"]
     ok = ((k == "attest" and gates.GATE_ID.fullmatch(s)) or (k == "pack" and approvals.SLUG.fullmatch(s))
-          or (k == "sign" and REVIEW_BRANCH.fullmatch(s)) or (k == "exception" and PERSON_SHAPE.fullmatch(s)))
+          or (k == "sign" and (REVIEW_BRANCH.fullmatch(s) or approvals.SLUG.fullmatch(s))) or (k == "exception" and PERSON_SHAPE.fullmatch(s)))
     return s if ok else "(unshaped)"
 
 

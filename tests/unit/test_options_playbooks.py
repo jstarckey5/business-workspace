@@ -8,9 +8,11 @@ from tests import support, roomfix
 from bwlib import brainfiles, claude_adapter, engctl, playbooks, policy, roomkit
 
 SCHEMAS = support.ROOT / "machinery" / "schemas" / "records"
-WRITES = {"options": ("option", "source-claim", "criteria"), "price": ("cost-line", "recommendation")}
+WRITES = {"options": ("option", "source-claim", "criteria"), "price": ("cost-line", "recommendation"),
+          "package": ("package", "internal-call"), "attack": ("triage",)}
 LENSES = {"options": ["first-principles", "delete-the-step", "best-case-for-the-other-side"],
-          "price": ["can-we-undo-it", "who-looks-after-it"]}
+          "price": ["can-we-undo-it", "who-looks-after-it"],
+          "package": ["best-case-for-the-other-side", "can-we-undo-it"], "attack": ["flip-it-around", "why-is-the-fence-there"]}
 
 
 def section(body, name):
@@ -124,11 +126,46 @@ class PricePlaybookTests(SharedChecks, PlaybookCase):
         self.assertEqual(listed, list(optionsmodel.TASK_CLASSES))
 
 
+class PackagePlaybookTests(SharedChecks, PlaybookCase):
+    """Spec 07c."""
+    name = "package"
+
+    def test_no_figure_class_or_conflict_block_is_typed_and_the_source_is_what_is_written(self):
+        self.assertIn("You never write a number, a class, a total or the conflict-of-interest block", self.body)
+        self.assertIn("IV-A4", self.body)
+
+    def test_a_claim_backs_a_sentence_only_when_it_is_class_a(self):
+        self.assertIn("only if its class is A", self.body)
+
+    def test_it_stamps_the_three_digests_and_names_the_signature_step_as_the_operators(self):
+        for needle in ("engctl digest requirements", "engctl digest options", "engctl digest costs", "eng approve --pack package"):
+            self.assertIn(needle, self.body)
+        self.assertIn("An outcome never replaces the second signature", self.body)
+
+    def test_a_cheaper_option_is_never_hidden(self):
+        self.assertIn("Do not hide a cheaper option", self.body)
+
+
+class AttackPlaybookTests(SharedChecks, PlaybookCase):
+    name = "attack"
+
+    def test_the_reviewers_run_outside_the_room_and_the_session_does_not_run_them(self):
+        self.assertIn("Do not run it yourself", self.body)
+        self.assertIn("eng admin attack", self.body)
+
+    def test_a_person_decides_every_finding_and_a_fix_needs_a_fresh_reviewer(self):
+        self.assertIn("only the operator's word closes one", self.body)
+        self.assertIn("a reviewer other than the one who raised it", self.body)
+
+    def test_it_never_writes_a_finding_or_a_run(self):
+        self.assertIn("a finding and a run come only from the reviewers' import", self.body)
+
+
 class PlacementTests(support.TempCase):
     def test_a_new_room_gets_all_three_playbooks_in_its_baseline_and_the_pre_launch_check_accepts_them(self):
         w = roomfix.ClientWorld(self.tmp)
         room = w.new_room()
-        for name in ("frame", "options", "price"):
+        for name in ("frame", "options", "price", "package", "attack"):
             p = room / ".claude" / "skills" / name / "SKILL.md"
             self.assertTrue(p.is_file(), name)
             self.assertIn("disable-model-invocation: true", p.read_text())

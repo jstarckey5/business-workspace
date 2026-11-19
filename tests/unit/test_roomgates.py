@@ -17,6 +17,14 @@ NOTES = ("We need the monthly invoice export to land in the shared drive.\n"
          "Who approves the export? We have not decided.\n")
 
 
+
+LATE = ("G7", "G8")      # the trust step's gates (spec 07c): a room with no package fails them, and they guard other things
+
+
+def _early(blocking):
+    """The blocking gates of the first steps (the playback): the package and build-ready gates fail in a room with no package."""
+    return [g for g in blocking if g["id"] not in LATE]
+
 class GateCase(support.TempCase):
     def setUp(self):
         super().setUp()
@@ -374,7 +382,7 @@ class OneStepFrameTests(GateCase):
     """CR-8 and CR-3: capture and frame are ONE step with ONE gate; the old G1 and its attestation do not exist."""
 
     def test_the_room_has_g0_g2_and_the_playback_gate_and_no_g1(self):
-        self.assertEqual(sorted(self.states()), ["G0", "G2", "G2P", "G3", "G5", "G5P"])   # 07b adds G3, G5, G5P
+        self.assertEqual(sorted(self.states()), ["G0", "G2", "G2P", "G3", "G5", "G5P", "G6", "G7", "G8"])   # 07b adds G3, G5, G5P; 07c adds G6, G7, G8
 
     def test_no_attestation_is_needed_or_possible_for_the_frame_gate(self):
         self.good_capture()
@@ -573,7 +581,7 @@ class PlaybackGateTests(GateCase):
         st = self.states()
         self.assertEqual((st["G2"]["state"], st["G2"]["severity"]), ("FAIL", "warn"))
         self.assertEqual((st["G2P"]["state"], st["G2P"]["severity"]), ("FAIL", "block"))
-        self.assertEqual([g["id"] for g in gates.blocking(list(st.values()))], ["G2P"])
+        self.assertEqual([g["id"] for g in _early(gates.blocking(list(st.values())))], ["G2P"])
 
     def test_missing_tasks_warn_but_do_not_block_the_playback(self):
         import shutil
@@ -581,7 +589,7 @@ class PlaybackGateTests(GateCase):
         st = self.states()
         self.assertEqual(st["G2"]["state"], "FAIL")
         self.assertEqual(st["G2P"]["state"], "PASS")
-        self.assertEqual(gates.blocking(list(st.values())), [])
+        self.assertEqual(_early(gates.blocking(list(st.values()))), [])
 
     def test_a_new_input_after_the_frame_blocks_the_playback(self):
         roomfix.put_input(self.room, 2, "More.\n", source="typed")
@@ -618,7 +626,7 @@ class PlaybackGateTests(GateCase):
         self.assertIn("letter_ref", st["G2P"]["note"])
         self.assertIn("contract_ref", st["G2P"]["note"])
         self.assertEqual((st["G0"]["state"], st["G0"]["severity"]), ("FAIL", "warn"))
-        self.assertEqual([g["id"] for g in gates.blocking(list(st.values()))], ["G2P"])
+        self.assertEqual([g["id"] for g in _early(gates.blocking(list(st.values())))], ["G2P"])
 
     def test_either_missing_reference_alone_blocks_and_both_present_pass(self):
         for keep, other in (("contract_ref", "letter_ref"), ("letter_ref", "contract_ref")):
@@ -699,7 +707,7 @@ class DefaultPhaseTests(unittest.TestCase):
 class StatusIntegrationTests(GateCase):
     def test_the_room_board_and_status_show_the_real_gates_not_the_examples(self):
         f = status.collect(self.room, people=PEOPLE)
-        self.assertEqual([g["id"] for g in f["gates"]], ["G0", "G2", "G2P", "G3", "G5", "G5P"])
+        self.assertEqual([g["id"] for g in f["gates"]], ["G0", "G2", "G2P", "G3", "G5", "G5P", "G6", "G7", "G8"])
         text = status.render(f)
         self.assertIn("G0 PASS", text)
         self.assertIn("G2 FAIL", text)
@@ -723,7 +731,7 @@ class StatusIntegrationTests(GateCase):
 
     def test_counts_carry_the_gate_states_for_the_board(self):
         c = status.counts(status.collect(self.room, people=PEOPLE))
-        self.assertEqual(set(c["gates"]), {"G0", "G2", "G2P", "G3", "G5", "G5P"})
+        self.assertEqual(set(c["gates"]), {"G0", "G2", "G2P", "G3", "G5", "G5P", "G6", "G7", "G8"})
 
     def test_a_room_with_no_registry_beside_it_shows_g0_failing_not_crashing(self):
         loose = recfix.container(self.tmp / "loose repo" / "rm_0a1b2c3d", "room", "rm_0a1b2c3d")
