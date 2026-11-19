@@ -24,7 +24,7 @@ T14b, T22, a restore into a fresh directory passes validate, an onboarding drill
 The drills pass on a spare clone; both operators have used the system; the editor and agent versions are pinned and recorded.
 
 ## Status block
-**Status:** built (trimmed), awaiting the owner (`blocked: owner` for the owner-run part: `docs/checklists/11.md`). Branch `spec/11-hardening-ops`, one PR. Synthetic data only; nothing real was touched; no repository was shared; no collaborator was added.
+**Status:** built (trimmed), awaiting the owner (`blocked: owner` for the owner-run part: `docs/checklists/11.md`). Merged in PR #69. Synthetic data only; nothing real was touched; no repository was shared; no collaborator was added.
 
 **Diff of the In-scope list against what 07d and earlier already built:**
 - Deletion runbooks: written in 07d and WP5 (no verb). Delta built: the drill (T22) and epoch recognition (T14b) as one test on a throwaway clone pair, `tests/unit/test_deletion_drill.py`, plus the one recognition command added to the runbook.

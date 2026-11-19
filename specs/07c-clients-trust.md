@@ -29,7 +29,7 @@ A pack with a mismatched disclosure cannot pass; a pack with one signature canno
 Reviewer independence in the fallback mode is weaker; shared model-family blind spots (use the other agent as reviewer where available).
 
 ## Status block
-**Built, tested on synthetic rooms, awaiting the owner** (`docs/checklists/07c.md`). Branch `spec/07c-trust`, stacked on `spec/07b-options-prices` (07b is merged first). Decisions, the assumptions that proved false and the known gaps are in `specs/NEXT.md` N-07c. The stop rule of 07b (one real client pack has gone out) is the owner's and is not checked here.
+**Built, tested on synthetic rooms, awaiting the owner** (`docs/checklists/07c.md`). Merged in PR #72 (after 07b, #68). Decisions, the assumptions that proved false and the known gaps are in `specs/NEXT.md` N-07c. The stop rule of 07b (one real client pack has gone out) is the owner's and is not checked here.
 
 **Built (tests were written before the code for each module)**
 - **Records** (`trustrec.py`, `records.TYPES`): `package` (the proposal source), `internal-call` (positions, `needed_by`, outcome), `sent` (human-act); additions to `finding` (`evidence_id`, `attack_digest`), `run` (a role as subject, `tokens`) and `intake` (kind `client-approval`). No `client-event` and no `--client-decision` exist (T33).

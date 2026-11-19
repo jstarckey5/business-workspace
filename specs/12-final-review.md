@@ -18,4 +18,6 @@ The audit script runs clean; every spec is `done`; every acceptance test is mapp
 No open blocker or major finding; remaining items are listed with owners.
 
 ## Status block
-(fill at the end)
+**Prepared, not finished.** PR #71 built the preparation: the implementation map in `specs/TESTS.md` (every test id mapped to a path on main or marked missing, deferred or superseded; refreshed after all PRs merged, with `T7`, `T20` and `W24` as the three known gaps), `docs/honest-limits.md` (agent versions with n, what ran only against fakes, the accepted gaps, the line count of 2026-11-18), the cold-open checklist `docs/checklists/12.md` (owner-run, blank) and the reviewer briefs in `docs/reviews/` (not run). `docs/final-report.md` is the one report for the owner; its combined-run line is for the builder to fill.
+
+**Not done:** the fresh cold review round on the merged tree (security and mechanics on both agents, consistency, buildability and the timed cold open) and the disposition of its findings; reconciling `design/DESIGN.md` with what was built (a docs-only pass the owner scoped out of the closing docs work); the week-one guide update; the release tag and the archive of the review log. `docs/checklists/12.md` and `docs/reviews/round-4-brief.md` still carry the caveat that they were written before the client-only-security work; refresh them before use. Spec 12 stays `prepared`, not `done`.

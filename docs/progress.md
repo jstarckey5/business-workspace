@@ -1,70 +1,47 @@
 # Progress (read this first after a context compaction or a resume)
 
-## PAUSED by the owner (2026-11-18, second pause): everything is stopped, resume from here
-No agent, test run, limiter wait or monitor is running. `origin/main` = `de1cd48` (#64). No PR is open. Read also: `docs/decisions.md` sections 7 to 10, `docs/handoff-lighten-workspace.md` (the live plan), `specs/later.md` (deferred), `specs/NEXT.md` (RP-1 to RP-3, N-07a-R1 to R4), `docs/checklists/OWNER-TODO.md`, `docs/reviews/` (round 3: `slice-r3-security-mechanics.md`), `docs/build/README.md`.
+## FINAL STATE (2026-11-18): every planned PR is merged; what is left is owner-run
+`origin/main` = `3334fa0` (#78) plus this docs PR. No agent, test run or limiter wait is running when this is written. Read next: `docs/final-report.md` (the one report), `docs/honest-limits.md`, `docs/decisions.md` sections 7 to 10, `docs/handoff-lighten-workspace.md` and `docs/handoff-client-only-security.md` (the two redesigns), `specs/00-index.md` (status per spec), `specs/later.md`, `specs/NEXT.md`, `docs/checklists/OWNER-TODO.md`.
 
-**Account and CPU rules (owner requirements):** this project uses ONLY `jstarckey5`, through its own gh config folder `~/.config/business-workspace/gh` (tools file key `gh_config_dir`, decisions.md section 10): `export GH_CONFIG_DIR="$HOME/.config/business-workspace/gh"` before any `gh`/`bw-push`; never run `gh auth switch`. The Mac stays under 60% CPU: every full test run goes through ONE shared limiter, `docs/build/limit-run.sh` copied to `/private/tmp/bw-limiter/limit-run.sh` with `D="/private/tmp/bw-limiter/slots"` (2 slots; `-k` subsets bypass the queue); unit, then integration, then `--slow` on the merged tree; the session scratchpad gets wiped, so keep helpers under `/private/tmp/bw-*` and in `docs/build/`. Headless `claude -p`: 155 of 225 used.
+## What is merged (PR numbers; all by merge commit under the owner's build override)
+- #14 to #34: the first slices (00, 01d, 01a, 02a, 02b, 03, 04a, 04b, 06, 07a PR1, 08a, the `bw-business` skeleton).
+- #37 to #53: 05a, 08a review fixes, the design re-plan and the owner's design changes CR-1 to CR-20 (#40 to #42), 07a stack (#38), wall and scan fixes (#43, #49, #50), 04b review fixes (#45), the lighten handoff start (#46 deferred list), the test-speed tier (#48), wording fixes.
+- #54 to #64: 09a (#54, #61), the lighten work packages WP5 erasure runbook (#55), gh config folder (#56), WP3 plan-checks removed (#57), WP1 and WP2 rules-only generator (#58), WP4 ctx ledger removed (#60), 07a rework (#62), 07d real-data gate (#63), review fixes (#59, #64).
+- #65 to #72: install-wall (#66), WP6 Codex parity (#67, fix #70), 07b options and prices (#68), spec 11 trimmed hardening (#69), spec 12 preparation (#71), 07c trust (#72).
+- #73 to #80 (the client-only-security handoff): #73 group C `ctx` in every tab (items 7 to 9 start), #74 client rules into the client folders and root skills (items 10 to 12), #75 group A open profiles (items 2 and 6), #76 a UTC fix, #77 Stop hook only in rooms (item 14), #78 group D (items 5, 3, 4, 1: no `Approved-by`, no credential or control-plane denies outside rooms, CRM and outreach unlocked), #79 reframed docs (item 13), #80 everyday recipes (item 9).
+- This PR (docs closing): wording fixes (`--b-prime`, CONTEXT.md approval line, router piece map), this file, `specs/00-index.md`, `specs/TESTS.md`, `docs/honest-limits.md`, `docs/final-report.md`.
 
-**Merged since the first pause:** #43 wall and scan fixes, #38 07a stack, #45 04b fixes, #46 WP0, #48 slow-test tier, #49 and #50 scanner and pre-push fixes, #51 to #53 wording, #54 09a (and `bw-outreach` #1), #55 WP5 (CRM erasure and mail import removed, runbook), #56 gh config folder, #57 WP3 (plan-checking scripts removed, DESIGN draft 8), #58 WP1 and WP2 (rules-only Claude generator, `enforce: rules|os`, web allowed except admin), #59 round-3 review report, #60 WP4 (ctx ledger removed), #61 09a review fixes, #62 07a rework (no G1, one frame gate, light intake, severity warn or block), #63 07d (real-data gate docs, subprocessors, backup, runbooks), #64 rooms review fixes. Round-3 majors: M1, M3, M4, M5 fixed, M2 accepted (CR-20).
+## Built, awaiting the owner (every item has a blank checklist; nothing is marked done)
+01b, 01c, 04b, 05a, 07a, 07b, 07c, 07d, 08a, 09a, 11, spec 12's cold open (`docs/checklists/12.md`), WP6 (`OWNER-TODO-WP6.md`), CR-6 (VS Code extension), the CR-23 and group C items in `OWNER-TODO.md`. Real-session Codex items, the first real `eng approve` flows and the real model calls (verifier, attack panel) are untried.
 
-**Unmerged work (nothing lost):**
-| What | Branch / worktree | State | Next step |
-|---|---|---|---|
-| `eng doctor --install-wall` (owner-run, refuses in the builder checkout and before the real-data gate) | `admin/install-wall`, worktree `.claude/worktrees/install-wall`, commit `3b4f59f` (the other Claude window, `business-workspace-9a`) | built, 36 tests green, clean, NOT pushed; full tiers killed mid-run | merge main, run unit, integration, `--slow` via the limiter, push via bw-push, PR, merge |
-| WP6 Codex parity (`eng open --agent codex`, probes replacing the room refusals, hooks or fallback file) | `wp6/codex-parity`, worktree `.claude/worktrees/agent-a4c738ec5e08ad0e1` (agent `a4c738ec5e08ad0e1`), 7 commits ahead of main, pushed, no PR | in progress, tests not yet run in full | resume the agent (SendMessage), finish, full tiers, PR |
-| 07b options and prices | not started (its first agent was stopped before it created a worktree) | none | start per `specs/07b`, trimmed by `specs/later.md` |
-Stale local worktrees of merged work remain under `.claude/worktrees/` (harmless; `git worktree remove` when clean).
+## Deferred (not building; each has a trigger in `specs/later.md`)
+05b, 07e (PDF renderer, handover guide), 07f Implement, 07g Support loop, 08b, 09b, 10, the command bridge binary, `eng admin relay-pricing`, `archive`, `migrate`, `adopt`, `storage: sibling-repo`, away delegation, WP7 (fewer profiles).
 
-## Left to build (in order)
-1. Finish install-wall and WP6 (above). WP7 (fewer profiles) is skipped unless wanted.
-2. 07b, then 07c (the package, signed by both developers, CR-12), then spec 11 (hardening: check how much the cuts left) and spec 12 (final review and finalisation).
-3. A last cold security round, a consistency and buildability check of the final docs, then the ONE final report.
-Deferred (not building): `specs/later.md`. Open questions with defaults: `specs/NEXT.md` RP-2, N-07a-R1 to R4 (consent note shape, G2P blocking, late input holds back the playback, `meeting-prep` kept as an ordinary note), raw-mail intake into the CRM (not built; decide later), the `Bash(*)` allow for free and admin.
+## Known failing or unverified
+- The combined run on the merged tree is recorded in `docs/final-report.md` (line `COMBINED RUN`); until the builder fills it, no number here is current. Earlier per-PR runs were green on their own trees.
+- In the owner's main checkout one audit test may fail until `eng brain skills --write` is run in each piece (the real `pieces/outreach` clone holds a stale generated `AGENTS.md`); this is an owner step, not a bug.
+- Three known test gaps: `T7` client-name scan (a stub), `T20` `raw_policy` not enforced, `W24` bridge allowlist untested (`specs/TESTS.md`).
+- Not run: the final cold review round (spec 12), `design/DESIGN.md` reconciliation with the built system, the week-one guide update, a release tag. `docs/checklists/12.md` and `docs/reviews/round-4-brief.md` predate the client-only-security work: refresh them first.
+- `AGENTS.md` line 4 still calls `CONTEXT.md` "piece ids and fixed text" although the piece map is in `AGENTS.md`; a control-plane edit left for the owner's next `AGENTS.md` change.
+- Open questions with defaults: `specs/NEXT.md` RP-2, N-07a-R1 to R4, N-07b "To confirm", N-07c "To confirm", N-CR23-1, the Codex bridge, raw-mail intake into the CRM (not built).
 
-## Owner steps (nothing here was run by the builder)
-After the merges: `eng brain skills --write` in each piece and commit (the real `pieces/outreach` clone holds a stale generated `AGENTS.md`, so one audit test fails in the main checkout only), `eng admin room-baseline` per room, delete `__pycache__` under `tests/`, `spikes/` and `machinery/`, then `eng repin`. Checklists: 01b, 01c, 04b, 05a, 07a, 07d (including install-wall and the subprocessor facts, O-11), 08a, 09a (first real `eng approve --sent`); the VS Code extension test (`docs/checklists/CR-6.md`) at the end; the vendor questions in `docs/external-questions.md`; `eng doctor --install-wall` only after the real-data gate.
+## Owner steps, in order (nothing here was run by the builder)
+1. `./machinery/bin/eng repin` (control plane changed in almost every PR). First delete stray caches: `find tests spikes machinery -name __pycache__ -type d -prune -exec rm -rf {} +`.
+2. `./machinery/bin/eng brain skills --write` in the main checkout and in each cloned piece; commit what it regenerates (clients piece gets the client rules and invariants).
+3. `./machinery/bin/eng admin room-baseline` per room (and `--to <room folder>` for the room `AGENTS.md`), commit, `eng close`.
+4. `./setup.sh --no-clone`, then `./machinery/bin/eng doctor` (writes `machinery/bin/ctx`, the plain-tab hook and the open index).
+5. Checklists, in this order: 01c, 01b, 04b, 05a, 07a, 07b (item 9 is the stop rule: one real client pack), 07c, 08a, 09a, 11, 12, OWNER-TODO-WP6, 07d (counsel, subprocessors, backup, week-one guide), CR-6 last. Write `rates.yaml` in the sealed repo for 07b first.
+6. The first real `eng approve` flows at a terminal: `--consent`, `--domains`, `--pack package` (both developers), `--sent`.
+7. The real-data gate: the last line of `docs/checklists/07d.md` written into `docs/decisions.md`; only then `eng doctor --install-wall`. Send the vendor questions in `docs/external-questions.md`. Decide O-3 (scripted headless use) before running `eng admin verify-claims` or `eng admin attack`.
+8. Optional: remove `expected_collaborators` from `~/.config/business-workspace/tools.json` (ignored now).
 
-## Earlier notes (history)
+## Account and CPU notes (owner requirements)
+- This project uses ONLY `jstarckey5`, through its own gh config folder: `export GH_CONFIG_DIR="$HOME/.config/business-workspace/gh"` before any `gh` or `bw-push`; never `gh auth switch`; `jstarcke5` is never used. Push only through `machinery/bin/bw-push` (optional convenience now, still the habit); delete merged branches with `gh pr merge --delete-branch`.
+- The Mac stays under 60% CPU: every full test run goes through the shared limiter `/private/tmp/bw-limiter/limit-run.sh` (copy of `docs/build/limit-run.sh`, `D="/private/tmp/bw-limiter/slots"`, 2 slots); `-k` subsets skip the queue. Use `/opt/homebrew/bin/python3.13`, never `python3`, for the eng wrapper. Headless `claude -p` calls: 155 of 225 used; this closing work made 0.
+- Pre-commit in a worktree needs `BW_CONFIG_DIR` set to a throwaway tools file (e.g. `/private/tmp/bw-07b-cfg`); regenerate skills only under an EMPTY `BW_CONFIG_DIR`, never against the real sealed checkout.
 
-Read order: this file, `docs/decisions.md` (sections 1, 6, 7, 8), `specs/00-index.md`, `docs/checklists/OWNER-TODO.md`, `specs/NEXT.md` (RP-1 re-plan, RP-2 open questions), `docs/spikes-summary.md`, `docs/reviews/`, `docs/build/README.md`.
+## How to resume
+1. Read this file, then `docs/final-report.md`. 2. In a terminal run `./machinery/bin/eng status` and `eng doctor`. 3. Work the owner steps above. 4. To build something deferred, pick its row in `specs/later.md`, confirm its trigger happened, write its tests first (`specs/TESTS.md` ids), one branch and one PR, tests through the limiter, merge when green. 5. To finish spec 12, run the cold review from `docs/reviews/` on the merged tree after refreshing the briefs, then update `design/DESIGN.md`, `docs/honest-limits.md` and the status block.
 
-## RESUMED 2026-11-18 (the pause notes below are kept for history; the live plan is the handoff `docs/handoff-lighten-workspace.md`, decisions.md section 9)
-No agent, test run, monitor or limiter is running. The owner said: stop everything and be ready to resume tomorrow. `origin/main` = after #41 (docs rewrite) and #42 (invariants). Nothing was merged after the pause request.
-
-**Mode:** owner override of 2026-11-17 (builder merges each PR with a merge commit after tests pass; cold review per slice; ONE final report at the end). Caps set by the owner: up to 6 parallel subagents (the CPU limit makes 3 to 4 the useful number), headless `claude -p` cap 225 (145 used at the pause). **CPU requirement: the Mac stays under 60%**: every test run goes through `docs/build/limit-run.sh` (copy it to a scratchpad and fix its `D=` path; 2 slots, lower to 1 if CPU passes 60%; a `-k` subset skips the queue). Short subsets while developing; full unit and integration tiers once before a push and once after merging main. Owner waivers (decisions.md section 8): Jake's approval is not needed for the `AGENTS.md` pre-commit wording and the test-runner changes; the owner relayed Jake's approval of the design brief. The owner's two answers: no profile keeps the OS sandbox (every profile is deny rules plus hooks, with the OS generator kept behind a switch); the VS Code extension test (CR-6) is done at the end of the implementation and during real use.
-
-**Merge procedure that works:** test the PR on its own tree (`<tree>/machinery/lib/eng.py`, never the `machinery/bin/eng` wrapper, which points at the main checkout), merge `origin/main` into it, test again (full tiers when code changed; the relevant `-k` subsets when only docs or generated files changed), then merge on GitHub. Stacked PRs: merge main into the top PR, test once, retarget it to `main`, merge, close the lower ones as contained. Pre-commit in a worktree needs `BW_CONFIG_DIR` set to a throwaway tools file whose `sealed_repo_path` is the real sealed checkout (never run `eng brain skills --write` with it: it writes into the real sealed repo). Always `gh api user --jq .login` = jstarckey5 before a push; push only via `machinery/bin/bw-push`; delete merged branches with `gh pr merge --delete-branch`.
-
-## Merged on main
-00, 01d, 01a, 02a, 02b, 03, 04a, 04b (PR1 to PR3), 05a, 06, 07a PR1, 08a (with the review fixes, #39), the `bw-business` skeleton, the re-plan (#40), the spec and DESIGN rewrite for CR-1 to CR-20 (#41), the invariants edit (#42). Built and waiting for the owner at a terminal: 01b, 01c.
-
-## Open work at the pause (nothing lost; each worktree is under `.claude/worktrees/`)
-| What | Branch / PR | State | Next step on resume |
-|---|---|---|---|
-| Wall and scan fixes (review B1, M5, minors 3, 10, 11; one list emitted as sandbox entries and Edit rules) | PR #43, branch `fix/wall-scan-secmech` | pushed; unit 2414 and integration 534 green on its own tree after merging main at #41 | merge main (invariants #42), re-run, merge. After merge the owner runs `eng repin` and deletes `__pycache__` under `tests/`, `spikes/`, `machinery/` |
-| 07a stack: frame playbook, renderer, review fixes (M2, minor 5) | PR #38 (contains #35 and #36); local head `7e8614a` in worktree `agent-abf63fb25884d3ce8` is 8 commits ahead of the remote | main (#41, #42) merged locally with the 07a spec conflict resolved; related `-k` subsets green; NOT pushed, full tiers not re-run since | push via bw-push, run both tiers via the limiter, retarget #38 to main, merge, close #35 and #36 as contained |
-| 04b review fixes (M1 pre-push approval rule, minors 1, 2, 9, 12) | branch `fix/04b-cold-review`, worktree `agent-a2058d0800515c623` | built, not pushed, no PR; its last full runs were interrupted | run both tiers via the limiter, push, open the PR, merge |
-| 08a rework for CR-4b (raw email in contact notes, erasure and history note) | branch `rework/08a-rp3`, worktree `agent-ad47e772f13b61c0a` | in progress, not pushed | resume the agent (SendMessage to its id) or read the worktree, finish, test, PR |
-| 09a outreach with CR-1 and CR-17 | worktree `agent-adaf789d0c95a0486` (1 uncommitted file) | in progress, not pushed | resume, finish, test, PR (also the `bw-outreach` skeleton PR in that repo) |
-| 02c conformance harness | worktree `agent-a170e3dd8a9286b6f` (5 uncommitted files) | just started; must be rescoped to rules-only rooms (CR-20) | rescope, then continue |
-| Test-runner speed-up (`--durations`, slow tier in `tests/slow-tests.json`) | branch `admin/test-tiers` (commit `b6b024f`), worktree `.claude/worktrees/test-tiers`, another Claude window (`business-workspace-3f`) | tests and runner changes written, never run; the slow list is empty; no measurements | that window said it would not merge without the owner's direct confirmation in its own window: the owner pastes the waiver there (text in the last builder reply), then it runs `-k test_runner`, measures with `--durations`, fills the list, opens the PR |
-
-## Next, in order (re-plan RP-1 section 5)
-1. Merge the open PRs above (one tested round).
-2. Rooms and profiles rework (CR-1, CR-20, CR-2: every profile deny rules plus hooks, `enforce: rules|os` switch, web allowed, room blocks only other rooms), then the VS Code launch (CR-6, CR-5, CR-18). One author at a time: they share `policy.py`, `launch.py`, `approve.py`.
-3. 07a rework (CR-3, CR-4, CR-8, CR-13, CR-7 path), 07e with the handover guide (CR-19), 08a rework, 09a, 05a room-index widening, 02c rescoped, 07d adapted (raw mail makes the erasure and history drills mandatory).
-4. Slices 2 to 5: 07b options and pricing (CR-9, CR-10, CR-11), 05b, 08b, 09b, 07c package signed by both (CR-12, CR-13), new 07f Implement and 07g Support loop, 10 (client feedback in retro, CR-16), 11, 12. Cold reviews: consistency and buildability lenses still to run; one after the rooms rework (the biggest change to the safety model); one at the end of each slice; one before 12.
-5. The RP-2 open questions in `specs/NEXT.md` (16, each with the default the docs use) are proceeding on their defaults; the owner may change any. One needs an answer: whether the command bridge may run `eng close` for a session (default: no).
-Estimated remaining: 12 to 16 hours, mostly test-queue time.
-
-## Owner steps (nothing here was run by the builder)
-`docs/checklists/OWNER-TODO.md`: `eng repin` (AGENTS.md changed in #42; again after #43), the 01b, 01c, 04b, 08a, 07a, 05a checklists, the history/transcripts probe, the vendor questions in `docs/external-questions.md` (none sent), the CR-6 VS Code test (`docs/checklists/CR-6.md`, at the end), `eng doctor --install-wall` and the real-data gate (07d).
-
-## Incidents and honest notes
-- A merged branch was deleted with a plain `git push --delete` once (decisions.md 7); fixed procedure.
-- A wall-fix agent ran `eng brain skills --write` with the builder config and wrote two generated files into the real sealed checkout, then deleted exactly those; checked on 2026-11-18: `pieces/clients` holds only `README.md` and `.git`.
-- Nothing was run against a real client, contact, mailbox or credential folder; all data is synthetic. No mail or message was sent. No collaborator was added or changed.
-
-## Live state after the resume (2026-11-18, later)
-Merged since the pause: #43 wall and scan fixes, #38 07a stack (with #35, #36), #46 WP0 (deferred list). Open: #45 04b review fixes (tests running on the merged tree). Authors running: rooms and profiles = WP1 and WP2 (agent `a612c7431a2278d9a`), WP3 (`a2e62cb6a9cd6ffa3`), WP5 (`ab6259439b56368ac`), 09a (`adaf789d0c95a0486`); the other window (`business-workspace-9a`) has the test-runner speed-up and a read-only consistency review. Stopped and superseded: the 08a CR-4b rework (WP5 removes that tooling), 02c (rescoped by WP6). Queued: WP4 after WP1; WP6 after WP1; WP7 optional. D5 (Jake) approved by the owner's word. Limiter: 2 slots, copy in `docs/build/limit-run.sh` (recreate the scratchpad copy and fix its `D=` path).
-
+## History
+Earlier pause and resume notes (the first and second pause, the merge procedure, the incidents) are in git history of this file (`git log -p docs/progress.md`) and in `docs/decisions.md` sections 6 to 10. Incidents worth knowing: a merged branch deleted with a plain `git push --delete` once (decisions 7); a wall-fix agent wrote two generated files into the real sealed checkout and removed exactly those (checked clean 2026-11-18). Nothing was run against a real client, contact, mailbox or credential folder; no mail or message was sent; no collaborator was added or changed.

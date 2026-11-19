@@ -126,7 +126,10 @@ class ImplementationMapTests(unittest.TestCase):
 
     def test_pending_rows_name_the_pr_or_branch_and_an_owner_spec(self):
         pend = [r for r in self.rows if r[1] == "pending"]
-        self.assertGreaterEqual(len(pend), 10)
+        # every planned PR is merged: nothing may be pending, and no row may cite a path with a branch prefix
+        self.assertEqual(pend, [])
+        for tok, _s, by, _n in self.rows:
+            self.assertNotRegex(by, r"origin/|spec/\d\d[a-z]?-[a-z-]+:", tok)
         for tok, _s, by, notes in pend:
             self.assertRegex(notes, r"PR #\d+|branch `spec/", tok)
             self.assertRegex(notes, r"owner (?:0\d[a-g]?|1[0-2])\b", tok)
@@ -200,7 +203,11 @@ class HonestLimitsTests(unittest.TestCase):
         self.assertTrue((REPO / "docs" / "build" / "count-lines.py").is_file())
 
     def test_the_parts_that_depend_on_the_redesign_are_marked_not_guessed(self):
-        self.assertGreaterEqual(self.low.count("to be refreshed after the client-only-security work lands"), 3)
+        # the redesign has landed: the sections that waited for it are refreshed and the placeholder is gone
+        self.assertNotIn("to be refreshed after the client-only-security work lands", self.low)
+        self.assertIn("client-only-security", self.low)
+        for gap in ("T7", "T20", "W24"):
+            self.assertIn(gap, self.t)
 
     def test_it_never_claims_verified_for_what_was_not_tested(self):
         for m in re.finditer(r"(?i)verified", self.t):
