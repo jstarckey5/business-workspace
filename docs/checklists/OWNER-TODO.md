@@ -80,6 +80,7 @@ In the main checkout after merging: `./setup.sh --no-clone` (writes `machinery/b
 
 
 
+
 ## Spec 07c (the trust step: attack, the package both developers sign, client messages; built, awaiting the owner; nothing marked done)
 See `docs/checklists/07c.md`: the first panel on the practice client (the first scripted headless call, O-3: decide before you run it), reading its findings, both of you signing the package at a real terminal, filing the client's approval email, the first real `eng approve --sent` of a client message, the interactive fallback, and reading the proposal in a browser. After the merge: `eng admin room-baseline` per room (the `package` and `attack` playbooks), `eng brain skills --write` in each piece, then `eng repin`.
 ## Group C: context shopping in every tab (handoff "security only for client rooms", items 7 to 9)
