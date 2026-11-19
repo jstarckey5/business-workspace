@@ -1,0 +1,13 @@
+{
+  "id": "plan-the-week",
+  "piece": "pc_brain",
+  "task_class": "plan-week",
+  "time_class": "quick",
+  "triggers": ["week", "weekly", "agenda", "priorities"],
+  "needs": [
+    {"need": "Next actions (flag if none are open)", "type": "next-action", "tags": [], "required": true},
+    {"need": "Drafts waiting for a person to read and send (flag if none)", "type": "draft", "tags": [], "required": false},
+    {"need": "Recent interactions that may need a reply (flag if none)", "type": "interaction", "tags": [], "required": false},
+    {"need": "Facts that expire soon (flag any already past their date)", "type": "fact", "tags": [], "required": false}
+  ]
+}

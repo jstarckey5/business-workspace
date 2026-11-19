@@ -1,0 +1,14 @@
+{
+  "id": "price-a-project",
+  "piece": "pc_brain",
+  "task_class": "price-project",
+  "time_class": "deep",
+  "triggers": ["pricing", "quote", "quotation", "proposal"],
+  "needs": [
+    {"need": "Pricing history and past estimates (flag if none, never price from memory)", "type": null, "tags": ["pricing"], "required": true},
+    {"need": "Facts on file about rates or costs (flag if none)", "type": "fact", "tags": ["rates"], "required": true},
+    {"need": "Organisation record for the buyer (flag if none)", "type": "organisation", "tags": [], "required": false},
+    {"need": "Earlier interactions about scope or price (flag if none)", "type": "interaction", "tags": [], "required": false},
+    {"need": "The first-principles lens (flag if missing)", "type": "lens", "tags": ["first-principles"], "required": false}
+  ]
+}

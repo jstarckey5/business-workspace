@@ -59,6 +59,16 @@ class Plan:
 ROOM_TOOLS = ("engctl",)   # the allowlisted tools a room session is told the absolute path of (`ctx` joins with spec 05a)
 
 
+def _project_settings_text(cfg, root):
+    """The generated project settings file's exact text for this machine (the plain-tab context-shop hook, handoff group C), or
+    None when no interpreter is recorded: the pre-launch check then accepts only the plain template, as before."""
+    from . import projectsettings
+    try:
+        return projectsettings.render((cfg or {}).get("python", {}).get("path"), str(root))
+    except (projectsettings.ProjectSettingsError, AttributeError):
+        return None
+
+
 def _tool_note(profile, wall):
     """The absolute paths of the tools this profile may run, for the 0600 context file (never argv): the allow rule only
     matches the double-quoted spelling of the absolute path (ADR 0003, W19), so the session is told that spelling."""
@@ -293,12 +303,14 @@ def build_plan(root, profile, room, cfg, config_dir, state_dir, environ, proc_ta
     if not fresh:
         try:   # a room carries the committed baseline (07a): exactly that `.claude/`, nothing planted
             expected = roomkit.baseline_files(root) if profile == "room" else None
+            room_files = roomkit.room_instruction_files(root) if profile == "room" else None
         except roomkit.KitError as e:
             raise LaunchError(str(e)) from None
         try:
             locate = controlfiles.tree_locator(root, env.pieces, env.sealed)
-            problems = prelaunch.check_dir(start, root / TEMPLATE, generated=locate, expected=expected,
-                                           require=("AGENTS.md",) if agent == "codex" else ())
+            problems = prelaunch.check_dir(start, root / TEMPLATE, generated=locate, expected=expected, room_files=room_files,
+                                           require=("AGENTS.md",) if agent == "codex" else (),
+                                           project_settings=_project_settings_text(cfg, root))
         except (controlfiles.ControlFilesError, ValueError, OSError) as e:
             problems = ["the generated files could not be checked (%s). Next: ./machinery/bin/eng brain skills" % e]
     if problems:

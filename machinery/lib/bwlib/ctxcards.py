@@ -25,6 +25,10 @@ OPEN_SCOPE = "brain"
 INDEX_DIRS = {"free": (".derived",), "crm": (".derived",), "room": (".derived",), "drafting": ("context", "cards")}
 CLASS_OF_KIND = {"room": "room", "crm": "crm", "outreach": "drafting"}
 CLASS_OF_PIECE = {"pc_clients": "room", "pc_business": "crm", "pc_outreach": "drafting"}
+# Handoff group C (D-E, item 8): the open work is shopped in every tab, so the `free` index also holds the recipes written for the
+# open pieces: the brain's own everyday recipes (`pc_brain`, the same label the open cards carry), the CRM's and outreach's. A recipe
+# for `pc_clients` (a sealed room) is never in it. `any` recipes are in every class.
+FREE_RECIPE_PIECES = (OPEN_PIECE, "pc_business", "pc_outreach")
 
 
 def index_name(cls):

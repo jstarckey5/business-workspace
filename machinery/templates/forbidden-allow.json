@@ -102,15 +102,15 @@
   },
   {
    "path": "AGENTS.md",
-   "sha256": "244fd658cfb87db40803351fc8a4923bb94c98a9e375a599a1704950cd60e92a"
+   "sha256": "3a723e8bc33b7f8823ac1b8c38827364f722904bb63e0bb6d41981fad273cb39"
   },
   {
    "path": "AGENTS.md",
-   "sha256": "3f07a52c004ea242e94ce9c230e4ea01c7f4829d12a6e56074f4856d71df1201"
+   "sha256": "53e9803747efd49d9435057f226b945c3ae4d0091ce2b84046f459e2fd09e768"
   },
   {
    "path": "AGENTS.md",
-   "sha256": "552ac6522a94485f0a4c136a0e94772d09156bad182c3e191cee0be763e2e3fe"
+   "sha256": "f4cc67c1daef5f7475d19c3286f648444c5da04aa8ef2667c4d695230f65c954"
   },
   {
    "path": "CLAUDE.md",
@@ -144,6 +144,16 @@
   {
    "path": ".claude/skills/price/SKILL.md",
    "sha256": "e17a73a1b1ca9ff94a297732e324e9bbecb4de51fc9bf2c4d3843226e1d02463",
+   "in": "room"
+  },
+  {
+   "path": "AGENTS.md",
+   "sha256": "3cafa0abf9653038936adc61855128d87c490fbeef9b4901ac59bd5ec6bf81a6",
+   "in": "room"
+  },
+  {
+   "path": "CLAUDE.md",
+   "sha256": "336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49",
    "in": "room"
   }
  ]
