@@ -3,12 +3,13 @@
 #   ./setup.sh [--yes] [--no-clone] [--python PATH] [--email ADDR] [--remote-base URL] [--model-pin ID]
 # Verifies the active GitHub account, records tool paths and hashes in the per-machine tools file,
 # generates the machine-specific eng wrapper, sets the repo-local identity and hooks path on this repo
-# and on every sub repo clone, and clones sub repos that exist (skipping the ones that do not).
+# and on every sub repo clone, and clones sub repos that exist (skipping the ones that do not). Last it sets up the context shop:
+# the `ctx` wrapper, the generated project settings file with the prompt hook (so a plain tab shops) and the open index.
 # Never runs `gh auth switch` or `gh auth setup-git`; never edits global git config.
 set -u
 OWNER=jstarckey5
 die() { echo "setup: $*" >&2; exit 1; }
-usage() { sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; }
 
 root=$(cd "$(dirname "$0")" && pwd -P) || die "cannot find the repo root"
 yes=0; clone=1; py=/opt/homebrew/bin/python3.13; email=""; model_pin=""
@@ -112,4 +113,7 @@ done <<EOF2
 $rows
 EOF2
 [ "$failed" -eq 0 ] || die "one or more sub repos failed; see above"
+# the context shop (handoff group C, CR-22): the `ctx` wrapper was written by setup-record above; this writes the generated project
+# settings file (the prompt hook a plain tab loads) at the root and in each cloned open piece, and builds the open index. Notes only.
+"$py" -I "$root/machinery/lib/eng.py" setup-shop || echo "note: the context shop was not fully set up. Next: ./machinery/bin/eng setup-shop"
 echo "Next: ./machinery/bin/eng doctor"

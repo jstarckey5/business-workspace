@@ -31,9 +31,10 @@ SOURCE_REF = re.compile(r"(in_[0-9a-f]{8})(?::[0-9]{1,6}|#([A-Za-z0-9_-]{1,40}))
 STORED_AS = re.compile(r"inputs/(?:diagrams/)?in_[0-9a-f]{8}\.[a-z0-9]{1,8}")
 MAX_INPUT_BYTES = 1_000_000
 NODE_LINE = re.compile(r"\s*([A-Za-z0-9_-]{1,40})\s*:\s*\S")
-PHASE_GATES = {"frame": ["G0"]}
+PHASE_GATES = {"frame": ["G0"], "options": ["G0", "G2"], "price": ["G0", "G2", "G3"]}
 LATER_GATES = ["G0", "G2"]
-DEPENDENT_OUTPUT = ("plan", "playback")   # what a late input or a changed requirement makes STALE (07b adds options and cost lines)
+DEPENDENT_OUTPUT = ("plan", "playback")   # what a late input or a changed requirement makes STALE
+BUILT_OUTPUT = ("options", "cost lines")  # ... and these too once the options step has produced any (07b)
 NOTE_MAX = 300
 
 
@@ -45,6 +46,17 @@ def fold(text):
     t = "".join(ch for ch in t if unicodedata.category(ch) != "Cf")
     t = t.strip().strip("\"'“”‘’….").strip()
     return re.sub(r"\s+", " ", t.casefold())
+
+
+def contains_quote(text, quote):
+    """True when `quote`, folded, occurs in `text`, folded, on WORD boundaries: 'Plans start at 20' is not in 'Plans start at 200',
+    and '20 a month' is not in '120 a month' (cold review, minor 7). A boundary is only required where the quote itself starts or
+    ends with a letter or digit."""
+    q = fold(quote)
+    if not q:
+        return False
+    pattern = (r"(?<!\w)" if q[0].isalnum() or q[0] == "_" else "") + re.escape(q) + (r"(?!\w)" if q[-1].isalnum() or q[-1] == "_" else "")
+    return re.search(pattern, fold(text)) is not None
 
 
 def read_input_bytes(root, stored_as):
@@ -199,7 +211,7 @@ def _source_problems(root, reqs, intake):
         text = text_of(inp)
         if cache.get(inp["id"] + "!"):
             c["input_changed"] += 1
-        elif text is None or fold(q) not in fold(text):
+        elif text is None or not contains_quote(text, q):
             c["quote_missing"] += 1
     return c
 
@@ -211,20 +223,22 @@ def latest_frame(frames):
     return frames[max(frames, key=lambda i: (frames[i]["created"], i))] if frames else None
 
 
-def late_info(frames, intake, requirements_digest):
+def late_info(frames, intake, requirements_digest, built=False):
     """What arrived after the newest frame (CR-7): {frame, new_inputs, frame_stale, stale}.
 
-    `new_inputs` counts filed inputs the frame's manifest does not list (an id the frame lists that is not filed hides
-    nothing); `frame_stale` is true when the requirements digest the frame recorded is not the current one; `stale` names the
-    output built from the frame that is STALE for either reason. With no frame yet, nothing is "since the frame"."""
+    `new_inputs` counts filed CLIENT inputs the frame's manifest does not list (an id the frame lists that is not filed hides
+    nothing; a research snapshot is evidence, not something the client gave us, so it never counts); `frame_stale` is true when
+    the requirements digest the frame recorded is not the current one; `stale` names the output built from the frame that is STALE
+    for either reason (`built`: the options step has options or cost lines, which are then named too, spec 07b). With no frame
+    yet, nothing is "since the frame"."""
     frame = latest_frame(frames)
     if frame is None:
         return {"frame": None, "new_inputs": 0, "frame_stale": False, "stale": []}
     listed = set(frame["inputs"])
-    new = sorted(i for i, r in intake.items() if "stored_as" in r and i not in listed)
+    new = sorted(i for i, r in intake.items() if "stored_as" in r and r["kind"] != "snapshot" and i not in listed)
     changed = frame["requirements_digest"] != requirements_digest
-    return {"frame": frame["id"], "new_inputs": len(new), "frame_stale": changed,
-            "stale": list(DEPENDENT_OUTPUT) if (new or changed) else []}
+    stale = (list(DEPENDENT_OUTPUT) + (list(BUILT_OUTPUT) if built else [])) if (new or changed) else []
+    return {"frame": frame["id"], "new_inputs": len(new), "frame_stale": changed, "stale": stale}
 
 
 def _evidence_problems(ctx):
@@ -376,8 +390,9 @@ def playback_blockers(root, valid, requirements_digest, registry=None, look_up_r
 # ------------------------------------------------------------------------------------------------------------ API
 
 def room_gates():
+    from . import optionsgates      # the options and price gates (07b); imported here because they read this module
     return [Gate("G0", "setup", CHEAP, check=_g0), Gate("G2", "frame", CHEAP, check=_g2),
-            Gate("G2P", "client-playback", CHEAP, check=_g2p, severity="block")]
+            Gate("G2P", "client-playback", CHEAP, check=_g2p, severity="block")] + optionsgates.gates()
 
 
 def phase_needs(phase):
@@ -400,4 +415,8 @@ def default_phase(states, late=None):
     reason = "; ".join(reasons)
     if late.get("new_inputs") or late.get("frame_stale") or states.get("G2") != "PASS":
         return "frame", reason
-    return "research", reason
+    if states.get("G3") != "PASS":        # CR-9: research and options are ONE step, opened as `options`
+        return "options", reason
+    if states.get("G5") != "PASS":
+        return "price", reason
+    return "package", reason

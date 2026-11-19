@@ -5,13 +5,15 @@ rules DESIGN 2.2 sets for every unsandboxed processor: only VALIDATED records be
 with any error is left out), every file is read without following a symlink, every write is atomic and symlink-refusing.
 
 What a class's index holds (the universe of the profile that reads it; DESIGN 6.4):
- - `free`:      the open brain's cards (lenses, symptom notes, maps, lessons, facts) and nothing else;
+ - `free`:      the open brain's cards (lenses, symptom notes, maps, lessons, facts) and, when those folders exist (handoff group C,
+                D-E: the open work is shopped in every tab), the CRM's and the outreach piece's cards. NEVER a room, the sealed
+                repo's registry or rates, or anything else of the sealed repo: only an unsealed registered piece is ever read;
  - `room`:      that ONE room's cards, a COPY of the open cards, and (CR-2: a room reads the open pieces) the CRM's and the
                 outreach piece's cards; other rooms are ABSENT, not filtered, so there is nothing to filter wrongly (W7b, W23);
  - `crm`:       the CRM's cards (B') plus the open cards;
  - `drafting`:  the outreach piece's cards plus the CRM's contact, organisation and consent cards (B'), plus the open cards.
-Recipe templates (control plane: `machinery/templates/recipes/`) are copied into each index for the pieces of that class, so a
-sandboxed `ctx` needs nothing outside its universe. Cards carry typed fields only; free text (a note's symptom, a lesson's
+Recipe templates (control plane: `machinery/templates/recipes/`) are copied into each index for the pieces of that class (the
+`free` class also takes the open pieces' recipes and the brain's everyday ones), so a sandboxed `ctx` needs nothing outside its universe. Cards carry typed fields only; free text (a note's symptom, a lesson's
 line, a record's statement) never reaches a card, so an instruction planted in a record cannot ride in on a summary.
 """
 import hashlib
@@ -159,7 +161,8 @@ def recipes_for(root, cls):
             raise CompileError("%s is not a readable recipe template" % p.name) from None
         if ctxcards.recipe_problem(rec) or rec["id"] != p.stem:
             raise CompileError("%s is not a valid recipe template (its file name must equal its id)" % p.name)
-        if rec["piece"] == "any" or ctxcards.CLASS_OF_PIECE.get(rec["piece"]) == cls:
+        if (rec["piece"] == "any" or ctxcards.CLASS_OF_PIECE.get(rec["piece"]) == cls
+                or (cls == "free" and rec["piece"] in ctxcards.FREE_RECIPE_PIECES)):
             out.append(rec)
     out.sort(key=lambda r: r["id"])
     ids = [r["id"] for r in out]
@@ -190,12 +193,18 @@ def _kind(folder, want):
 
 def build(root, cls, room=None, crm=None, outreach=None, people_ids=None):
     """The index dict for one class. The arguments are the container folders the class needs (see the module doc). A room index
-    also takes the CRM and outreach folders when they are given (CR-2); another room's folder is never an argument."""
+    also takes the CRM and outreach folders when they are given (CR-2), and so does the `free` index (D-E); another room's
+    folder is never an argument."""
     if cls not in ctxcards.CLASSES:
         raise CompileError("unknown index class")
     cards = list(open_cards(root))
     if cls == "free":
         universe = "workspace"
+        for folder, kind in ((crm, "crm"), (outreach, "outreach")):
+            if folder is not None:
+                _kind(folder, kind)
+                theirs, _k = container_cards(root, folder, people_ids)
+                cards += theirs
     elif cls == "room":
         if room is None:
             raise CompileError("a room index needs the room's folder")
@@ -313,6 +322,39 @@ def _piece_dir(root, piece_id):
     return None
 
 
+def open_pieces(root):
+    """{"crm": folder, "outreach": folder} for the open pieces that are cloned AND set up as the right kind of container; a piece
+    that is missing, not set up yet, a symlink, or sealed is simply absent (never an error). Only a registered piece with
+    `seal: false` is ever returned, so the sealed repo cannot be reached through here."""
+    out = {}
+    for key, pid, kind in (("crm", "pc_business", "crm"), ("outreach", "pc_outreach", "outreach")):
+        d = _piece_dir(root, pid)
+        try:
+            if d is not None:
+                _kind(d, kind)
+                out[key] = d
+        except CompileError:
+            pass                               # a piece that is not set up yet has no cards to add
+    return out
+
+
+def ensure_free(root, people_ids=None):
+    """The `free` index, rebuilt in memory and written only when it differs from the stored one (a plain tab has no `eng open`
+    to compile it, so the prompt hook calls this when a request is about the workspace). Never raises for a write problem: the
+    caller still has the stored index; a compile problem raises CompileError."""
+    data = serialize(build(root, "free", people_ids=people_ids, **open_pieces(root)))
+    path = Path(root).joinpath(*ctxcards.INDEX_DIRS["free"], ctxcards.index_name("free"))
+    try:
+        if path.is_file() and not path.is_symlink() and path.read_bytes() == data:
+            return path
+    except OSError:
+        pass
+    try:
+        return write(root, "free", root, data)
+    except CompileError:
+        return None
+
+
 def refresh(root, profile, target, people_ids=None):
     """Rebuild the index of the profile's class and write it where only that profile can read it (`eng open` calls this).
     Returns the path, or None for a profile that has no ctx (research, admin, anything unknown)."""
@@ -320,19 +362,9 @@ def refresh(root, profile, target, people_ids=None):
         return None
     root, target = Path(root), Path(target)
     if profile == "free":
-        idx = build(root, "free")
-        return write(root, "free", root, serialize(idx))
+        return write(root, "free", root, serialize(build(root, "free", people_ids=people_ids, **open_pieces(root))))
     if profile == "room":
-        open_pieces = {}
-        for key, pid, kind in (("crm", "pc_business", "crm"), ("outreach", "pc_outreach", "outreach")):
-            d = _piece_dir(root, pid)
-            try:
-                if d is not None:
-                    _kind(d, kind)
-                    open_pieces[key] = d
-            except CompileError:
-                pass                           # a piece that is not set up yet has no cards to add
-        idx = build(root, "room", room=target, people_ids=people_ids, **open_pieces)
+        idx = build(root, "room", room=target, people_ids=people_ids, **open_pieces(root))
     elif profile == "crm":
         idx = build(root, "crm", crm=target, people_ids=people_ids)
     else:

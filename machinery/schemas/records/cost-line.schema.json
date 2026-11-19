@@ -1,0 +1,122 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "cost-line",
+  "description": "One priced line of one option (spec 07b; blueprint 4.1; CR-11): hours as low, likely and bad-day, the payee, the rate source, whether it is a claim or an estimate, and the digest of the option it was priced against (CR-7). Most fields are optional in the schema ON PURPOSE: the price gate (G5) names what is missing instead of the record vanishing from the board.",
+  "type": "object",
+  "required": [
+    "id",
+    "created",
+    "option",
+    "line",
+    "payee",
+    "unit"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^cx_[0-9a-f]{8}$"
+    },
+    "created": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "option": {
+      "type": "string",
+      "pattern": "^op_[0-9a-f]{8}$"
+    },
+    "line": {
+      "enum": [
+        "build-hours",
+        "client-time",
+        "licences",
+        "upkeep",
+        "exit",
+        "reserve"
+      ]
+    },
+    "payee": {
+      "enum": [
+        "us",
+        "vendor",
+        "client",
+        "third-party"
+      ]
+    },
+    "income_kind": {
+      "enum": [
+        "referral",
+        "resale"
+      ]
+    },
+    "unit": {
+      "enum": [
+        "hours",
+        "currency-once",
+        "currency-per-month"
+      ]
+    },
+    "low": {
+      "type": "number"
+    },
+    "likely": {
+      "type": "number"
+    },
+    "bad_day": {
+      "type": "number"
+    },
+    "rate": {
+      "type": "number"
+    },
+    "rate_source": {
+      "type": "string",
+      "pattern": "^(rates:rate_band|sc_[0-9a-f]{8})\\Z"
+    },
+    "kind": {
+      "enum": [
+        "claim",
+        "estimate"
+      ]
+    },
+    "claim": {
+      "type": "string",
+      "pattern": "^sc_[0-9a-f]{8}$"
+    },
+    "reference_class": {
+      "enum": [
+        "integration",
+        "automation",
+        "data-migration",
+        "reporting",
+        "web-app",
+        "mobile-app",
+        "website",
+        "workflow-setup",
+        "training",
+        "support",
+        "other",
+        "none"
+      ]
+    },
+    "as_of": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "priced_against": {
+      "type": "object",
+      "required": [
+        "option_digest"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "option_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
+      }
+    },
+    "note": {
+      "type": "string"
+    }
+  }
+}

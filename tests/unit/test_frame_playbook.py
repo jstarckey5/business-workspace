@@ -158,9 +158,10 @@ class FramePlaybookContentTests(unittest.TestCase):
 
 
 class FrameBaselineTests(support.TempCase):
-    def test_the_real_baseline_places_only_the_frame_playbook(self):
+    def test_the_real_baseline_places_only_the_clients_playbooks(self):
         files = roomkit.baseline_files(support.ROOT)
-        self.assertEqual(sorted(files), ["settings.json", "skills/frame/SKILL.md"])
+        self.assertEqual(sorted(files), ["settings.json", "skills/frame/SKILL.md", "skills/options/SKILL.md",
+                                         "skills/price/SKILL.md"])      # 07b adds the options and price playbooks
         text = files["skills/frame/SKILL.md"].decode()
         self.assertIn("name: frame", text)
         self.assertIn("disable-model-invocation: true", text)
