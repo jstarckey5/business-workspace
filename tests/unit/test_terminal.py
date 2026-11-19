@@ -1,4 +1,4 @@
-"""Spec 04b: the /dev/tty challenge. Two handles (ADR 0005 bug 1: open('/dev/tty','r+') raises 'not seekable' on
+"""Spec 04b: the /dev/tty reader (only `eng close` and `eng new` still ask a person anything; no verb uses a typed challenge any more). Two handles (ADR 0005 bug 1: open('/dev/tty','r+') raises 'not seekable' on
 Python 3.13 even with a controlling terminal)."""
 import io
 import unittest
@@ -53,27 +53,6 @@ class OpenTests(unittest.TestCase):
         tty = terminal.Tty(io.StringIO("  abc123  \n"), out)
         self.assertEqual(tty.ask("code: "), "abc123")
         self.assertIn("code: ", out.getvalue())
-
-
-class ChallengeTests(unittest.TestCase):
-    def test_exact_match_passes_anything_else_fails(self):
-        for typed, want in (("abcd1234", True), ("abcd1235", False), ("", False), ("ABCD1234", False),
-                            ("abcd1234 extra", False), ("abcd123", False)):
-            tty = terminal.Tty(io.StringIO(typed + "\n"), io.StringIO())
-            self.assertEqual(terminal.challenge(tty, ["summary line"], "abcd1234", "type it"), want, typed)
-
-    def test_the_summary_is_shown_before_the_question(self):
-        out = io.StringIO()
-        tty = terminal.Tty(io.StringIO("x\n"), out)
-        terminal.challenge(tty, ["SUMMARY-LINE-ONE", "SUMMARY-LINE-TWO"], "abcd1234", "type it")
-        text = out.getvalue()
-        self.assertLess(text.index("SUMMARY-LINE-ONE"), text.index("type it"))
-
-    def test_no_second_chance(self):
-        rd = io.StringIO("wrong\nabcd1234\n")
-        tty = terminal.Tty(rd, io.StringIO())
-        self.assertFalse(terminal.challenge(tty, [], "abcd1234", "q"))
-        self.assertEqual(rd.readline().strip(), "abcd1234")  # the second line was never consumed
 
 
 if __name__ == "__main__":
