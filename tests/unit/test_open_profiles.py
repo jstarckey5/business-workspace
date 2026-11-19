@@ -268,6 +268,16 @@ class CodexIsUnchangedTests(OpenCase):
         self.assertEqual(fs[str(self.c.sealed / "rm_0001")], "write")
         self.assertIn("no command allowlist", " ".join(codex_adapter.declared_gaps(w)))      # the room keeps its allowlist (a gap for Codex)
 
+    def test_the_codex_engctl_note_follows_the_profile_not_the_commands_list(self):
+        """The Codex filesystem wall (which an open profile keeps) still keeps `machinery/` out of a piece or room session, so `engctl`
+        cannot run there whatever the policy lists for Claude: crm and drafting list no commands since CR-23 and are still told so."""
+        for name in ("room", "crm", "drafting"):
+            note = codex_adapter.tool_note(self.wall(name))
+            self.assertIn("engctl", note, name)
+            self.assertIn("cannot run", note, name)
+        for name in ("free", "admin"):                 # started at the root: the machinery is readable
+            self.assertEqual(codex_adapter.tool_note(self.wall(name)), "", name)
+
     def test_an_open_codex_session_no_longer_declares_the_allowlist_gap_because_it_has_no_allowlist(self):
         for name in ("free", "crm", "drafting", "admin"):
             self.assertNotIn("no command allowlist", " ".join(codex_adapter.declared_gaps(self.wall(name))), name)
