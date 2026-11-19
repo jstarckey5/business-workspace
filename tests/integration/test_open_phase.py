@@ -146,10 +146,32 @@ class FramePromptTests(RoutingBase):
 
     def test_a_phase_with_no_playbook_keeps_the_plain_sentence(self):
         self.pass_the_frame_gate()
-        self.assertEqual(self.open(["Canary Co 1", "package"]), 0, self.w.err.getvalue())
+        self.assertEqual(self.open(["Canary Co 1", "retro"]), 0, self.w.err.getvalue())       # 07c: package and attack have playbooks now
         prompt = self.plan().argv[1]
         self.assertFalse(prompt.startswith("/"))
-        self.assertIn("package", prompt)
+        self.assertIn("retro", prompt)
+
+    def _starts_playbook(self, phase):
+        self.pass_the_frame_gate()
+        self.assertEqual(self.open(["Canary Co 1", phase]), 0, self.w.err.getvalue())
+        prompt = self.plan().argv[1]
+        self.assertRegex(prompt, r"^/%s rm_[0-9a-f]{4,8}$" % phase)
+        self.assertNotIn("Canary", prompt)
+
+    def test_the_package_phase_starts_its_playbook_with_the_room_id_only(self):
+        """07c: `/package <room id>`; a gate that has not passed only warns."""
+        self._starts_playbook("package")
+
+    def test_the_attack_phase_starts_its_playbook_with_the_room_id_only_and_warns_about_the_gates_before_it(self):
+        self._starts_playbook("attack")
+        self.assertIn("G7 has not passed before the attack phase", self.w.err.getvalue())
+
+    def test_implement_is_refused_without_both_signatures_and_starts_nothing(self):
+        self.pass_the_frame_gate()
+        before = len(self.w.executed)
+        self.assertEqual(self.open(["Canary Co 1", "implement"]), 1)
+        self.assertIn("both developers", self.w.err.getvalue())
+        self.assertEqual(len(self.w.executed), before)
 
     def test_the_context_file_gives_the_engctl_path_to_run_in_double_quotes_and_names_no_client(self):
         self.open(["Canary Co 1"])

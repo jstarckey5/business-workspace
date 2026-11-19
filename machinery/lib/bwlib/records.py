@@ -65,6 +65,12 @@ TYPES = {
     # the domains a research fetch may reach, confirmed by a person at a terminal (`eng approve --domains`)
     "fetch-allowlist": dict(prefix="fa", dir="records/allowlists", kinds=("room",), human_act=True,
                             verbs=("eng approve --domains",)),
+    # spec 07c: the trust step. The package SOURCE (the proposal is rendered from it by eng close), a disagreement between the
+    # developers, and the record that a person SENT a client message (CR-17). There is no client-event: the client's decision is
+    # not recorded (CR-13).
+    "package": dict(prefix="pk", dir="records/packages", kinds=("room",), human_act=False),
+    "internal-call": dict(prefix="ic", dir="records/internal-calls", kinds=("room",), human_act=False),
+    "sent": dict(prefix="st", dir="records/sent", kinds=("room",), human_act=True, verbs=("eng approve --sent",)),
 }
 PREFIXES = {t["prefix"] for t in TYPES.values()}
 SCHEMA_DIR = Path(__file__).resolve().parents[2] / "schemas" / "records"
@@ -350,8 +356,9 @@ def validate(root, kind, people=None, author_of=None, session_emails=None, loade
         from . import outreach          # imported here: outreach reads the CRM through this module
         problems += outreach.assess(root, recs, people=people, crm_root=crm_root).problems
     if kind == "room":
-        from . import optionsrec        # the options and price records (spec 07b)
+        from . import optionsrec, trustrec        # the options and price records (07b), the trust records (07c)
         problems += optionsrec.room_problems(recs, rel)
+        problems += trustrec.room_problems(recs, rel, people)
         for rid, r in recs["requirement"].items():
             words = len((r.get("quote") or "").split())
             if words > QUOTE_WORD_CAP:

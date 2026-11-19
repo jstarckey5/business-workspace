@@ -1,6 +1,6 @@
 {
   "profile": "admin",
-  "description": "Control-plane changes in a dedicated clone with no rooms and no pieces; web off by default (the owner may change it); the other operator approves.",
+  "description": "Control-plane changes in a dedicated clone with no rooms and no pieces; web off by default (the owner may change it). Open context (CR-23): no command allowlist, no command-name denies and no blocking hook; only a client room is held by rules.",
   "started": "a dedicated clone or worktree with no rooms and no pieces",
   "reads": [
     "control plane"
@@ -17,22 +17,7 @@
     "Grep"
   ],
   "commands": [],
-  "deny_commands": [
-    "osascript",
-    "open",
-    "security",
-    "gh auth",
-    "ssh",
-    "claude",
-    "codex",
-    "launchctl",
-    "mail",
-    "sendmail",
-    "mutt",
-    "mailx",
-    "gh",
-    "git push"
-  ],
+  "deny_commands": [],
   "web": "none",
   "connectors": "none",
   "sealed": "deny",

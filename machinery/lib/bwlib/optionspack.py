@@ -168,7 +168,7 @@ def build(root, today=None):
                                  c.get("source_url", ""), cid))
                 cited.add(cid)
         be = M.break_even(costs, oid, baseline) if baseline and baseline != oid else None
-        doc.options.append({"label": render.plain(o["label"]), "kind": KIND_PLAIN[o["kind"]], "summary": render.plain(o.get("summary", "")),
+        doc.options.append({"id": oid, "label": render.plain(o["label"]), "kind": KIND_PLAIN[o["kind"]], "summary": render.plain(o.get("summary", "")),
                             "settings": [(render.plain(k), render.plain(v)) for k, v in sorted(
                                 o["settings"].items(), key=lambda kv: (dim_order.index(kv[0]) if kv[0] in dim_order else 99, kv[0]))
                                          if render.plain(v).casefold() != "none"],

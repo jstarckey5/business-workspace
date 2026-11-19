@@ -118,9 +118,10 @@ class PhaseAndProfileTests(OpenBase):
         self.assertIn("frame", self.plan().argv[1])
         # a phase beyond a gate that has not passed is refused (spec 07a, test_open_phase.py); it opens once G0 to G2 pass
 
-    def test_attack_and_unknown_phases_are_refused_before_anything_starts(self):
-        """07b (CR-9): `research` is no longer refused: it is a name for the options step (see test_open_phase)."""
-        for ph in ("attack", "nonsense", "Frame"):
+    def test_unknown_phases_are_refused_before_anything_starts(self):
+        """07b (CR-9): `research` is no longer refused: it is a name for the options step (see test_open_phase). 07c: `attack` is a
+        real phase now (see test_open_phase)."""
+        for ph in ("nonsense", "Frame"):
             self.assertEqual(self.w.open(["Canary Co 1", ph], fetch=lambda r: None), 2, ph)
         self.assertEqual(self.w.executed, [])
         self.assertIn("Next:", self.w.err.getvalue())

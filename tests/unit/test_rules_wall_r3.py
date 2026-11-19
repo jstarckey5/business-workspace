@@ -21,21 +21,23 @@ class PushAndGhTests(World):
     GH = ("gh pr merge 12 --admin --squash", "gh api -X DELETE repos/jstarckey5/bw-clients", "gh auth token", "gh repo delete x",
           "/opt/homebrew/bin/gh auth token", '"/opt/homebrew/bin/gh" api user', "env gh api user", "command gh pr merge 1")
 
-    def test_free_and_admin_cannot_push_in_any_spelling_or_run_gh(self):
-        for name in ("free", "admin"):
-            rules = self.rules(name)
-            for cmd in self.PUSHES + self.GH:
-                self.assertTrue(stopped(rules, cmd) or any(r.endswith(":*)") and cmd.startswith(r[5:-3]) for r in rules), (name, cmd))
+    def test_a_room_cannot_push_in_any_spelling_or_run_gh(self):
+        """CR-23: the push and `gh` rules are a client room's (`git` and `gh` are denied by name there)."""
+        rules = self.rules("room")
+        for cmd in self.PUSHES + self.GH:
+            self.assertTrue(stopped(rules, cmd) or any(r.endswith(":*)") and cmd.startswith(r[5:-3]) for r in rules), cmd)
 
-    def test_the_bare_name_rules_are_there_too(self):
-        for name in ("free", "admin"):
+    def test_the_bare_name_rules_are_there_for_the_room_and_gone_for_every_open_profile(self):
+        for r in ("Bash(git:*)", "Bash(gh:*)", "Bash(gh auth:*)"):
+            self.assertIn(r, self.rules("room"), r)
+        for name in ("free", "admin", "crm", "drafting", "research"):
             rules = self.rules(name)
-            for r in ("Bash(git push:*)", "Bash(gh:*)", "Bash(gh auth:*)"):
-                self.assertIn(r, rules, (name, r))
+            for r in ("Bash(git push:*)", "Bash(gh:*)", "Bash(gh auth:*)", "Bash(git:*)"):
+                self.assertNotIn(r, rules, (name, r))
+            self.assertFalse(any("push" in x or "api.github.com" in x for x in rules if x.startswith("Bash(")), name)   # no network or push rule either
 
-    def test_every_profile_that_has_a_shell_denies_gh(self):
-        for name in ("free", "admin", "crm", "drafting", "room"):
-            self.assertIn("Bash(gh:*)", self.rules(name), name)
+    def test_every_room_denies_gh(self):
+        self.assertIn("Bash(gh:*)", self.rules("room"))
 
     def test_bw_push_stays_reachable_by_its_quoted_absolute_path_and_ordinary_git_still_runs(self):
         for name in ("free", "admin"):
@@ -151,8 +153,11 @@ class GitInternalsTests(World):
             self.assertIn("Edit(/%s/**)" % p, rules, p)
             self.assertTrue(stopped(rules, 'echo x > "%s/config"' % p), p)
 
-    def test_git_config_keys_that_run_code_are_not_settable_by_the_shell_of_free_and_admin(self):
+    def test_git_config_keys_that_run_code_are_not_settable_by_the_shell_of_a_room_and_are_not_ruled_for_open_profiles(self):
+        """CR-23: these rules come with the `gh`/`git push` denies, which only a room has now."""
         for name in ("free", "admin"):
+            self.assertFalse(any("git config" in r for r in self.rules(name)), name)
+        for name in ("room",):
             rules = self.rules(name)
             for cmd in ("git config core.hooksPath /tmp/x", "git config --local core.hookspath /tmp/x", "git config core.fsmonitor /tmp/x",
                         "git config core.sshCommand 'sh -c evil'", "git config alias.st '!evil'", "git -C pieces/clients config core.hooksPath /tmp/x",

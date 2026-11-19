@@ -285,6 +285,9 @@ def _run(o, deps):
             from . import optionspack    # the options pack (spec 07b), held back while the options-pack gate blocks
             for n in optionspack.close_step(target):
                 deps.err.write("note: %s\n" % n)
+            from . import packagedoc     # the package, the short proposal both developers sign (spec 07c), held back while G7 blocks
+            for n in packagedoc.close_step(target):
+                deps.err.write("note: %s\n" % n)
 
         # stage, then the LEAK check: it blocks everything, wip included
         rel = os.path.relpath(os.path.realpath(target), os.path.realpath(repo))

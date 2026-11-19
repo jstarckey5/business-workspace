@@ -57,7 +57,8 @@ def _options_pack(root, slug):
 
 
 def kinds():
-    out = {"options-pack": _options_pack}
+    from . import packagedoc      # the package of spec 07c: G7 (source and rendered bytes), G6 (the panel) and the price age
+    out = {"options-pack": _options_pack, packagedoc.SLUG: packagedoc.send_time_problems}
     out.update(EXTRA)
     return out
 

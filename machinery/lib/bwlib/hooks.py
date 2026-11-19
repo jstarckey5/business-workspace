@@ -11,6 +11,8 @@ Rules this module keeps (ADR 0003, blueprint 7; the per-event table is docs/hook
    script, and exit 2 on these events has effects other than on PreToolUse (ADR 0003 N4).
  - Hooks are not a boundary and fail open on a timeout; the wall (profile, deny rules, sandbox) carries the guarantees.
  - The prompt hook's message says only "a restricted identifier": never which one, never which room.
+ - CR-23: the Stop hook (the only blocking one) and the permission-mode warning are for a client room only; an open session's settings
+   carry the prompt hook alone (bwlib/claude_adapter.py), and the mode warning stays quiet unless the session is a room.
 Spec 05a extends this, additively: UserPromptSubmit may also add a fenced first-guess basket from the context shop as
 `additionalContext` (bwlib/ctxhook.py; silent for a request that is not about the workspace, and a crash in the basket
 code is logged while the warning above still goes out). It adds no decision of any kind. (The `SessionStart` epoch hook and
@@ -101,8 +103,9 @@ def find_identifier(prompt, names):
 
 # ------------------------------------------------------------------------------------------------ the two events
 
-def prompt_warn(event, names_fn):
-    """UserPromptSubmit: warn only. Returns the JSON object to print, or None."""
+def prompt_warn(event, names_fn, mode_check=True):
+    """UserPromptSubmit: warn only. Returns the JSON object to print, or None. `mode_check` is False outside a client room (CR-23): an
+    open session has no `dontAsk` mode to warn about."""
     msgs = []
     prompt = event.get("prompt")
     if isinstance(prompt, str) and prompt:
@@ -113,7 +116,7 @@ def prompt_warn(event, names_fn):
         except Exception:
             msgs.append("Restricted identifiers could not be checked here, so this prompt was not screened. Next: eng doctor")
     mode = event.get("permission_mode")
-    if isinstance(mode, str) and mode != "dontAsk":
+    if mode_check and isinstance(mode, str) and mode != "dontAsk":
         msgs.append("The permission mode is not dontAsk, so this session is not as locked as designed. Next: close it and "
                     "start it again with eng open.")
     return {"systemMessage": " ".join(msgs)} if msgs else None
@@ -170,6 +173,30 @@ def _names():
     return identifiers.provider(root, cfg)()
 
 
+def _in_room(event, state):
+    """Is this prompt in a client room (CR-23: the permission-mode warning is for a room only)? The launcher's own session record
+    when there is one (found by process ancestry, never the payload); else, for a start by hand, whether the payload's folder or one
+    above it is marked as a room. An open session, or anything that cannot be told, is not a room: no warning."""
+    from . import container, ctxhook
+    rec = ctxhook.resolve_session(state)
+    if rec is not None:
+        return rec.get("profile") == "room"
+    cwd = event.get("cwd")
+    if not isinstance(cwd, str) or not cwd.startswith("/"):
+        return False
+    d = Path(cwd)
+    for _ in range(12):
+        try:
+            if container.marker_kind(d) == "room":
+                return True
+        except container.ContainerError:
+            pass
+        if d.parent == d:
+            break
+        d = d.parent
+    return False
+
+
 def _context(event, state):
     """The context shop's first-guess basket for this prompt (spec 05a), or None."""
     from . import ctxhook, paths
@@ -191,7 +218,7 @@ def _with_context(out, event, state, context_fn):
     return out
 
 
-def run(event_name, stdin_text, *, state_dir=None, names_fn=None, problems_fn=None, environ=None, context_fn=None):
+def run(event_name, stdin_text, *, state_dir=None, names_fn=None, problems_fn=None, environ=None, context_fn=None, room_fn=None):
     """The whole of one hook: returns (exit code, text to print). NEVER raises and NEVER returns 2."""
     from . import paths
     try:
@@ -202,7 +229,11 @@ def run(event_name, stdin_text, *, state_dir=None, names_fn=None, problems_fn=No
             if not isinstance(event, dict):
                 raise ValueError("event is not an object")
             if event_name == "UserPromptSubmit":
-                out = _with_context(prompt_warn(event, names_fn or _names), event, state, context_fn or _context)
+                try:
+                    in_room = bool((room_fn or _in_room)(event, state))
+                except BaseException:
+                    in_room = False        # cannot tell: say nothing about the mode rather than warn every open session
+                out = _with_context(prompt_warn(event, names_fn or _names, in_room), event, state, context_fn or _context)
             elif event_name == "Stop":
                 out = stop_guard(event, state, problems_fn or _validation_errors)
             else:

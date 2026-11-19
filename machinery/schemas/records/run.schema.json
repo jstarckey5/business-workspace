@@ -58,7 +58,7 @@
     },
     "subject": {
       "type": "string",
-      "pattern": "^in_[0-9a-f]{8}$"
+      "pattern": "^(in_[0-9a-f]{8}|[a-z][a-z-]{1,30})$"
     },
     "verdicts": {
       "type": "array",
@@ -77,6 +77,18 @@
           "supports": {
             "type": "boolean"
           }
+        }
+      }
+    },
+    "tokens": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "input": {
+          "type": "integer"
+        },
+        "output": {
+          "type": "integer"
         }
       }
     }

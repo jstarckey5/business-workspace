@@ -417,10 +417,11 @@ class ToolListTests(unittest.TestCase):
 
 class GapAndFactTests(Case):
     def test_declared_gaps_name_what_codex_cannot_do(self):
+        room = policy.generate(policy.load_profile(self.c.root, "room"), self.c.policy_env(room="rm_0001"))
+        self.assertIn("allowlist", " ".join(codex_adapter.declared_gaps(room)))   # CR-23: only the room keeps a command allowlist (a gap for Codex)
         for name in ("crm", "drafting"):
             _, wall, _ = self.parts(name)
-            gaps = " ".join(codex_adapter.declared_gaps(wall))
-            self.assertIn("allowlist", gaps)
+            self.assertNotIn("allowlist", " ".join(codex_adapter.declared_gaps(wall)), name)
         _, wall, _ = self.parts("free")
         gaps = " ".join(codex_adapter.declared_gaps(wall))
         for needle in ("fence", "glob", "history", "prompt-time hook", "ctx"):
