@@ -20,7 +20,6 @@ machinery/bin/ctx
 # `eng doctor --install-wall` installs it after the real-data gate. Keep it untracked here.
 .claude/settings.json
 
-# generated per-agent skills at the main repo root (spec 02b): copies of brain/skills made by `eng brain skills --write`,
-# per machine and never edited by hand; `eng audit` and `eng doctor` regenerate and compare them when they exist.
-/.claude/skills/
-/.agents/skills/
+# NOTE: the generated per-agent skills at the main repo root (`/.claude/skills/`, `/.agents/skills/`, spec 02b) are COMMITTED
+# since CR-25: the router and index skills must load in every tab, clone and worktree. Never edit them by hand: regenerate with
+# `eng brain skills --write`; `eng audit` and `eng doctor` regenerate and compare them.

@@ -9,7 +9,7 @@ room id only. In order: the sandbox sentinel and the agent-ancestry check (share
     partner registered and different, no alias, domain or canary that another room already uses),
  2. writes the registry entry (the only place names live), the room skeleton (the record directories from the record
     types, the human-act and machine-written directories, the container marker, the README and `.gitignore`, the
-    committed `.claude/` baseline) and stages exactly those paths,
+    committed `.claude/` baseline, and the room's own AGENTS.md and CLAUDE.md with the client rules, CR-25) and stages exactly those paths,
  3. runs the leak scan on what is staged (a scanner that crashes blocks) and commits as the registered person.
 Any failure removes everything this run created and leaves the working tree as it found it. Nothing is pushed: `eng
 close` does that.
@@ -152,6 +152,7 @@ def create(root, sealed, answers, *, person, git=GIT_FALLBACK, env=None, hexgen=
         if not entry["canaries"]:
             entry["canaries"] = ["zx-canary-%s" % secrets.token_hex(4)]
         kit_files, base = roomkit.room_files(root), roomkit.baseline_files(root)
+        roomkit.room_instruction_files(root)       # refuse before anything is written when the client rules template is broken
     except (rooms.RoomError, roomkit.KitError) as e:
         raise _refuse(str(e), "eng doctor") from None
     room_dir = sealed / rid
@@ -172,6 +173,7 @@ def create(root, sealed, answers, *, person, git=GIT_FALLBACK, env=None, hexgen=
         for name, data in kit_files.items():
             (room_dir / name).write_bytes(data)
         roomkit.place_baseline(root, room_dir)
+        roomkit.place_instruction_files(root, room_dir)      # CR-25: the client invariants and rules, on top of the generic files
         rel = (rid, "registry/rooms/%s.yaml" % rid)
         add = _git(git, sealed, env, "add", "-A", "--", *rel)
         if add.returncode != 0:

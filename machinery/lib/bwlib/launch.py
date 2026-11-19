@@ -293,11 +293,12 @@ def build_plan(root, profile, room, cfg, config_dir, state_dir, environ, proc_ta
     if not fresh:
         try:   # a room carries the committed baseline (07a): exactly that `.claude/`, nothing planted
             expected = roomkit.baseline_files(root) if profile == "room" else None
+            room_files = roomkit.room_instruction_files(root) if profile == "room" else None
         except roomkit.KitError as e:
             raise LaunchError(str(e)) from None
         try:
             locate = controlfiles.tree_locator(root, env.pieces, env.sealed)
-            problems = prelaunch.check_dir(start, root / TEMPLATE, generated=locate, expected=expected,
+            problems = prelaunch.check_dir(start, root / TEMPLATE, generated=locate, expected=expected, room_files=room_files,
                                            require=("AGENTS.md",) if agent == "codex" else ())
         except (controlfiles.ControlFilesError, ValueError, OSError) as e:
             problems = ["the generated files could not be checked (%s). Next: ./machinery/bin/eng brain skills" % e]
