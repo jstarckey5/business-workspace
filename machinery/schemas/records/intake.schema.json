@@ -30,7 +30,8 @@
         "paste",
         "diagram",
         "converted",
-        "snapshot"
+        "snapshot",
+        "client-approval"
       ]
     },
     "stored_as": {

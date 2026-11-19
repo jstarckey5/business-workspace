@@ -189,7 +189,7 @@ def _at(rec):
         return None
 
 
-def state_of(root, rec, now):
+def state_of(root, rec, now, cache=None):
     kind, subject = rec["kind"], rec["subject"]
     if kind == "attest":
         if not gates.GATE_ID.fullmatch(subject):
@@ -199,6 +199,17 @@ def state_of(root, rec, now):
         try:
             return "CURRENT" if pack_digest(root, subject) == rec["inputs_digest"] else "STALE"
         except (ApprovalError, OSError):
+            return "STALE"
+    if kind == "sign" and SLUG.fullmatch(subject):
+        # a signature on a pack (spec 07c, CR-12): bound to the sent files and, for the package, to what it stands on, so a late
+        # input or a changed requirement, option or cost line makes it STALE. (A review-branch sign has a branch for its subject.)
+        from . import signoff
+        cache = {} if cache is None else cache
+        try:
+            if subject not in cache:
+                cache[subject] = signoff.bind_digest(root, subject)
+            return "CURRENT" if cache[subject] == rec["inputs_digest"] else "STALE"
+        except (ApprovalError, OSError, records.RecordError, ValueError):
             return "STALE"
     if kind == "exception":
         at = _at(rec)
@@ -214,7 +225,8 @@ def evaluate(root, recs=None, now=None):
     if recs is None:
         recs = records.load_all(root, "room")[0]["approval"]
     now = now or clock.now()
-    out = []
+    out, cache = [], {}
     for rid, r in sorted(recs.items(), key=lambda kv: (kv[1]["created"], kv[0])):
-        out.append({"id": rid, "kind": r["kind"], "subject": r["subject"], "state": state_of(root, r, now)})
+        out.append({"id": rid, "kind": r["kind"], "subject": r["subject"], "state": state_of(root, r, now, cache),
+                    "person": (r.get("provenance") or {}).get("person")})
     return out

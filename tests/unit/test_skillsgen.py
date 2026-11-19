@@ -36,7 +36,7 @@ class RenderTests(SkillsGenCase):
 
     def test_a_piece_gets_only_the_piece_scope_skills(self):
         got = set(self.exp("piece"))
-        self.assertEqual({p.split("/")[2] for p in got}, {"frame", "draft", "options", "price"})      # `draft` is the outreach playbook (spec 09a); options and price are 07b
+        self.assertEqual({p.split("/")[2] for p in got}, {"frame", "draft", "options", "price", "package", "attack"})      # `draft` is the outreach playbook (spec 09a); options and price are 07b; package and attack 07c
         self.assertIn(CLAUDE + "/frame/SKILL.md", got)
         self.assertIn(CODEX + "/frame/SKILL.md", got)
 
@@ -94,7 +94,7 @@ class RenderTests(SkillsGenCase):
         self.assertEqual(skillsgen.model_visible(self.root, "root"), ["index", "router"])
         self.assertEqual(skillsgen.model_visible(self.root, "piece"), [])
         self.assertEqual(skillsgen.explicit_only(self.root, "root"), ["new-piece"])
-        self.assertEqual(skillsgen.explicit_only(self.root, "piece"), ["draft", "frame", "options", "price"])
+        self.assertEqual(skillsgen.explicit_only(self.root, "piece"), ["attack", "draft", "frame", "options", "package", "price"])
 
     def test_an_invalid_source_refuses_to_generate_anything(self):
         brainfix.edit(self.root / "brain" / "skills" / "frame" / "SKILL.md", "invocation: explicit", "invocation: model")
@@ -263,7 +263,7 @@ class CompareTests(SkillsGenCase):
     def test_nothing_expected_and_nothing_present_is_clean(self):
         empty_target = self.tmp / "empty target"
         empty_target.mkdir()
-        for name in ("frame", "draft", "options", "price"):                              # no piece-scope skill is left
+        for name in ("frame", "draft", "options", "price", "package", "attack"):                              # no piece-scope skill is left
             os.rename(self.root / "brain" / "skills" / name, self.tmp / (name + " moved"))
         self.assertEqual(skillsgen.expected(self.root, "piece"), {})
         self.assertEqual(skillsgen.compare(self.root, empty_target, "piece"), [])
