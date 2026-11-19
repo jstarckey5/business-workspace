@@ -159,6 +159,15 @@ def _marker_lines(marker):
 
 
 def _proof_git_hooks(rep, root, cfg, scratch, env):
+    """The scan runs in the clients repo only (client-only security, D-B), so the proof makes the scratch repo the clients repo
+    for its own hooks: a throwaway config folder, outside the scratch repo, whose `sealed_repo_path` is the scratch repo."""
+    import tempfile
+    with tempfile.TemporaryDirectory(prefix="bw-doctor-hookcfg-") as probe_cfg:
+        (Path(probe_cfg) / "tools.json").write_text(json.dumps({"sealed_repo_path": str(scratch)}))
+        return _proof_git_hooks_in(rep, root, cfg, scratch, dict(env, BW_CONFIG_DIR=probe_cfg))
+
+
+def _proof_git_hooks_in(rep, root, cfg, scratch, env):
     """pre-commit, pre-merge-commit and pre-push, each by its own marker: it fires, and it blocks a planted secret
     without printing it. Returns False when pre-commit never fired (the later proofs would prove nothing)."""
     def g(*a, e=None):
