@@ -22,7 +22,7 @@ class NoTerminalTests(support.TempCase):
     def test_the_deps_have_no_sentinel_terminal_or_process_table(self):
         names = {f.name for f in dataclasses.fields(approve.Deps)}
         self.assertFalse(names & {"sentinel", "table", "idents", "pid", "open_tty"}, names)
-        for gone in ("_confirm", "EXIT_NO_TTY", "EXIT_NOT_CONFIRMED", "CODE_LEN"):
+        for gone in ("_confirm", "_guard", "EXIT_AGENT", "EXIT_NO_TTY", "EXIT_NOT_CONFIRMED", "CODE_LEN"):
             self.assertFalse(hasattr(approve, gone), gone)
 
     def test_a_verb_records_with_no_prompt_and_prints_what_it_bound_to(self):
@@ -54,7 +54,7 @@ class NoTerminalTests(support.TempCase):
 
     def test_no_prompt_code_is_left_in_the_approve_module(self):
         text = (SRC / "approve.py").read_text()
-        verbs = text[text.index("class Form:"):]           # everything after the legacy `_guard` that only `roomnew` still calls
+        verbs = text[text.index("import datetime"):]
         self.assertNotIn("started under an agent session", verbs)
         for needle in ("open_tty", "/dev/tty", "terminal.", "sentinel.", "procs.", "_guard("):
             self.assertNotIn(needle, verbs, needle)

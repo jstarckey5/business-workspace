@@ -12,7 +12,7 @@ PAGE = "<html><body><p>Plans start at 20 a month per team.</p></body></html>"
 # `eng intake --snapshot` needs no terminal, sentinel or ancestry check any more (owner decision 2026-11-18); the preview that prints
 # the address, size and digest is tested in test_snapshot_confirm. `HUMAN` below only skips the preview for the filing tests.
 HUMAN = ("import sys; sys.path[:0] = [%r, %r]; sys.dont_write_bytecode = True\n"
-         "from bwlib import approve, cli\napprove._guard = lambda deps: None\napprove.confirm_snapshot = lambda *a: (None, None)\n"
+         "from bwlib import approve, cli\napprove.confirm_snapshot = lambda *a: (None, None)\n"
          "sys.exit(cli.main(sys.argv[1:]))")
 
 

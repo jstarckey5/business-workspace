@@ -1,12 +1,13 @@
-"""Spec 07a PR1: `eng new` creates a client room (opaque id, registry entry, skeleton, baseline) and commits it. Terminal
-only: the client's name is typed at a prompt, never on a command line, and never printed back on stdout."""
+"""Spec 07a PR1: `eng new` creates a client room (opaque id, registry entry, skeleton, baseline) and commits it. No terminal is
+required (owner decision of 2026-11-18): `--name "<name>"` creates the room with no prompt; with no `--name` a person at a terminal
+is asked, with no terminal either the verb refuses. The name is never printed back on stdout or stderr."""
 import io
 import json
 import os
 import unittest
 
 from tests import support, roomfix, approvefix as fx
-from bwlib import records, roomnew, rooms, scan, sentinel, status, container
+from bwlib import records, roomkit, roomnew, roomsettings, rooms, scan, status, container
 
 SKELETON_DIRS = ("records/requirements", "records/tasks", "records/handoffs", "records/meeting-prep",
                  "records/approvals", "records/runs", "records/frames", "messages", "inputs/provenance",
@@ -48,10 +49,13 @@ class CreateTests(support.TempCase):
         facts = status.collect(room, people={"jacob", "jake"})
         self.assertEqual(facts["validation"]["error"], 0)
 
-    def test_the_claude_baseline_is_the_template_byte_for_byte(self):
+    def test_the_claude_baseline_is_the_rooms_static_settings_byte_for_byte(self):
         room = self.w.new_room()
-        tpl = (support.ROOT / "machinery" / "templates" / "claude-project-settings.json").read_bytes()
-        self.assertEqual((room / ".claude" / "settings.json").read_bytes(), tpl)
+        tpl = (support.ROOT / "machinery" / "templates" / "claude-project-settings.json").read_text()
+        got = (room / ".claude" / "settings.json").read_bytes()
+        self.assertEqual(got, roomsettings.committed_text(tpl).encode())
+        self.assertEqual(got, roomkit.baseline_files(self.w.root)["settings.json"])
+        self.assertEqual(sorted(json.loads(got)["hooks"]), ["Stop", "UserPromptSubmit"])
 
     def test_the_registry_entry_holds_the_names_and_is_a_complete_g0_entry(self):
         room = self.w.new_room()
@@ -233,15 +237,15 @@ class DomainsAndCommitScopeTests(support.TempCase):
 
 class VerbTests(support.TempCase):
     ANSWERS = ["%(alias)s, %(short)s", "%(domain)s", "", "", "", "L1", "", "practice, first", "", "", "yes"]
+    NO_TTY = object()
 
     def setUp(self):
         super().setUp()
         self.w = roomfix.ClientWorld(self.tmp)
         self.calls = []
 
-    def deps(self, answers=None, sentinel_result=None, table=None, tty_error=None):
+    def deps(self, answers=None, tty_error=None):
         ans = [a % self.w.names for a in (self.ANSWERS if answers is None else answers)]
-        outcome = sentinel_result or (True, sentinel.EXIT_OK, "PROCEED")
         self.tty = fx.FakeTty(ans)
         self.out, self.err = io.StringIO(), io.StringIO()
 
@@ -249,10 +253,8 @@ class VerbTests(support.TempCase):
             if tty_error:
                 raise tty_error
             return self.tty
-        return roomnew.Deps(root=self.w.root, sealed=self.w.sealed, open_tty=open_tty, sentinel=lambda: outcome,
-                            leak=roomfix.NOLEAK,
-                            table=(lambda: {4242: (4000, "Python"), 4000: (1, "zsh")}) if table is None else (lambda: table),
-                            pid=4242, out=self.out, err=self.err, git=support.GIT, env=self.w.env)
+        return roomnew.Deps(root=self.w.root, sealed=self.w.sealed, open_tty=open_tty, leak=roomfix.NOLEAK,
+                            out=self.out, err=self.err, git=support.GIT, env=self.w.env)
 
     def test_creates_a_room_from_answers_typed_on_the_terminal(self):
         rc = roomnew.run(["--synthetic"], self.deps())
@@ -276,24 +278,84 @@ class VerbTests(support.TempCase):
         self.assertRegex(shown, r"rm_[0-9a-f]{8}")
         self.assertIn("Next:", self.out.getvalue())
 
-    def test_a_name_on_the_command_line_is_refused(self):
+    # ---- --name: no prompt, no terminal (an agent can run it)
+    def run_named(self, *extra, name=None, tty_error="no terminal"):
+        from bwlib import terminal
+        name = self.w.names["alias"] if name is None else name
+        d = self.deps(tty_error=terminal.TerminalError(tty_error))     # any attempt to open a terminal would fail the run
+        return roomnew.run([*extra, "--name", name], d)
+
+    def test_name_creates_the_room_with_no_prompt_and_no_terminal(self):
+        rc = self.run_named("--synthetic")
+        self.assertEqual(rc, 0, self.err.getvalue())
+        (rid,) = [p.name for p in self.w.sealed.glob("rm_*")]
+        e = rooms.load_entry(self.w.sealed, rid)
+        self.assertEqual((e["aliases"], e["domains"], e["synthetic"], e["owner"], e["partner"], e["sensitivity"], e["reuse_ceiling"],
+                          e["raw_policy"]),
+                         ([self.w.names["alias"]], [], True, "jacob", "jake", "normal", "none", "summaries-only"))
+        self.assertEqual(e["tags"], ["unsorted"])
+        self.assertEqual(rooms.g0(e, {"jacob", "jake"})[0], [])
+        self.assertEqual(support.git(self.w.sealed, "status", "--porcelain", env=self.w.env).stdout.strip(), "")
+
+    def test_tags_name_the_room_and_belong_with_name(self):
+        self.assertEqual(self.run_named("--tags", "practice, first"), 0, self.err.getvalue())
+        (rid,) = [p.name for p in self.w.sealed.glob("rm_*")]
+        self.assertEqual(rooms.load_entry(self.w.sealed, rid)["tags"], ["practice", "first"])
+        self.assertEqual(roomnew.run(["--tags", "x"], self.deps()), 2)
+
+    def test_name_takes_comma_separated_short_names_and_the_equals_spelling(self):
         d = self.deps()
-        self.assertEqual(roomnew.run([self.w.names["alias"]], d), 2)
-        self.assertNotIn(self.w.names["alias"], self.err.getvalue())
-        self.assertEqual(list(self.w.sealed.glob("rm_*")), [])
+        self.assertEqual(roomnew.run(["--name=%s, %s" % (self.w.names["alias"], self.w.names["short"])], d), 0, self.err.getvalue())
+        (rid,) = [p.name for p in self.w.sealed.glob("rm_*")]
+        self.assertEqual(rooms.load_entry(self.w.sealed, rid)["aliases"], [self.w.names["alias"], self.w.names["short"]])
+        self.assertEqual(self.tty.shown, [])          # nothing was asked
 
-    def test_the_sentinel_and_the_agent_ancestor_refuse_before_anything_is_asked_or_written(self):
-        d = self.deps(sentinel_result=(False, 6, "REFUSED: sandboxed"))
-        self.assertEqual(roomnew.run([], d), 6)
-        self.assertEqual(self.tty.shown, [])
-        d = self.deps(table={4242: (4000, "Python"), 4000: (1, "claude")})
-        self.assertEqual(roomnew.run([], d), 3)
-        self.assertEqual(list(self.w.sealed.glob("rm_*")), [])
+    def test_name_run_prints_the_opaque_id_and_the_folder_and_the_cd_hint_never_the_name(self):
+        self.run_named()
+        shown = self.out.getvalue() + self.err.getvalue()
+        for k in ("alias", "short", "domain", "canary", "hex"):
+            self.assertNotIn(self.w.names[k], shown)
+        (rid,) = [p.name for p in self.w.sealed.glob("rm_*")]
+        self.assertIn(rid, shown)
+        self.assertIn(str(self.w.sealed / rid), self.out.getvalue())
+        self.assertIn('cd "%s" && claude' % (self.w.sealed / rid), self.out.getvalue())
 
-    def test_no_terminal_means_no_room(self):
+    def test_name_run_leaves_the_name_out_of_the_commit_and_every_file_outside_the_registry(self):
+        self.run_named()
+        (rid,) = [p.name for p in self.w.sealed.glob("rm_*")]
+        log = support.git(self.w.sealed, "log", "-1", "--format=%an %ae %s%n%b", env=self.w.env).stdout
+        self.assertNotIn(self.w.names["hex"], log)
+        for base, _d, files in os.walk(self.w.sealed / rid):
+            for f in files:
+                self.assertNotIn(self.w.names["hex"], open(os.path.join(base, f), encoding="utf-8", errors="replace").read())
+
+    def test_no_name_and_no_terminal_refuses_and_says_how_to_pass_the_name(self):
         from bwlib import terminal
         d = self.deps(tty_error=terminal.TerminalError("no terminal. Next: run it in a terminal window"))
         self.assertEqual(roomnew.run([], d), 4)
+        self.assertIn('Next: eng new --name "<name>"', self.err.getvalue())
+        self.assertEqual(list(self.w.sealed.glob("rm_*")), [])
+
+    def test_bad_name_arguments_are_usage_errors_and_create_nothing(self):
+        for argv in (["--name"], ["--name", ""], ["--name", " , "], ["--name=", "--synthetic"], ["--name", "a", "--name", "b"],
+                     ["a name"], ["--synthetic", "--synthetic", "--name", "x"], ["--name", "x", "--tags", "a", "--tags", "b"]):
+            self.assertEqual(roomnew.run(argv, self.deps()), 2, argv)
+            self.assertIn("--name", self.err.getvalue())
+        self.assertEqual(list(self.w.sealed.glob("rm_*")), [])
+
+    def test_a_name_another_room_uses_is_refused_with_next_and_leaves_nothing(self):
+        self.assertEqual(self.run_named(), 0)
+        before = support.git(self.w.sealed, "rev-parse", "HEAD", env=self.w.env).stdout
+        self.err.seek(0), self.err.truncate()
+        self.assertEqual(self.run_named(name=self.w.names["alias"].lower()), 1)
+        self.assertIn("Next:", self.err.getvalue())
+        self.assertNotIn(self.w.names["alias"], self.err.getvalue())
+        self.assertEqual(support.git(self.w.sealed, "rev-parse", "HEAD", env=self.w.env).stdout, before)
+        self.assertEqual(len(list(self.w.sealed.glob("rm_*"))), 1)
+
+    def test_a_person_with_no_registered_identity_cannot_create_even_with_a_name(self):
+        support.git(self.w.sealed, "config", "--local", "user.email", "nobody@example.invalid", env=self.w.env)
+        self.assertEqual(self.run_named(), 1)
         self.assertEqual(list(self.w.sealed.glob("rm_*")), [])
 
     def test_anything_but_yes_cancels_and_writes_nothing(self):

@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import (agentprobes, claude_adapter, codex_adapter, codexctx, controlfiles, gitconfigcheck, jsonio, pin, policy, prelaunch,
-               roomkit, sessions, skillsgen, tmpguard, tools)
+               roomkit, roomsettings, sessions, skillsgen, tmpguard, tools)
 
 ENV_ALLOW = ("PATH", "HOME", "USER", "LOGNAME", "SHELL", "TERM", "COLORTERM", "LANG", "TMPDIR")
 PROMPTS = {"free": "Free session at the workspace root.", "research": "Research session from a typed brief.",
@@ -334,7 +334,14 @@ def build_plan(root, profile, room, cfg, config_dir, state_dir, environ, proc_ta
 
     hooks, hook_notes = None, []
     py = (cfg.get("python") or {}).get("path")
-    if py:
+    if profile == "room":
+        # a client room's hooks are in its own pinned `.claude/settings.json` (roomsettings, checked above against the baseline),
+        # which a `cd <room> && claude` start loads too: the per-launch file adds none, so no hook runs twice
+        for script in roomsettings.SCRIPTS.values():
+            if not (root / "machinery" / "hooks" / script).is_file():
+                raise LaunchError("the room hook script is missing (machinery/hooks/%s). Next: restore machinery/hooks from "
+                                  "version control, review it and run `eng admin repin`" % script)
+    elif py:
         hooks = claude_adapter.hook_settings(py, root, profile)         # a client room: both hooks; an open profile (CR-23): the prompt hook
         for event, (script, _t) in claude_adapter.HOOK_EVENTS.items():   # static pre-flight: the hook scripts exist
             if event not in hooks:

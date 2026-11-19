@@ -1,7 +1,7 @@
 """`eng approve` and `eng admin`: the verbs that create human-act records (spec 04b; DESIGN 2.6; owner decision "no terminal use").
 
 An AGENT SESSION may run every verb here when the owner tells it to (owner decision, 2026-11-18: no terminal locking and no
-terminal use). Nothing here asks on a terminal, checks a sentinel or looks at the ancestors of the process any more. What still
+terminal use). Nothing here asks on a terminal, checks a sentinel or looks at the ancestors of the process any more (`sentinel.py` and `procs.agent_ancestor` are left unused). What still
 holds, in order of strength: (1) deny rules (`Edit` and `Bash`) on the record paths for every model profile
 (`policy.human_act_dirs`), so a session writes a human-act record only THROUGH this verb, never by editing the folder;
 (2) the record schema, the provenance stamp, the binding to the digests of what was approved (a late change makes the record
@@ -27,11 +27,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional, TextIO
 
-from . import approvals, clock, container, gates, paths, people, pieces, pin, procs, records, roomkit, rooms, sentinel, signoff, status
+from . import approvals, clock, container, gates, paths, people, pieces, pin, records, roomkit, rooms, signoff, status
 from . import outreach, outreachsend, snapurl, tools
 
 EXIT_OK, EXIT_FAIL, EXIT_USAGE = 0, 1, 2
-EXIT_AGENT = 3        # used only by `_guard` below, which only `roomnew` still calls
 GIT_FALLBACK = "/usr/bin/git"
 CONTACT = re.compile(r"ct_[0-9a-f]{8}")
 DRAFT = re.compile(r"dr_[0-9a-f]{8}")
@@ -105,45 +104,6 @@ class Deps:
 
 def default_deps():
     return Deps(root=paths.tool_root())
-
-
-# ---------------------------------------------------------------------------------------------------------- legacy
-
-def _guard(deps):
-    """LEFT ONLY for `roomnew` (`eng new`, owned by another lane that is rewriting it): no verb in this module calls it any more
-    (owner decision 2026-11-18, no terminal use). Delete it, `sentinel.py` and the `EXIT_AGENT` code when `roomnew` stops calling it."""
-    ok, code, msg = deps.sentinel()
-    if not ok:
-        print(msg, file=deps.err)
-        return code
-    try:
-        tbl = deps.table()
-    except OSError:
-        print("note: the process table could not be read, so the agent-ancestry check was skipped (accident "
-              "protection only; the other developer's review of the record is what stands behind it).", file=deps.err)
-        return None
-    name = procs.agent_ancestor(tbl, deps.pid)
-    if name is None:
-        # p_comm is the RESOLVED file's name (a symlink `claude -> x` reads as `x`), so when no name matched the ancestors'
-        # executable identities are read too (cold review, minor 12)
-        # (a verb with its own Deps and no `idents` field reads them only with the REAL table: an injected table's pids
-        # may be real pids on this machine)
-        idents_fn = getattr(deps, "idents", None)
-        if idents_fn is None:
-            idents_fn = procs.identities if getattr(deps, "table", None) is procs.table else (lambda pids: {})
-        try:
-            idents = idents_fn([p for p, _n in procs.ancestors(tbl, deps.pid)])
-        except OSError:
-            print("note: the executable names of the ancestor processes could not be read, so the agent-ancestry check "
-                  "used process names only (accident protection only; the sandbox sentinel and the OS write-deny are the "
-                  "controls).", file=deps.err)
-            idents = None
-        name = procs.agent_ancestor(tbl, deps.pid, idents)
-    if name is not None:
-        print("REFUSED: this verb was started under an agent session, and only a person at a terminal creates "
-              "these records. Next: open your own terminal window and run it there.", file=deps.err)
-        return EXIT_AGENT
-    return None
 
 
 # --------------------------------------------------------------------------------------------------------- parsing

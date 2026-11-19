@@ -313,7 +313,7 @@ class Checklist07aTests(unittest.TestCase):
         self.assertNotRegex(self.t, r"(?m)^\|[^|\n]*\| *(pass|fail|done) *\|")
 
     def test_it_covers_the_four_owner_run_items_of_the_status_block(self):
-        for item in ("`eng new` at a real terminal", "interactive first prompt", "what the client would read", "second operator opens cold"):
+        for item in ("`eng new --name`", "interactive first prompt", "what the client would read", "second operator opens cold"):
             self.assertIn(item.lower(), self.t.lower().replace("`", "`"), item)
 
     def test_every_eng_verb_it_names_exists(self):

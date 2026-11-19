@@ -176,27 +176,13 @@ def _names():
 
 
 def _in_room(event, state):
-    """Is this prompt in a client room (CR-23: the permission-mode warning is for a room only)? The launcher's own session record
-    when there is one (found by process ancestry, never the payload); else, for a start by hand, whether the payload's folder or one
-    above it is marked as a room. An open session, or anything that cannot be told, is not a room: no warning."""
-    from . import container, ctxhook
+    """Was this session started by the launcher in a client room (CR-23: the permission-mode warning is for a launched room only)?
+    The launcher's own session record when there is one (found by process ancestry, never the payload). A session started by hand
+    (`cd <room> && claude`, the owner's decision of 2026-11-18) has no record and no `dontAsk` design: no mode warning, while the
+    room's identifier warning and its Stop guard (which read the folder's marker) still apply."""
+    from . import ctxhook
     rec = ctxhook.resolve_session(state)
-    if rec is not None:
-        return rec.get("profile") == "room"
-    cwd = event.get("cwd")
-    if not isinstance(cwd, str) or not cwd.startswith("/"):
-        return False
-    d = Path(cwd)
-    for _ in range(12):
-        try:
-            if container.marker_kind(d) == "room":
-                return True
-        except container.ContainerError:
-            pass
-        if d.parent == d:
-            break
-        d = d.parent
-    return False
+    return rec is not None and rec.get("profile") == "room"
 
 
 def _context(event, state):

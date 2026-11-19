@@ -115,7 +115,7 @@ def cmd_setup_record(argv):
         wrapper.write(root / "machinery" / "bin" / "eng-approve", cfg["python"]["path"], str(root), verb="approve")
         # the dedicated context-shop binary (spec 05a): its own entry point, so no other `eng` form is reachable through it
         wrapper.write(root / "machinery" / "bin" / "ctx", cfg["python"]["path"], str(root), entry="ctx.py")
-        sentinel.ensure(paths.config_dir())  # still read by `eng new` (roomnew) until that verb drops its guard; no other verb checks it
+        sentinel.ensure(paths.config_dir())  # no verb reads it any more (owner decision 2026-11-18); kept so an old install and its tests stay whole
         pieces.ensure_registry(root)
     except (ValueError, KeyError, OSError) as e:
         print("setup-record: %s" % e, file=sys.stderr)
