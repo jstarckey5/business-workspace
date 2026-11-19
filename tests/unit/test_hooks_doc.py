@@ -46,6 +46,15 @@ class InventoryTests(unittest.TestCase):
         self.assertIn("Block", r["git pre-push"][4])
         self.assertIn("every push", r["git pre-push"][3].replace("**", ""))
 
+    def test_the_document_says_which_hooks_an_open_session_gets_and_that_the_blocking_one_is_for_a_room(self):
+        """CR-23: the Stop hook blocks, so it is a client room's alone; every launched session gets the warn-only prompt hook."""
+        r = rows()
+        self.assertEqual(claude_adapter.OPEN_HOOK_EVENTS, ("UserPromptSubmit",))
+        self.assertIn("client room only", r["Stop"][1])
+        self.assertIn("every launched session", r["UserPromptSubmit"][1])
+        self.assertIn("client room", r["UserPromptSubmit"][3])          # the permission-mode warning is a room's too
+        self.assertNotIn("client room only", r["UserPromptSubmit"][1])
+
     def test_the_committed_git_hooks_are_exactly_the_documented_ones(self):
         names = sorted(p.name for p in (support.ROOT / ".githooks").iterdir() if p.is_file())
         self.assertEqual(names, sorted(doctor.GIT_HOOKS))

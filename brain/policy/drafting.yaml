@@ -1,6 +1,6 @@
 {
   "profile": "drafting",
-  "description": "Outreach drafting: reads outreach and CRM contact and consent records (B'), the CRM read-only; web allowed (CR-1); a person sends.",
+  "description": "Outreach drafting: reads outreach and CRM contact and consent records (B'), the CRM read-only; web allowed (CR-1); a person sends. Open context (CR-23): no command allowlist, no command-name denies and no blocking hook; only a client room is held by rules.",
   "started": "pieces/outreach",
   "reads": [
     "the outreach piece",
@@ -18,34 +18,8 @@
     "WebSearch",
     "WebFetch"
   ],
-  "commands": [
-    "ctx",
-    "engctl new-id",
-    "engctl validate",
-    "engctl page"
-  ],
-  "deny_commands": [
-    "osascript",
-    "open",
-    "security",
-    "gh auth",
-    "ssh",
-    "claude",
-    "codex",
-    "launchctl",
-    "mail",
-    "sendmail",
-    "mutt",
-    "mailx",
-    "cat",
-    "grep",
-    "sed",
-    "head",
-    "tail",
-    "ls",
-    "git",
-    "gh"
-  ],
+  "commands": [],
+  "deny_commands": [],
   "web": "yes",
   "connectors": "none",
   "sealed": "deny",
@@ -57,7 +31,7 @@
     "pc_business"
   ],
   "control_plane_writes": "deny",
-  "bash_auto_allow": false,
+  "bash_auto_allow": true,
   "env": {
     "telemetry": "off"
   },
