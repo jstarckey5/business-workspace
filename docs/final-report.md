@@ -14,7 +14,7 @@ Written for the owner, in plain language. Everything here comes from the merged 
 
 ## Test results
 - Test functions on the tree: about 4,580 (unit 3,927; integration 623; agent 28). Each PR was run on its own tree before merge and was green; slow tier 60 at the last recorded run.
-- COMBINED RUN: <to be filled by the builder>
+- COMBINED RUN (2026-11-18, one clean tree of main at 3334fa0, the three tiers in parallel through the CPU limiter): unit 3952 tests, 0 failures; integration 549 tests, 0 failures (56 skipped, the slow ones listed in tests/slow-tests.json); slow tier 74 tests, 0 failures. Not part of this run: the kernel and live-sandbox tests (BW_KERNEL_TESTS=1), the agent tier (it spends model calls), and any real Claude or Codex session. The closing docs PR (#81) landed after this run; its own focused subsets passed.
 - Not run by anyone: any real client, a real Codex session, a VS Code extension session, a real `claude -p` verifier or attack-panel call, a real push of a client room, a live plain-tab hook.
 - Known test gaps: `T7` (client-name scan is a stub), `T20` (`raw_policy` not enforced), `W24` (bridge allowlist untested).
 

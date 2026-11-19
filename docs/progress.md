@@ -18,7 +18,7 @@
 05b, 07e (PDF renderer, handover guide), 07f Implement, 07g Support loop, 08b, 09b, 10, the command bridge binary, `eng admin relay-pricing`, `archive`, `migrate`, `adopt`, `storage: sibling-repo`, away delegation, WP7 (fewer profiles).
 
 ## Known failing or unverified
-- The combined run on the merged tree is recorded in `docs/final-report.md` (line `COMBINED RUN`); until the builder fills it, no number here is current. Earlier per-PR runs were green on their own trees.
+- The combined run on the merged tree is recorded in `docs/final-report.md` (line `COMBINED RUN`); filled on 2026-11-18: unit 3952, integration 549, slow 74, all green. Earlier per-PR runs were green on their own trees.
 - In the owner's main checkout one audit test may fail until `eng brain skills --write` is run in each piece (the real `pieces/outreach` clone holds a stale generated `AGENTS.md`); this is an owner step, not a bug.
 - Three known test gaps: `T7` client-name scan (a stub), `T20` `raw_policy` not enforced, `W24` bridge allowlist untested (`specs/TESTS.md`).
 - Not run: the final cold review round (spec 12), `design/DESIGN.md` reconciliation with the built system, the week-one guide update, a release tag. `docs/checklists/12.md` and `docs/reviews/round-4-brief.md` predate the client-only-security work: refresh them first.
