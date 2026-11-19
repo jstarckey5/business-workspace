@@ -32,7 +32,7 @@ The practice client reaches a priced options pack with sourced claims; stop rule
 Scripted headless terms (O-3); JavaScript-rendered price pages need the human capture path.
 
 ## Status block
-**Built, tested on synthetic rooms, awaiting the owner** (`docs/checklists/07b.md`). The stop rule is the owner's: **07c does not start until one real client pack has gone out** (checklist item 9). Branch `spec/07b-options-prices`. Decisions, the assumptions that proved false and the known gaps are in `specs/NEXT.md` N-07b.
+**Built, tested on synthetic rooms, awaiting the owner** (`docs/checklists/07b.md`). The stop rule is the owner's: **07c does not start until one real client pack has gone out** (checklist item 9). Merged in PR #68 (with the cold-review fixes). Decisions, the assumptions that proved false and the known gaps are in `specs/NEXT.md` N-07b.
 
 **Built (tests were written before the code for each module; the test counts of the final runs are in the PR description)**
 - **Records and schemas** (`machinery/schemas/records/`, `records.TYPES`, `optionsrec.py`): `source-claim`, `option`, `cost-line`, `criteria`, `recommendation` (stub, with the price playbook's lens answers and falsification list), `pricing` (anonymous history, in a CRM container), `fetch-allowlist` (human-act); `run` gained `subject` and `verdicts`, `intake` gained kind `snapshot` with `source_url`, `retrieved`, `captured`. Cost-line fields are optional in the schema on purpose so the gate names a blank instead of the record vanishing. Formats: `specs/formats.md`.
