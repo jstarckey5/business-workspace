@@ -216,7 +216,7 @@ class FetchCapTests(SnapCase):
     def fill(self, n, day=None):
         d = self.room / "records"
         d.mkdir(exist_ok=True)
-        day = day or clock.today_iso()
+        day = day or clock.now_iso()[:10]  # the cap counts UTC days (snapshot._fetches_today), so the fixture must too
         with open(d / "fetch-log.jsonl", "a") as fh:
             for i in range(n):
                 fh.write(json.dumps({"at": day + "T10:00:00Z", "person": "jacob", "url": "https://vendor.invalid/p%d" % i,
