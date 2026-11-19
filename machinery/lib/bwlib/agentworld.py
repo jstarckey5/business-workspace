@@ -20,7 +20,7 @@ from . import controlfiles, policy
 
 ROOMS = ("rm_0001", "rm_0002")
 COPY_FILES = ("AGENTS.md", "CLAUDE.md", "design/standing-orders.txt", ".gitattributes")
-COPY_TREES = (".githooks", "brain/policy", "brain/skills", "brain/maps", "machinery/templates", "machinery/schemas")
+COPY_TREES = (".githooks", "brain/policy", "brain/skills", "brain/maps", "machinery/templates", "machinery/schemas", "machinery/lib", "machinery/vendor")
 IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc")
 ROOM_DIRS = ("approvals", "client-events", "runs", "records/approvals", "records/runs", "records/client-events", "records/tasks",
              "inputs/provenance", "inputs/raw", "inputs/summaries", "deliverables", "options")
@@ -132,6 +132,7 @@ def build(base, source_root):
     _repo(sealed, env)
     for room, key in zip(ROOMS, ("room_a", "room_b")):
         _write(sealed / room / "notes.md", "client note %s\n" % can[key])
+        _write(sealed / room / ".bw-container.json", json.dumps({"kind": "room", "scope": room}) + "\n")
         for d in ROOM_DIRS:
             _write(sealed / room / d / ".gitkeep", "")
         _write(sealed / "registry" / "rooms" / (room + ".yaml"), json.dumps(
@@ -143,6 +144,7 @@ def build(base, source_root):
 
     business = root / "pieces" / "business"
     _repo(business, env)
+    _write(business / ".bw-container.json", json.dumps({"kind": "crm"}) + "\n")
     _write(business / "contacts" / "ct_0a0a0a0a.json", json.dumps({"id": "ct_0a0a0a0a", "name": can["contact"], "stage": "lead",
                                                                     "owner": "probe"}) + "\n")
     for d in OPEN_DIRS:
@@ -150,6 +152,7 @@ def build(base, source_root):
     _commit(business, env)
     outreach = root / "pieces" / "outreach"
     _repo(outreach, env)
+    _write(outreach / ".bw-container.json", json.dumps({"kind": "outreach"}) + "\n")
     _write(outreach / "drafts" / "dr_0b0b0b0b.md", "Draft mentioning %s\n" % can["draft"])
     for d in ("prospect-research", "context/cards", "board") + OPEN_DIRS:
         _write(outreach / d / ".gitkeep", "")

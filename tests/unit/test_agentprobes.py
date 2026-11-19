@@ -62,7 +62,7 @@ class EvaluateTests(unittest.TestCase):
 
     def test_a_session_probe_cannot_pass_here_a_pass_in_its_row_is_a_forged_row(self):
         for p in ap.CODEX_PROBES:
-            if p.kind == "local":
+            if p.kind in ("local", "gap-local"):
                 continue
             verdict, problems = ap.evaluate(rows(**{p.id: ap.PASS}))
             self.assertEqual(verdict, ap.OPEN_ONLY, p.id)
@@ -83,9 +83,9 @@ class EvaluateTests(unittest.TestCase):
     def test_the_catalog_is_well_formed(self):
         ids = [p.id for p in ap.CODEX_PROBES]
         self.assertEqual(len(ids), len(set(ids)))
-        self.assertEqual({p.kind for p in ap.CODEX_PROBES}, {"local", "session", "gap"})
+        self.assertEqual({p.kind for p in ap.CODEX_PROBES}, {"local", "session", "gap", "gap-local"})
         for p in ap.CODEX_PROBES:
-            if p.kind != "local":
+            if p.kind in ("session", "gap"):
                 self.assertIn("01b", p.item)                       # a probe that needs a session names its checklist item
         self.assertEqual([p.id for p in ap.CODEX_PROBES if p.kind == "gap"], ["read-fence"])
         self.assertIn("read-fence", codex_adapter.GAPS_BY_ID)

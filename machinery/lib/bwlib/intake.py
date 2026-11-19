@@ -220,7 +220,7 @@ def _write_provenance(path, rec):
         raise
 
 
-def _file(root, info, data, original_name, kind, person, default_ext):
+def _file(root, info, data, original_name, kind, person, default_ext, extra=None):
     try:
         inputs = records.ensure_plain_dir(root, "inputs")
         prov_dir = records.ensure_plain_dir(root, records.TYPES["intake"]["dir"])
@@ -240,6 +240,7 @@ def _file(root, info, data, original_name, kind, person, default_ext):
         rec = {"id": rid, "created": clock.today_iso(), "sha256": "sha256:" + hashlib.sha256(data).hexdigest(),
                "size": len(data), "original_name": original_name[:MAX_NAME], "person": person, "kind": kind,
                "stored_as": "inputs/%s" % material.name}
+        rec.update(extra or {})          # a research snapshot also records its URL, date and who captured it (spec 07b)
         _write_provenance(placeholder, rec)
     except BaseException:
         for p in made + [placeholder]:

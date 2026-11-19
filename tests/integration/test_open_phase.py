@@ -37,7 +37,7 @@ class RoutingBase(support.TempCase):
         recfix.put(self.room, "task", 1, assignee="jacob", due="2026-12-01", due_confirmed_by="jacob",
                    requirements_digest=records.requirements_digest(self.room))
         states = {g["id"]: g["state"] for g in status.collect(self.room, people={"jacob", "jake"})["gates"]}
-        self.assertEqual(states, {"G0": "PASS", "G2": "PASS", "G2P": "PASS"}, states)
+        self.assertEqual({k: states[k] for k in ("G0", "G2", "G2P")}, {"G0": "PASS", "G2": "PASS", "G2P": "PASS"}, states)
 
 
 class DefaultPhaseTests(RoutingBase):
@@ -69,14 +69,17 @@ class DefaultPhaseTests(RoutingBase):
         self.assertEqual(self.open(["Canary Co 1", "frame"]), 0, self.w.err.getvalue())
         self.assertIn("G0", self.w.err.getvalue())
 
-    def test_all_gates_passed_means_the_next_phase_which_is_not_built_yet(self):
+    def test_the_frame_passed_means_the_options_step_which_is_research_and_options_in_one_phase(self):
+        """07b (CR-9): the next phase after the frame is `options`; `research` is only a name for its first half."""
         self.pass_the_frame_gate()
-        rc = self.open(["Canary Co 1"])
-        self.assertEqual(rc, 2)
-        self.assertEqual(self.w.executed, [])
-        err = self.w.err.getvalue()
-        self.assertIn("research", err)
-        self.assertIn("Next:", err)
+        self.assertEqual(self.open(["Canary Co 1"]), 0, self.w.err.getvalue())
+        self.assertEqual(len(self.w.executed), 1)
+        self.assertIn("options", self.plan().argv[1])
+
+    def test_research_is_a_name_for_the_options_step(self):
+        self.pass_the_frame_gate()
+        self.assertEqual(self.open(["Canary Co 1", "research"]), 0, self.w.err.getvalue())
+        self.assertEqual(self.plan().argv[1], "/options rm_0001")
 
     def test_frame_can_be_reopened_after_the_gates_passed(self):
         self.pass_the_frame_gate()
@@ -143,10 +146,10 @@ class FramePromptTests(RoutingBase):
 
     def test_a_phase_with_no_playbook_keeps_the_plain_sentence(self):
         self.pass_the_frame_gate()
-        self.assertEqual(self.open(["Canary Co 1", "options"]), 0, self.w.err.getvalue())
+        self.assertEqual(self.open(["Canary Co 1", "package"]), 0, self.w.err.getvalue())
         prompt = self.plan().argv[1]
         self.assertFalse(prompt.startswith("/"))
-        self.assertIn("options", prompt)
+        self.assertIn("package", prompt)
 
     def test_the_context_file_gives_the_engctl_path_to_run_in_double_quotes_and_names_no_client(self):
         self.open(["Canary Co 1"])

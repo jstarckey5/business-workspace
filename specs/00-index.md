@@ -17,7 +17,7 @@
 | 08a | Business piece: minimal CRM | 04b | 1a | built, merged (#28 to #30, `bw-business` #1); awaiting owner verification (`docs/checklists/08a.md`); to rework under CR-1, CR-4b, CR-20 (raw mail files, web, opt-in kernel tests) |
 | 09a | Outreach piece: sourced draft, a person sends | 08a | 1a | in progress (author stopped 2026-11-17; resumes with web, CR-1, and the any-step message form, CR-17) |
 | 01b | Spikes, Codex (exact build, real sessions) | 00 | 1b | built, awaiting owner verification (Codex = open-pieces-only until the owner checklist passes) |
-| 03 | The brain: router, lenses, lessons skeleton, maps, audit | 02a, 04a | 1b | done |
+| 03 | The brain: router, lenses, lessons skeleton, maps, audit | 02a, 04a | 1b | done; CR-25 (handoff-client-only-security items 10 to 12): root `AGENTS.md` generic, client invariants and rules moved to `machinery/templates/room/agents.tmpl` (rooms and the clients piece), `CONTEXT.md` has no piece list, root skills generated and committed |
 | 02b | Codex adapter, skills generation, per-piece `AGENTS.md` | 01b, 02a, 03 | 1b | built; reworked by WP6 (Codex parity: `eng open --agent codex`, rooms behind the probes); real-session items owner-run |
 | 02c | Conformance harness | 02a, 02b | 1b | superseded by the WP6 probes (`bwlib/agentprobes.py`, `eng agents check`): not built as specified |
 | 05a | Context shop core | 03, 04b | 1b | in progress (author) |

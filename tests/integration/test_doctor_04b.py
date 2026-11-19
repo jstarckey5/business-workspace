@@ -134,10 +134,14 @@ class HookProofTests(DoctorBase):
 
     def test_the_proof_runs_with_a_throwaway_state_dir_and_leaves_no_trace_in_the_real_one(self):
         self.provision()
-        before = support.tree_hash(self.state) if self.state.exists() else None
+        def files():
+            return sorted(str(p.relative_to(self.state)) for p in self.state.rglob("*") if p.is_file()) if self.state.exists() else []
+        before = files()
         self.doctor()
         self.assertFalse((self.state / "hooks" / "blocked.jsonl").exists())
-        self.assertEqual(support.tree_hash(self.state) if self.state.exists() else None, before)
+        # the one thing a doctor run leaves is its own date for the weekly reminder (spec 11): `ops.json`, and nothing the proof made
+        self.assertEqual([f for f in files() if f not in before], ["ops.json"])
+        self.assertEqual(list(json.loads((self.state / "ops.json").read_text())), ["doctor"])
 
     def test_the_scratch_directories_are_removed(self):
         self.provision()

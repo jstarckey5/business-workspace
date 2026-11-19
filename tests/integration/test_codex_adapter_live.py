@@ -265,6 +265,7 @@ class AlwaysLoadedTextTests(LiveCase):
         self.assertIn(self.orders().strip(), pi.agents_text)
         self.assertIn('"<abs path>/ctx"', pi.agents_text)
         self.assertIn("`room`", pi.agents_text)
+        self.assertIn("## The twelve invariants", pi.agents_text)           # CR-25: the client rules ride on the clients piece's file
         self.assertNotIn(self.c.canary["room_a"], pi.agents_text)                        # no room content is in a generated file
 
     def test_a_profile_that_does_not_grant_the_start_directory_fails_the_start_it_does_not_drop_the_instructions(self):
@@ -285,7 +286,8 @@ class AlwaysLoadedTextTests(LiveCase):
     def test_the_root_loads_only_the_root_file(self):
         pi = self.loaded(self.c.root, profile="free")
         self.assertEqual(len(pi.agents_dirs), 1)
-        self.assertIn("## The twelve invariants", pi.agents_text)
+        self.assertIn("## Piece map", pi.agents_text)
+        self.assertNotIn("## The twelve invariants", pi.agents_text)                     # CR-25: the root file is generic
 
 
 class GeneratedProfileUnderSeatbeltTests(LiveCase):

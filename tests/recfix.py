@@ -60,6 +60,20 @@ def make(typ, n=1, **kw):
         "draft": {"contact": rid("contact", 1), "claims": [rid("claim", 1)], "body_file": "drafts/%s.md" % i,
                   "unsubscribe_line": True, "state": "draft"},
         "send-log": {"draft": rid("draft", 1), "date": "2026-12-04", "provenance": _prov("eng approve --sent")},
+        # spec 07b
+        "source-claim": {"statement": "The vendor publishes a flat monthly price", "source_type": "opened-page",
+                         "source_url": "https://vendor.invalid/pricing", "quote": "Plans start at 20 a month",
+                         "retrieved": "2026-11-10", "snapshot": rid("intake", 9)},
+        "option": {"label": "Buy a ready-made tool", "kind": "off-the-shelf", "summary": "Use a hosted product.",
+                   "settings": {"build": "buy"}, "built_from": {"requirements_digest": "sha256:" + "0" * 64},
+                   "claims": [], "linchpins": []},
+        "cost-line": {"option": rid("option", 1), "line": "licences", "payee": "vendor", "unit": "currency-per-month",
+                      "low": 20, "likely": 20, "bad_day": 30, "kind": "estimate", "reference_class": "none",
+                      "as_of": "2026-11-10", "priced_against": {"option_digest": "sha256:" + "0" * 64}},
+        "criteria": {"revision": 0, "criteria": [{"name": "cost", "weight": 3}, {"name": "effort", "weight": 2}]},
+        "recommendation": {"revision": 1, "option": rid("option", 1), "criteria_revision": 0, "depends_on": []},
+        "pricing": {"task_class": "integration", "hours": {"low": 8, "likely": 14, "bad_day": 26}, "quarter": "2026-Q4"},
+        "fetch-allowlist": {"domains": ["vendor.invalid"], "provenance": _prov("eng approve --domains")},
     }[typ]
     d = {"id": i, "created": "2026-11-01"}
     d.update(base)
