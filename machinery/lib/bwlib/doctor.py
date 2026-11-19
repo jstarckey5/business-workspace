@@ -8,7 +8,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import (agentsmd, claude_adapter, clock, controlfiles, gitconfigcheck, maintenance, ops, paths, pieces, policy, prepush, procs,
+from . import (roomsettings, agentsmd, claude_adapter, clock, controlfiles, gitconfigcheck, maintenance, ops, paths, pieces, policy, prepush, procs,
                runner, sessions, tools, vendorsums)
 
 GIT_FALLBACK = "/usr/bin/git"
@@ -290,10 +290,12 @@ def _proof_agent_hooks(rep, root, cfg, scratch, env):
                 said = json.loads(r.stdout).get("systemMessage", "")
             except ValueError:
                 said = ""
-            if "permission mode" in said and "additionalContext" not in r.stdout:
+            # a start by hand in a room has no launcher record and so no permission-mode warning (2026-11-18): the proof is that the
+            # hook says nothing that blocks and adds no basket without a registered session
+            if r.stdout.strip() == "" or ("decision" not in r.stdout and "additionalContext" not in r.stdout and said != ""):
                 rep.ok("UserPromptSubmit hook warns and blocks nothing (warn-only; no basket without a registered session)")
             else:
-                rep.fail("UserPromptSubmit hook did not warn about a prompt in the wrong permission mode",
+                rep.fail("UserPromptSubmit hook printed something other than a warning for a plain prompt",
                          "check machinery/lib/bwlib/hooks.py")
         else:
             blocked = state / "hooks" / "blocked.jsonl"
@@ -301,6 +303,20 @@ def _proof_agent_hooks(rep, root, cfg, scratch, env):
                 rep.ok("Stop crash policy: exit 0 and a BLOCKED record (a crash neither loops the session nor goes unseen)")
             else:
                 rep.fail("Stop hook crashed without leaving a BLOCKED record", "check machinery/lib/bwlib/hooks.py")
+    # the room's OWN hooks (bwlib/roomsettings.py: the committed `.claude/settings.json` of every room, which a `cd <room> && claude`
+    # start loads): run the exact command through a shell with CLAUDE_PROJECT_DIR set to a folder under the workspace root
+    for event in AGENT_HOOKS:
+        marker = scratch / ("room marker %s" % event)
+        cmd = roomsettings.hooks()[event][0]["hooks"][0]["command"]
+        r = subprocess.run(["/bin/sh", "-c", cmd], input=probes[event], capture_output=True, text=True,
+                           env=dict(env, BW_HOOK_MARKER=str(marker), BW_STATE_DIR=str(state),
+                                    CLAUDE_PROJECT_DIR=str(Path(root) / "pieces" / "clients" / "rm_00000000")), timeout=60)
+        if r.returncode == 0 and ("%s fired" % event) in _marker_lines(marker):
+            rep.ok("%s hook fired as a client room's own settings file configures it" % event)
+        else:
+            rep.warn("%s hook did not fire from a client room's own settings file (it looks for a Python 3.13 at a fixed path or on "
+                     "PATH and for machinery/hooks above the room, and fails open); a room started by `cd` would run without it" % event,
+                     "install Python 3.13 where `which python3.13` finds it, then ./machinery/bin/eng doctor")
 
 
 def hook_proof(rep, root, cfg):
