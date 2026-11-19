@@ -1,7 +1,7 @@
 """registry/pieces.yaml (JSON-compatible YAML in slice 1a; spec 04a owns the schema and the validation).
 
-`validate` returns problems that name the entry and the rule, never a value. The b_prime patterns are exactly the
-three forms bwlib/policy.py can turn into deny paths: `**`, `dir/**`, or a plain path (never `..`, never absolute).
+`validate` returns problems that name the entry and the rule, never a value. There is no per-piece protected path set any
+more (client-only handoff, D-D): the CRM and outreach are ordinary folders.
 """
 import json
 import os
@@ -35,18 +35,6 @@ def _path_ok(p):
     return all(SEGMENT.fullmatch(s) and s not in (".", "..") for s in parts)
 
 
-def bprime_problem(pat):
-    """None if `pat` is one of `**`, `dir/**`, a plain relative path; else the rule it breaks."""
-    if not isinstance(pat, str) or not pat:
-        return "must be a non-empty string"
-    if pat == "**":
-        return None
-    base = pat[:-3] if pat.endswith("/**") else pat
-    if not base or "*" in base or not _path_ok(base):
-        return "unsupported pattern (only '**', 'dir/**' or a plain relative path without '.' or '..' segments)"
-    return None
-
-
 def validate(data):
     """Problems (strings; never values) with an already-parsed pieces document (a list of entries)."""
     out = []
@@ -70,15 +58,6 @@ def validate(data):
             out.append("%s.owner: does not match the required pattern" % at)
         if (p["kind"] == "sealed-repo") != p["seal"]:
             out.append("%s.seal: must be true for a sealed-repo piece and false for an open piece" % at)
-        if p["kind"] == "sealed-repo" and p.get("b_prime"):
-            out.append("%s.b_prime: only open pieces have a B' path set" % at)
-        patterns = p.get("b_prime", [])
-        for j, pat in enumerate(patterns):
-            problem = bprime_problem(pat)
-            if problem:
-                out.append("%s.b_prime[%d]: %s" % (at, j, problem))
-        if len(set(patterns)) != len(patterns):
-            out.append("%s.b_prime: duplicate pattern" % at)
         for key in ("id", "path", "repo"):
             norm = p[key].lower()
             if norm in seen[key]:
@@ -100,12 +79,9 @@ def default_pieces():
         {"id": "pc_clients", "kind": "sealed-repo", "path": "pieces/clients", "repo": "bw-clients",
          "owner": o, "seal": True, "pending": True},
         {"id": "pc_business", "kind": "open", "path": "pieces/business", "repo": "bw-business",
-         "owner": o, "seal": False, "b_prime": ["**"], "pending": True},
+         "owner": o, "seal": False, "pending": True},
         {"id": "pc_outreach", "kind": "open", "path": "pieces/outreach", "repo": "bw-outreach",
-         "owner": o, "seal": False,
-         "b_prime": ["drafts/**", "prospect-research/**", "send-log/**", "context/cards/**", "board/**", "inputs/**",
-                     ".derived/**"],
-         "pending": True},
+         "owner": o, "seal": False, "pending": True},
     ]
 
 

@@ -1,7 +1,8 @@
 """The git pre-push hook (spec 04b; blueprint 7; DESIGN 4.2): `.githooks/pre-push` runs `eng pre-push <remote> <url>` with the
 pushed refs on stdin (`<local ref> <local sha> <remote ref> <remote sha>` per line).
 
- - LEAK checks run over EVERY commit that would be sent, and block every ref, `wip/` and `review/` included. They are the
+ - LEAK checks (the clients repo ONLY: client-only security, D-B; no other repo is scanned) run over EVERY commit that would be
+   sent, and block every ref, `wip/` and `review/` included. They are the
    same scan as pre-commit (`bwlib/scan.py`): secret patterns (latin-1 and UTF-16, a token split over lines), instruction-named files in any directory, files
    over the size budget. The identifier check is a stub (`scan.identifier_scan_stub`, spec 07a): it compares no client name,
    alias, domain or canary with anything, and fails closed only when the sealed repo is expected but not readable. A client
@@ -214,7 +215,11 @@ def check(remote, url, stdin_text, deps):
         if not SHA.fullmatch(local_sha):
             raise Block("pre-push: a pushed ref is not a commit. Next: eng doctor")
         commits = new_commits(deps, remote, local_sha, remote_sha)
-        findings, notices = leak_findings(deps, commit_entries(deps, commits))
+        # client-only security (D-B): the leak scan runs over the clients repo's commits and no other repo's
+        if checks.is_clients_repo(deps.root, checks.repo_top(deps.repo, git=deps.git) or deps.repo):
+            findings, notices = leak_findings(deps, commit_entries(deps, commits))
+        else:
+            findings, notices = [], []
         msgs += ["note: %s" % n for n in notices]
         if findings:
             msgs.append(scan.format_findings(findings))

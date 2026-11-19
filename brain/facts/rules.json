@@ -135,13 +135,13 @@
     {
       "id": "wr-1",
       "kind": "working",
-      "line": "Push only through `machinery/bin/bw-push`, and never as any GitHub account except `jstarckey5`.",
+      "line": "`machinery/bin/bw-push` is an optional push helper (never `main`, never forced); no GitHub account is refused.",
       "tags": [
         "git",
         "accounts"
       ],
-      "cost_note": "One line; a push as the wrong account or around the check cannot be undone.",
-      "prune": "Delete when the pre-push hook refuses any push not made through the guarded script."
+      "cost_note": "One line; says the push helper is optional and refuses no account.",
+      "prune": "Delete when the helper is removed."
     },
     {
       "id": "wr-2",

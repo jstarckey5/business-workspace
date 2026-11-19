@@ -1,4 +1,9 @@
-"""The pre-commit hook, run by real git from paths containing a space."""
+"""The pre-commit hook, run by real git from paths containing a space.
+
+Client-only security (handoff item 3, D-B): the scan runs in the clients repo only. `HookCase` makes `self.main` the clients repo
+(the tools file's `sealed_repo_path`), so the scan tests below exercise the scan itself; tests/integration/test_scan_scope.py
+holds the scope tests (the same commits in a repo that is not the clients repo pass)."""
+import json
 import unittest
 
 from tests import support
@@ -19,6 +24,12 @@ class HookCase(support.TempCase):
         support.git(self.main, "config", "--local", "core.hooksPath", ".githooks", env=self.env)
         self.marker = self.tmp / "marker file"
         self.env["BW_HOOK_MARKER"] = str(self.marker)
+        self.set_clients_repo(self.main)
+
+    def set_clients_repo(self, repo):
+        cfg = self.tmp / "bw config"
+        cfg.mkdir(parents=True, exist_ok=True)
+        (cfg / "tools.json").write_text(json.dumps({"sealed_repo_path": str(repo)}))
 
     def commit(self, repo, msg="m"):
         return support.git(repo, "commit", "-q", "-m", msg, env=self.env, check=False)
@@ -103,6 +114,7 @@ class PreCommitTests(HookCase):
         """A sub repo shares the main repo's hooks by absolute path (setup.sh)."""
         sub = support.init_repo(self.tmp / "sub repo", self.env)
         support.git(sub, "config", "--local", "core.hooksPath", str(self.main / ".githooks"), env=self.env)
+        self.set_clients_repo(sub)                  # the sub repo is the clients repo here; the tool repo is not
         self.stage(sub, "leak.txt", "k = %s\n" % fake_secret())
         self.assertNotEqual(self.commit(sub).returncode, 0)
         support.git(sub, "reset", "-q", env=self.env)
@@ -110,17 +122,17 @@ class PreCommitTests(HookCase):
         self.stage(sub, "fine.txt", "fine\n")
         self.assertEqual(self.commit(sub, "ok").returncode, 0)
 
-    def test_identifier_stub_blocks_commit_when_sealed_repo_missing(self):
-        """DESIGN 2.2: fail closed when the sealed repo is expected but absent."""
-        import json
+    def test_a_missing_sealed_repo_blocks_nothing_outside_it(self):
+        """DESIGN 2.2 failed closed everywhere when the sealed repo was expected but absent; with the scan scoped to the clients
+        repo (D-B) a repo that is not the clients repo is not scanned, so nothing is expected of it."""
+        (self.tmp / "bw config" / "tools.json").unlink()
         (self.main / "registry").mkdir(exist_ok=True)
         (self.main / "registry" / "pieces.yaml").write_text(json.dumps(
             [{"id": "pc_clients", "kind": "sealed-repo", "path": "pieces/clients",
               "repo": "bw-clients", "owner": "jstarckey5", "seal": True, "pending": False}]))
         self.stage(self.main, "x.txt", "x\n")
         r = self.commit(self.main)
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn("Next:", r.stdout + r.stderr)
+        self.assertEqual(r.returncode, 0, r.stderr)
 
 
 if __name__ == "__main__":

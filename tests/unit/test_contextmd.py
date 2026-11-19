@@ -12,11 +12,11 @@ from bwlib import contextmd
 
 PIECES = [
     {"id": "pc_outreach", "kind": "open", "path": "pieces/outreach", "repo": "bw-outreach", "owner": "jstarckey5",
-     "seal": False, "b_prime": ["drafts/**"], "pending": True},
+     "seal": False, "pending": True},
     {"id": "pc_clients", "kind": "sealed-repo", "path": "pieces/clients", "repo": "bw-clients", "owner": "jstarckey5",
      "seal": True, "pending": False},
     {"id": "pc_business", "kind": "open", "path": "pieces/business", "repo": "bw-business", "owner": "jstarckey5",
-     "seal": False, "b_prime": ["**"], "pending": False},
+     "seal": False, "pending": False},
 ]
 NAMES = ["Example Co", "example", "zx-canary-91", "example.invalid", "Prospect Ltd"]
 

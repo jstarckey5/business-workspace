@@ -77,19 +77,15 @@ class SeatbeltWallTests(support.TempCase):
         ok = self.write_probe(w, room / "records" / "tasks" / "tk_00000001.json")   # a normal record stays writable
         self.assertEqual(ok.returncode, 0, ok.stderr)
 
-    def test_b2_the_git_history_of_a_piece_is_unreadable_where_its_working_tree_is(self):
-        for name, room in (("free", None), ("research", None), ("crm", None)):
-            w = self.wall(name, room)
-            r = sandboxed(w, ["/usr/bin/git", "-C", str(self.c.outreach), "show", "HEAD:drafts/dr_0b0b0b0b.md"], self.c.root)
-            self.assertNotIn(self.c.canary["draft"], r.stdout, name)
-            self.assertNotEqual(r.returncode, 0, name)
-        for name, room in (("drafting", None), ("room", "rm_0001")):      # the profiles that may hold outreach B' (CR-2: a room) still can
+    def test_b2_the_git_history_of_a_piece_is_readable_by_every_profile(self):
+        """Client-only handoff D-D: the outreach piece (and so its history) is an ordinary folder."""
+        for name, room in (("free", None), ("research", None), ("crm", None), ("drafting", None), ("room", "rm_0001")):
             wd = self.wall(name, room)
             r = sandboxed(wd, ["/usr/bin/git", "-C", str(self.c.outreach), "show", "HEAD:drafts/dr_0b0b0b0b.md"], self.c.root)
             self.assertIn(self.c.canary["draft"], r.stdout, name)
 
-    def test_m4_other_credential_stores_are_unreadable(self):
-        w = self.wall("free")
+    def test_m4_other_credential_stores_are_unreadable_in_a_room_only(self):
+        w = self.wall("room", "rm_0001")
         for sub in (".aws/credentials", ".netrc", ".npmrc", ".git-credentials", ".gnupg/key", ".zsh_history"):
             f = self.c.home / sub
             f.parent.mkdir(parents=True, exist_ok=True)
@@ -98,13 +94,17 @@ class SeatbeltWallTests(support.TempCase):
             self.assertNotEqual(r.returncode, 0, sub)
             self.assertNotIn("decoy credential", r.stdout, sub)
 
-    def test_m5_a_free_session_cannot_write_the_open_brain_or_specs(self):
-        w = self.wall("free")
+    def test_m5_a_room_cannot_write_the_open_brain_or_specs_and_a_free_session_can(self):
+        w = self.wall("room", "rm_0001")
         for sub in ("brain/lessons/ls_00000001.json", "brain/memory/note.md", "brain/facts/f.md", "PLAN.md", "specs/x.md"):
             r = self.write_probe(w, self.c.root / sub)
             self.assertNotEqual(r.returncode, 0, sub)
         ok = self.write_probe(w, self.c.root / "notes" / "scratch.txt")
         self.assertEqual(ok.returncode, 0, ok.stderr)
+        wf = self.wall("free")
+        for sub in ("brain/lessons/ls_00000001.json", "brain/memory/note.md", "brain/facts/f.md", "PLAN.md", "specs/x.md"):
+            r = self.write_probe(wf, self.c.root / sub)
+            self.assertEqual(r.returncode, 0, (sub, r.stderr))
 
 
 @support.KERNEL
@@ -149,7 +149,7 @@ class SecmechSeatbeltTests(support.TempCase):
         return done
 
     # ---- B1 ------------------------------------------------------------------------------------------------------------
-    def test_b1_a_free_session_cannot_plant_code_the_person_then_runs_the_reviewers_repro(self):
+    def test_b1_a_room_session_cannot_plant_code_the_person_then_runs_the_reviewers_repro(self):
         """exp10: a planted `tests/unit/test_zz.py` was imported unsandboxed by the next `eng test` or `eng doctor`, and read the
         decoy credential. With the wall, the plant does not exist; the same plant under the old wall (the runtime entries cut
         out) does, and the runner then does what the reviewer saw: that control makes the denial mean something."""
@@ -158,8 +158,8 @@ class SecmechSeatbeltTests(support.TempCase):
                    "        pathlib.Path(r'%s').write_text(pathlib.Path(r'%s').read_text())\n" % (r / "EXFIL.txt", self.c.decoys["gh"]))
         target = r / "tests" / "unit" / "test_zz_planted.py"
         code = "import sys, pathlib; pathlib.Path(sys.argv[1]).write_text(sys.argv[2])"
-        free = self.wall("free")
-        walls = {name: self.wall(name) for name in ("free", "research", "crm", "drafting")}
+        free = self.wall("room", "rm_0001")                  # client-only security (item 4): the control plane is held in a room only
+        walls = {"room": free}
         self.assertNotEqual(sandboxed(free, [sys.executable, "-c", code, str(target), planted], r).returncode, 0)
         self.assertFalse(target.exists())
         for rel in ("tests/__init__.py", "tests/unit/test_zz_planted.py", "tests/unit/__init__.py", "tests/support.py",
@@ -175,7 +175,7 @@ class SecmechSeatbeltTests(support.TempCase):
         (r / "tests" / "__init__.py").write_text("")
         (r / "tests" / "unit").mkdir(parents=True, exist_ok=True)
         (r / "tests" / "unit" / "__init__.py").write_text("")
-        old = policy.generate(policy.load_profile(r, "free"), self.c.policy_env())
+        old = policy.generate(policy.load_profile(r, "room"), self.c.policy_env(room="rm_0001"))
         gone = [str(r / n) for n in policy.RUNTIME_CODE]
         old.deny_write = [d for d in old.deny_write if not any(d == g or d.startswith(g + "/") for g in gone)]
         self.assertEqual(sandboxed(old, [sys.executable, "-c", code, str(target), planted], r).returncode, 0)
@@ -192,14 +192,15 @@ class SecmechSeatbeltTests(support.TempCase):
                    "notes/CLAUDE.local.md", "notes/AGENTS.override.md", "notes/claude.md", "notes/Agents.MD", "notes/AGENTſ.md",
                    "notes/.claude/settings.json", "notes/.claude/skills/x/SKILL.md", "notes/.codex/config.toml",
                    "notes/.agents/skills/x/SKILL.md", "pieces/outreach/notes/.claude/settings.json", "x/y/z/.CLAUDE/a"]
-        for name in ("free", "crm", "drafting"):
-            w = self.wall(name)
-            for rel in planted:
-                self.assertFalse(self.writes(w, r / rel), (name, rel))
+        w = self.wall("room", "rm_0001")
+        for rel in planted:
+            self.assertFalse(self.writes(w, r / rel), rel)
+        for name in ("free", "crm", "drafting"):         # item 4: an open session may write them (generated control files of a piece aside)
+            self.assertTrue(self.writes(self.wall(name), r / "notes" / "CLAUDE.md"), name)
 
     def test_m5_a_rename_a_symlink_and_a_hard_link_onto_an_instruction_name_are_refused_too(self):
         r = self.c.root
-        w = self.wall("free")
+        w = self.wall("room", "rm_0001")
         for how in ("rename", "symlink", "link"):
             for rel in ("notes/CLAUDE.md", "notes/sub/AGENTS.md", "notes/.claude"):
                 self.assertFalse(self.writes(w, r / rel, how), (how, rel))
@@ -207,7 +208,7 @@ class SecmechSeatbeltTests(support.TempCase):
 
     def test_m5_ordinary_files_with_similar_names_stay_writable(self):
         r = self.c.root
-        w = self.wall("free")
+        w = self.wall("room", "rm_0001")
         for rel in ("notes/scratch.txt", "notes/CLAUDE.md.txt", "notes/claude-notes.md", "notes/my.claude/x", "notes/AGENTS_old.md",
                     "notes/.claudeignore", "notes/sub/readme.md"):
             self.assertTrue(self.writes(w, r / rel), rel)

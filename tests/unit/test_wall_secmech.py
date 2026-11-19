@@ -16,7 +16,9 @@ from tests import canary, support
 from bwlib import claude_adapter, controlfiles, lessons, pin, policy, runner
 
 ROOT = support.ROOT
-NON_ADMIN = ("free", "research", "crm", "drafting", "room")
+# client-only security (handoff items 3 and 4, D-A): the control plane, the runtime code and the nested instruction files are held in a
+# client room only; the open profiles write the whole repo (tests/unit/test_client_only_walls.py proves they hold none of it)
+NON_ADMIN = ("room",)
 # what an unsandboxed verb imports or runs, or an owner checklist executes, or every session is told to read (B1)
 RUNTIME_CODE = ("tests", "spikes", "docs", "design", "CONTEXT.md")
 
@@ -50,11 +52,11 @@ class B1RuntimeCodeTests(WallCase):
             self.assertTrue(covered(w, self.c.root / "design" / "DESIGN.md"), name)
 
     def test_the_whole_design_folder_is_denied_not_only_the_standing_orders(self):
-        w = self.wall("free")
+        w = self.wall("room")
         self.assertIn(str(self.c.root / "design"), w.deny_write)
 
     def test_edit_rules_exist_for_the_same_paths(self):
-        rules = policy.permission_denies(self.wall("free"))
+        rules = policy.permission_denies(self.wall("room"))
         for rel in RUNTIME_CODE:
             self.assertIn("Edit(/%s)" % (self.c.root / rel), rules, rel)
 
@@ -216,11 +218,11 @@ class M5InstructionFileTests(WallCase):
         for bad in ("odd[1]", "odd*", "odd?"):
             e2 = policy.Env(**{**e.__dict__, "root": self.tmp / bad / "business-workspace"})
             with self.assertRaises(policy.PolicyError, msg=bad):
-                policy.generate(policy.load_profile(self.c.root, "free"), e2)
+                policy.generate(policy.load_profile(self.c.root, "room"), policy.Env(**{**e2.__dict__, "room": "rm_0001"}))
 
     def test_the_new_category_is_documented_for_w18(self):
         self.assertIn("instruction-glob", policy.CATEGORY_DOCS)
-        w = self.wall("free")
+        w = self.wall("room")
         for g in w.deny_write_globs:
             self.assertEqual(w.categories[g], "instruction-glob")
         self.assertEqual(policy.check_docs(ROOT), [])
@@ -281,13 +283,14 @@ class OneListTwoEmissionsTests(WallCase):
             self.assertTrue(want_runtime <= {p for p, _ in wd.paths}, name)
             self.assertEqual(wd.relative_globs, list(policy.EDIT_DENY_GLOBS), name)
             self.assertTrue(wd.globs, name)
-        wd, _, _, rules = self.parts("admin")
-        self.assertFalse(want_runtime & {p for p, _ in wd.paths})
-        self.assertEqual((wd.globs, wd.relative_globs), ([], []))
-        self.assertFalse([r for r in rules if r.startswith("Edit(**")])
+        for name in ("free", "research", "crm", "drafting", "admin"):             # client-only security: nothing of it outside a room
+            wd, _, _, rules = self.parts(name)
+            self.assertFalse(want_runtime & {p for p, _ in wd.paths}, name)
+            self.assertEqual((wd.globs, wd.relative_globs), ([], []), name)
+            self.assertFalse([r for r in rules if r.startswith("Edit(**")], name)
 
     def test_a_wall_built_by_hand_without_the_list_still_renders_its_globs_as_rules(self):
-        w = self.wall("free")
+        w = self.wall("room")
         w.write_protections = None
         rules = policy.permission_denies(w)
         for g in w.deny_write_globs:

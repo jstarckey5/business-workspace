@@ -22,8 +22,7 @@ class NotAllowlistedTests(support.TempCase):
     def test_generated_allow_rules_never_name_eng(self):
         root = self.tmp / "work space" / "business-workspace"
         pcs = [{"id": "pc_clients", "kind": "sealed-repo", "path": "pieces/clients", "repo": "bw-clients", "seal": True},
-               {"id": "pc_business", "kind": "open", "path": "pieces/business", "repo": "bw-business", "seal": False,
-                "b_prime": ["**"]}]
+               {"id": "pc_business", "kind": "open", "path": "pieces/business", "repo": "bw-business", "seal": False}]
         for name in PROFILES:
             prof = policy.load_profile(support.ROOT, name)
             env = policy.Env(root=root, home=self.tmp / "home dir", sealed=root / "pieces" / "clients",

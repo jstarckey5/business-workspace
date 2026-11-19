@@ -37,6 +37,9 @@ class PushWorld(support.TempCase):
         self.commit("seed")
         self.cfg = Path(self.env["BW_CONFIG_DIR"])
         self.cfg.mkdir(parents=True, exist_ok=True)
+        # client-only security (D-B): the leak scan runs in the clients repo only, so this clone stands for it; the scope tests
+        # (tests/integration/test_scan_scope.py) point `sealed_repo_path` elsewhere
+        self.tools_json(sealed_repo_path=str(self.repo))
         self.marker = self.tmp / "marker file"
         # every push that is meant to happen comes through bw-push, which sets this marker (the main-push tests need it)
         self.base_env = dict(self.env, BW_HOOK_MARKER=str(self.marker), BW_PUSH_VIA="bw-push")

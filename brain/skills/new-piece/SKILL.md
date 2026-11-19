@@ -19,7 +19,7 @@ Start only when the operator asks for it by name. You never create, split or ret
 2. Check the name: a short lower-case slug, not a client name or alias, not already in `registry/pieces.yaml`, not a folder under `pieces/`. If a client could be identified from it, say so and ask for another.
 3. Show the proposal as plain lines: the name, `open` or `sealed`, the purpose, the B' paths, and what will be created (a private repo under the registered owner, the registry entry, the map and impact entries, an ADR, the skeleton on a review branch `setup/skeleton`). Ask the operator to confirm or change it.
 4. Then give the operator the exact command to run in a terminal (a model session cannot run it):
-   `eng admin new-piece <name> --kind open|sealed --purpose "<one line>" [--b-prime GLOB]...`
+   `eng admin new-piece <name> --kind open|sealed --purpose "<one line>"`
    Tell them it asks for a typed phrase on the terminal, creates the repo private, checks its owner, visibility and collaborators afterwards, and runs `eng doctor`.
    Tell them what comes after: `eng brain skills --write` (the new piece's own `AGENTS.md`, `CLAUDE.md` and skills and the template-hash list), a review of the diff, a commit, then `eng repin`.
 5. To move a room into its own repo or to retire a piece, give `eng admin split-piece <rm_id>` or `eng admin retire-piece <pc_id>` the same way. Retiring never deletes anything on GitHub.

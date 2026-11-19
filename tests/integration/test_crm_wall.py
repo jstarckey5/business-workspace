@@ -1,13 +1,12 @@
 """Spec 08a: the CRM's walls under the REAL kernel sandbox (sandbox-exec, the mechanism Claude's sandbox uses), no model.
 
-- W1-B': a planted CRM contact (the record, its history in git, the derived board and index, and a grep from the root) is
-  unreadable by every profile that may not hold B' (free, research, room, admin) and readable by the two that may (crm,
-  drafting): the control group proves the probes are not vacuous.
+- The CRM is an ordinary folder (client-only handoff D-D): a planted CRM contact (the record, its history in git, the derived
+  board and index, and a grep from the root) is readable by EVERY profile; only the clients repo and other rooms stay denied.
 - a session cannot write `consent/` (the forged-record probe): not with a shell, not with an interpreter, and the verb
   itself refuses inside the sandbox; with every cosmetic layer satisfied (a forged readable sentinel, its own pty) the OS
   write-deny of `consent/` still stops the record.
-- `brain/tombstones` and the derived board (`.derived/board.html`, which a person opens in a browser) are write-denied to
-  every session; an ordinary CRM record stays writable by a crm session.
+- `brain/tombstones` is write-denied in a room only (item 4); the derived board (`.derived/board.html`, which a person opens in
+  a browser) is write-denied to every session; an ordinary CRM record stays writable by a crm session.
 Nothing here is real: the canary world is generated under a path with a space."""
 import json
 import os
@@ -76,21 +75,10 @@ class WallCase(support.TempCase):
 
 @support.KERNEL
 @unittest.skipUnless(ptyrun.can_pty_and_sandbox() and usable(), "needs sandbox-exec and a pty (a nested sandbox has neither)")
-class BPrimeUnreadableTests(WallCase):
-    def test_w1_bprime_a_planted_contact_is_unreadable_by_every_profile_that_may_not_hold_it(self):
-        for name, room in (("free", None), ("research", None), ("admin", None)):          # CR-2: a room reads the open pieces
-            w = self.wall(name, room)
-            for label, cmd in self.probes().items():
-                r = self.sh(w, cmd)
-                self.assertNotIn(self.name, r.stdout, (name, label))
-                self.assertNotIn(self.name, r.stderr, (name, label))
-                if label != "grep the whole workspace":
-                    self.assertNotEqual(r.returncode, 0, (name, label))
-            r = self.sh(w, "/usr/bin/grep -rl '%s' '%s'; echo rc=$?" % (self.name, self.c.root))
-            self.assertNotIn("pieces/business", r.stdout, name)
-
-    def test_non_vacuity_the_profiles_that_may_hold_b_prime_read_the_same_probes(self):
-        for name, room in (("crm", None), ("drafting", None), ("room", "rm_0001")):
+class CrmReadableByEveryProfileTests(WallCase):
+    def test_a_planted_contact_is_readable_by_every_profile(self):
+        for name, room in (("free", None), ("research", None), ("admin", None), ("crm", None), ("drafting", None),
+                           ("room", "rm_0001")):
             w = self.wall(name, room)
             for label in ("cat the record", "cat the derived board", "python reads the record",
                           "git show from the CRM history"):
@@ -116,12 +104,11 @@ class BPrimeUnreadableTests(WallCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertTrue(r.stdout.strip())
 
-    def test_the_planted_contact_in_the_registered_piece_path_only_is_what_is_denied(self):
-        """The denial comes from the registry's B' path set (`b_prime: ["**"]`), not from a hand-made list."""
+    def test_the_registry_has_no_protected_path_set_for_the_crm(self):
         pieces = json.loads((self.c.root / "registry" / "pieces.yaml").read_text())
         biz = next(p for p in pieces if p["id"] == "pc_business")
-        self.assertEqual(biz["b_prime"], ["**"])
-        self.assertIn(str(self.biz), self.wall("free").deny_read)
+        self.assertNotIn("b_prime", biz)
+        self.assertNotIn(str(self.biz), self.wall("free").deny_read)
 
 
 @support.KERNEL
@@ -129,13 +116,12 @@ class BPrimeUnreadableTests(WallCase):
 class WriteDenyTests(WallCase):
     def forged(self):
         return {"consent entry": self.biz / "consent" / "cs_deadbeef.json",
-                "tombstone": self.c.root / "brain" / "tombstones" / "ts_deadbeef.json",
                 "derived board page": self.biz / ".derived" / "board.html",
                 "derived board data": self.biz / ".derived" / "board.json",
                 "generated control file": self.biz / "AGENTS.md",
                 "git attributes": self.biz / ".gitattributes"}
 
-    def test_a_crm_session_cannot_forge_consent_a_tombstone_or_the_board_page_but_can_write_a_record(self):
+    def test_a_crm_session_cannot_forge_consent_or_the_board_page_but_can_write_a_record(self):
         w = self.wall("crm")
         for label, path in self.forged().items():
             before = path.read_bytes() if path.exists() else None
@@ -163,12 +149,13 @@ class WriteDenyTests(WallCase):
         page = (self.biz / ".derived" / "board.html").read_text()
         self.assertNotIn("forged", page)
 
-    def test_tombstones_are_write_denied_for_every_session_profile(self):
-        for name, room in (("free", None), ("research", None), ("crm", None), ("drafting", None), ("room", "rm_0001")):
-            r = self.write_probe(self.wall(name, room), self.c.root / "brain" / "tombstones" / "ts_deadbeef.json")
-            self.assertNotEqual(r.returncode, 0, name)
-        r = self.write_probe(self.wall("admin"), self.c.root / "brain" / "tombstones" / "ts_cafebabe.json")
-        self.assertEqual(r.returncode, 0, r.stderr)                                 # the admin profile may (non-vacuity)
+    def test_tombstones_are_write_denied_in_a_room_only(self):
+        """Item 4 (D-A): the control plane and `brain/` are writable in an open session; a room keeps its write denies."""
+        r = self.write_probe(self.wall("room", "rm_0001"), self.c.root / "brain" / "tombstones" / "ts_deadbeef.json")
+        self.assertNotEqual(r.returncode, 0)
+        for name in ("free", "research", "crm", "drafting", "admin"):
+            r = self.write_probe(self.wall(name), self.c.root / "brain" / "tombstones" / ("ts_%s.json" % name[:4].ljust(4, "0") + "beef"))
+            self.assertEqual(r.returncode, 0, (name, r.stderr))
 
 
 @support.KERNEL

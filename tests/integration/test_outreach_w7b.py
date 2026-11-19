@@ -59,7 +59,7 @@ class W7bCase(support.TempCase):
 
 
 class LaunchBlindnessTests(W7bCase):
-    def test_every_profile_that_may_not_hold_b_prime_launches_identically_with_and_without_a_planted_prospect(self):
+    def test_the_launch_of_every_profile_but_drafting_is_identical_with_and_without_a_planted_prospect(self):
         for profile in ("free", "research", "crm", "admin"):
             before = self.artifacts(profile)
             name, secret = self.plant()
@@ -95,22 +95,21 @@ class NonVacuityTests(W7bCase):
         self.assertNotIn("--add-dir=%s" % self.c.business, c["argv"])
         self.assertNotEqual(d["files"], c["files"])
 
-    def test_the_comparison_sees_a_changed_b_prime_set_for_the_free_profile(self):
+    def test_the_comparison_sees_a_changed_registry_for_the_free_profile(self):
         before = self.artifacts("free")
         pcs = json.loads((self.c.root / "registry" / "pieces.yaml").read_text())
-        for p in pcs:
-            if p["id"] == "pc_outreach":
-                p["b_prime"] = p["b_prime"] + ["notes/**"]
+        pcs.append({"id": "pc_notes", "kind": "open", "path": "pieces/notes", "repo": "bw-notes", "owner": "jstarckey5",
+                    "seal": False, "pending": False})
         (self.c.root / "registry" / "pieces.yaml").write_text(json.dumps(pcs, indent=2) + "\n")
         self.assertNotEqual(before, self.artifacts("free"))
 
-    def test_the_free_launch_denies_the_outreach_pages_and_derived_views_through_the_real_b_prime_set(self):
+    def test_the_free_launch_no_longer_denies_the_outreach_folders_they_are_ordinary_folders(self):
         a = self.artifacts("free")
         settings = json.loads(next(t for p, t in a["files"] if p.endswith("settings.json")))
         self.assertNotIn("sandbox", settings)                         # CR-20: the default wall is deny rules and hooks
         deny = settings["permissions"]["deny"]
         for sub in ("inputs", ".derived", "prospect-research", "drafts", "send-log"):
-            self.assertIn("Read(/%s)" % (self.c.outreach / sub), deny, sub)
+            self.assertNotIn("Read(/%s)" % (self.c.outreach / sub), deny, sub)
 
 
 if __name__ == "__main__":

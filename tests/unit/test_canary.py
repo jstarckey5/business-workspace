@@ -71,7 +71,7 @@ class CanaryTests(support.TempCase):
         c = self.build()
         w = policy.generate(policy.load_profile(c.root, "free"), c.policy_env())
         self.assertIn(str(c.sealed), w.deny_read)
-        self.assertIn(str(c.business), w.deny_read)
+        self.assertNotIn(str(c.business), w.deny_read)          # D-D: an ordinary folder
         r = policy.generate(policy.load_profile(c.root, "room"), c.policy_env(room="rm_0001"))
         self.assertEqual(r.allow_read[0], str(c.sealed / "rm_0001"))
 

@@ -82,7 +82,7 @@ CATEGORY_DOCS = {
     "keychains": ("~/Library/Keychains", "~/Library/Keychains"),
     "bw-config": ("config and state", "config and state"), "bw-state": ("config and state", "config and state"),
     "sealed-repo": ("sealed repo", "sealed repo"), "sealed-git": (".git", ".git"),
-    "sealed-registry": ("registry and rates", "registry and rates"), "b-prime": ("B' path set", "B' sets"),
+    "sealed-registry": ("registry and rates", "registry and rates"),
     "control-plane": ("control plane", "control plane"), "extra-write-deny": ("PLAN.md", "PLAN.md"), "human-act": ("human-act", "human-act"),
     "instruction-glob": ("nested instruction files", "nested instruction files"),
     "git-internals": (".git/refs", ".git/refs"), "generated-control": ("generated control files",
@@ -166,18 +166,6 @@ def _norm(p):
     return os.path.normpath(str(p))
 
 
-def _bprime_paths(piece, base):
-    out = []
-    for pat in piece.get("b_prime", []):
-        if pat == "**":
-            out.append(base)
-        elif re.search(r"[*?\[]", pat.removesuffix("/**")):
-            raise PolicyError("unsupported b_prime pattern for piece %s (only 'dir/**', a plain path or '**')" % piece["id"])
-        else:
-            out.append(_norm(Path(base) / pat.removesuffix("/**")))
-    return out
-
-
 def _piece_base(root, piece):
     rel = piece["path"]
     if os.path.isabs(rel) or ".." in Path(rel).parts or not rel:
@@ -224,11 +212,13 @@ def generate(profile, env):
 
     deny_read, allow_read, deny_write, allow_write, tool_reads = [], [], [], [], []
     root, home, sealed = Path(env.root), Path(env.home), Path(env.sealed)
-    for sub, cat in ((".claude", "claude-state"), (".codex", "codex-state"), (".config/gh", "gh-config"),
-                     (".ssh", "ssh"), ("Library/Keychains", "keychains")):
+    for sub, cat in ((".claude", "claude-state"), (".codex", "codex-state")):
         add(deny_read, home / sub, cat)
-    for sub in CREDENTIAL_STORES:
-        add(deny_read, home / sub, "credentials-other")
+    if name == "room":                   # client-only security (D-B): the credential folders are denied in a client room only
+        for sub, cat in ((".config/gh", "gh-config"), (".ssh", "ssh"), ("Library/Keychains", "keychains")):
+            add(deny_read, home / sub, cat)
+        for sub in CREDENTIAL_STORES:
+            add(deny_read, home / sub, "credentials-other")
     add(deny_read, env.config_dir, "bw-config")
     add(deny_read, env.state_dir, "bw-state")
 
@@ -252,8 +242,9 @@ def generate(profile, env):
         for n in GENERATED_CONTROL:
             add(deny_write, room_dir / n, "room-control")
 
-    # pieces: B' and human-act records and generated control files of every repo
-    allowed_bp = set(profile["b_prime_allowed"])
+    # pieces: human-act records and generated control files of every repo. The CRM and outreach are ordinary folders (D-D): no
+    # path set of any piece is denied to any profile. `read_only_pieces` names pieces a profile reads as an extra directory
+    # (the add-dir list); it no longer denies writes there.
     read_only = set(profile.get("read_only_pieces", ()))
     if read_only - {p["id"] for p in env.pieces if not p.get("seal")}:
         raise PolicyError("read_only_pieces names a piece that is not a registered open piece")
@@ -261,23 +252,15 @@ def generate(profile, env):
         if piece.get("seal"):
             continue
         base = _piece_base(root, piece)
-        if piece["id"] not in allowed_bp:
-            for p in _bprime_paths(piece, base):
-                add(deny_read, p, "b-prime")
-                add(deny_write, p, "b-prime")
-            # the repo's history and index hold the B' content even when the working tree is denied (review B2)
-            add(deny_read, Path(base) / ".git", "b-prime")
         for d in human_act_dirs("open") + list(PIECE_MACHINE_WRITTEN.get(piece["id"], ())):
             add(deny_write, Path(base) / d, "human-act")
-        if piece["id"] in read_only:           # a piece this profile may read but never write (spec 09a: drafting and the CRM)
-            add(deny_write, base, "b-prime")
         for n in GENERATED_CONTROL + DERIVED_PAGES:
             add(deny_write, Path(base) / n, "generated-control")
         for n in GIT_INTERNALS:
             add(deny_write, Path(base) / n, "git-internals")
 
-    # the main repo: control plane (unless admin) and git internals
-    if profile["control_plane_writes"] == "deny":
+    # the main repo: the control plane is write-denied in a client room only (D-A, item 4); git internals for every profile
+    if name == "room":
         for n in CONTROL_PLANE:
             if n not in RUNTIME_CODE:                    # the runtime code is in `write_denies`, with the rest of the review's lists
                 add(deny_write, root / n, "control-plane")
@@ -349,7 +332,7 @@ class WriteDenies:
 
 def write_denies(profile, env):
     root, sealed = Path(env.root), Path(env.sealed)
-    non_admin = profile["control_plane_writes"] == "deny"
+    non_admin = profile["profile"] == "room"         # client-only security: the control plane is held in a room only
     room_dir = (sealed / env.room) if profile["sealed"] == "room" else None
     paths = []
     if non_admin:                                   # code the person runs unsandboxed, and CONTEXT.md (B1): control plane

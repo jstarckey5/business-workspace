@@ -76,7 +76,7 @@ class UniverseTests(SeatbeltCase):
         self.assertEqual(self.sbx(w, room, ["/bin/cat", str(a_file)]).returncode, 0)
         self.assertNotEqual(self.sbx(w, room, ["/bin/cat", str(b_file)]).returncode, 0)
         self.assertNotEqual(self.sbx(w, free, ["/bin/cat", str(a_file)]).returncode, 0)
-        self.assertNotEqual(self.sbx(w, free, ["/bin/cat", str(w.crm / "contacts" / "ct_00000001.json")]).returncode, 0)
+        self.assertEqual(self.sbx(w, free, ["/bin/cat", str(w.crm / "contacts" / "ct_00000001.json")]).returncode, 0)   # D-D: the CRM is an ordinary folder
         self.assertEqual(self.sbx(w, free, ["/bin/cat", str(w.root / ".derived" / "ctx-free.json")]).returncode, 0)
 
     def test_a_room_sees_its_own_records_and_the_open_cards_and_nothing_of_another_room_or_the_crm(self):

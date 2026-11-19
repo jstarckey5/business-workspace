@@ -1,6 +1,6 @@
 {
   "profile": "free",
-  "description": "Free work at the workspace root: frictionless, web allowed; the sealed repo, B' and credentials are still denied by path rule (accident catchers, DESIGN 2.4). Open context (CR-23): no command allowlist, no command-name denies and no blocking hook; only a client room is held by rules.",
+  "description": "Free work at the workspace root: frictionless, web allowed; the sealed repo and the agent-state folders are denied by path rule (accident catchers, DESIGN 2.4); the CRM, outreach, credentials and the control plane are ordinary (D-A, D-B, D-D). Open context (CR-23): no command allowlist, no command-name denies and no blocking hook; only a client room is held by rules.",
   "started": "workspace root via `eng open --free`",
   "reads": [
     "main repo",
@@ -26,8 +26,7 @@
   "web": "yes",
   "connectors": "none",
   "sealed": "deny",
-  "b_prime_allowed": [],
-  "control_plane_writes": "deny",
+  "control_plane_writes": "allow",
   "bash_auto_allow": true,
   "env": {
     "telemetry": "off"

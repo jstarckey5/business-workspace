@@ -9,7 +9,7 @@ PIECES = [
     {"id": "pc_clients", "kind": "sealed-repo", "path": "pieces/clients", "repo": "bw-clients", "owner": "jstarckey5",
      "seal": True, "pending": False},
     {"id": "pc_business", "kind": "open", "path": "pieces/business", "repo": "bw-business", "owner": "jstarckey5",
-     "seal": False, "b_prime": ["**"], "pending": False},
+     "seal": False, "pending": False},
 ]
 
 

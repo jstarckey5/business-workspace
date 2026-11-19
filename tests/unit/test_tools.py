@@ -101,8 +101,7 @@ class PiecesTests(support.TempCase):
         self.assertEqual([p["id"] for p in d], ["pc_clients", "pc_business", "pc_outreach"])
         self.assertEqual(d[0]["kind"], "sealed-repo")
         self.assertTrue(d[0]["seal"])
-        self.assertNotIn("b_prime", d[0])
-        self.assertEqual(d[1]["b_prime"], ["**"])
+        self.assertTrue(all("b_prime" not in p for p in d))
         self.assertTrue(all(p["owner"] == "jstarckey5" and p["pending"] for p in d))
         self.assertEqual([p["repo"] for p in d], ["bw-clients", "bw-business", "bw-outreach"])
 

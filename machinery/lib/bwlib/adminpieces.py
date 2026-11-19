@@ -4,20 +4,17 @@ import sys
 from . import approve, newpiece, paths
 
 TASKS = ("new-piece", "split-piece", "retire-piece")
-USAGE = ("usage: eng admin new-piece <name> --kind open|sealed --purpose \"<one line>\" [--b-prime GLOB]...\n"
+USAGE = ("usage: eng admin new-piece <name> --kind open|sealed --purpose \"<one line>\"\n"
          "       eng admin split-piece <rm_id>\n       eng admin retire-piece <pc_id>")
 
 
 def parse_new(args):
-    name, opts, b = None, {}, []
+    name, opts = None, {}
     i = 0
     while i < len(args):
         a = args[i]
-        if a in ("--kind", "--purpose", "--b-prime") and i + 1 < len(args):
-            if a == "--b-prime":
-                b.append(args[i + 1])
-            else:
-                opts[a[2:]] = args[i + 1]
+        if a in ("--kind", "--purpose") and i + 1 < len(args):
+            opts[a[2:]] = args[i + 1]
             i += 2
         elif a.startswith("-") or name is not None:
             raise ValueError("unexpected argument %r" % a)
@@ -26,7 +23,7 @@ def parse_new(args):
             i += 1
     if not name or "kind" not in opts or "purpose" not in opts:
         raise ValueError("a name, --kind and --purpose are required")
-    return name, opts["kind"], opts["purpose"], b
+    return name, opts["kind"], opts["purpose"]
 
 
 def run(argv, deps=None, services=None):
@@ -39,8 +36,8 @@ def run(argv, deps=None, services=None):
     try:
         svc = services or newpiece.default_services(root, paths.config_dir(), paths.state_dir())
         if task == "new-piece":
-            name, kind, purpose, b = parse_new(rest)
-            r = newpiece.create(root, name, kind, svc, purpose, b)
+            name, kind, purpose = parse_new(rest)
+            r = newpiece.create(root, name, kind, svc, purpose)
             print("created %s (%s); skeleton pushed on branch setup/skeleton for review.\n"
                   "Next: ./machinery/bin/eng brain skills --write (the new piece's own AGENTS.md, CLAUDE.md, skills and the "
                   "template-hash list), review the diff, commit it, then ./machinery/bin/eng repin" % (r.piece["id"], r.piece["repo"]))

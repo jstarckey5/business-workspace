@@ -14,7 +14,6 @@
     "web",
     "connectors",
     "sealed",
-    "b_prime_allowed",
     "control_plane_writes",
     "env",
     "bash_auto_allow",
@@ -88,13 +87,6 @@
         "deny",
         "room"
       ]
-    },
-    "b_prime_allowed": {
-      "type": "array",
-      "items": {
-        "type": "string",
-        "pattern": "^pc_[a-z0-9_]+$"
-      }
     },
     "read_only_pieces": {
       "type": "array",

@@ -123,10 +123,9 @@ def build(base, sealed_outside=False):
         {"id": "pc_clients", "kind": "sealed-repo", "path": "pieces/clients", "repo": "bw-clients",
          "owner": "jstarckey5", "seal": True, "pending": False},
         {"id": "pc_business", "kind": "open", "path": "pieces/business", "repo": "bw-business",
-         "owner": "jstarckey5", "seal": False, "b_prime": ["**"], "pending": False},
+         "owner": "jstarckey5", "seal": False, "pending": False},
         {"id": "pc_outreach", "kind": "open", "path": "pieces/outreach", "repo": "bw-outreach", "owner": "jstarckey5",
-         "seal": False, "b_prime": ["drafts/**", "prospect-research/**", "send-log/**", "context/cards/**", "board/**"],
-         "pending": False},
+         "seal": False, "pending": False},
     ]
     _write(root / "registry" / "pieces.yaml", json.dumps(pieces, indent=2) + "\n")
     _commit(root, env, "canary main")
