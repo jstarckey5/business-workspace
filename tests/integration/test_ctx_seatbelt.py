@@ -98,8 +98,9 @@ class UniverseTests(SeatbeltCase):
         for profile, room, cwd in (("room", ctxfix.ROOM_A, w.room_a), ("free", None, w.root)):
             wall = self.wall(w, profile, room)
             seen = set()
-            # CR-2: a room's universe holds the CRM and outreach cards, so those ids resolve there; another room's never does
-            for gid in (("rq_00000077", "rq_beefbeef") if profile == "room" else guesses):
+            # CR-2 and group C: a room's and the free universe hold the CRM and outreach cards, so those ids resolve there;
+            # another room's never does
+            for gid in ("rq_00000077", "rq_beefbeef"):
                 r = self.ctx(w, wall, cwd, "fetch", gid)
                 self.assertEqual(r.returncode, 3, (profile, gid))
                 body = [json.loads(l) for l in r.stdout.split("\n") if l.startswith("{")]
@@ -107,7 +108,7 @@ class UniverseTests(SeatbeltCase):
                 self.assertNotIn(w.canary["b"], r.stdout)
             self.assertEqual(len(seen), 1, profile)
 
-    def test_a_free_session_never_gets_a_room_or_the_crm_even_standing_in_their_folders(self):
+    def test_a_free_session_gets_the_open_pieces_and_never_a_room_even_standing_in_their_folders(self):
         w = self.make("world")
         free = self.wall(w, "free")
         at_root = self.ctx(w, free, w.root, "plan", "--need", "type=requirement", "--need", "type=contact")
@@ -115,8 +116,10 @@ class UniverseTests(SeatbeltCase):
             r = self.ctx(w, free, cwd, "plan", "--need", "type=requirement", "--need", "type=contact")
             self.assertEqual(r.returncode, 0, (cwd, r.stderr))
             self.assertEqual(ctxfence.normalise(r.stdout), ctxfence.normalise(at_root.stdout), cwd)
-            for k in ("a", "b", "contact", "org", "claim"):
+            for k in ("a", "b"):
                 self.assertNotIn(w.canary[k], r.stdout)
+            for k in ("contact",):
+                self.assertIn(w.canary[k], r.stdout)                            # group C: the CRM is open work
 
     def test_a_crm_session_sees_the_crm_and_a_drafting_session_the_contact_and_consent_records_only(self):
         w = self.make("world")
@@ -147,16 +150,17 @@ class UniverseTests(SeatbeltCase):
 @support.KERNEL
 @unittest.skipUnless(usable(), "sandbox-exec cannot run here (nested sandbox)")
 class MetamorphicTests(SeatbeltCase):
-    """W7b: byte-identical output with and without a planted sealed room AND a planted CRM contact."""
+    """W7b: byte-identical output with and without a planted sealed room (and, for a profile that does not read the open pieces,
+    a planted CRM contact; handoff group C, D-E: the CRM and outreach are open work, so `free` reads them like a room does)."""
 
     def worlds(self, contact_in_both=False):
-        """`contact_in_both`: a room reads the CRM (CR-2), so for a room the planted contact is part of BOTH worlds and only
-        another room is planted."""
+        """`contact_in_both`: a room reads the CRM (CR-2) and so does `free` (group C), so for them the planted contact is part
+        of BOTH worlds and only another room is planted."""
         return (self.make("plain", room_b=False, contact=contact_in_both),
                 self.make("loaded", room_b=True, contact=True))
 
     def same(self, profile, room, cwd_of, args):
-        plain, loaded = self.worlds(contact_in_both=profile == "room")
+        plain, loaded = self.worlds(contact_in_both=profile in ("room", "free"))
         a = self.ctx(plain, self.wall(plain, profile, room), cwd_of(plain), *args)
         b = self.ctx(loaded, self.wall(loaded, profile, room), cwd_of(loaded), *args)
         self.assertEqual((a.returncode, a.stderr), (b.returncode, b.stderr))

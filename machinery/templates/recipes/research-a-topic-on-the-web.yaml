@@ -1,0 +1,14 @@
+{
+  "id": "research-a-topic-on-the-web",
+  "piece": "pc_brain",
+  "task_class": "research-web",
+  "time_class": "deep",
+  "triggers": ["research", "web", "internet", "sources", "literature"],
+  "needs": [
+    {"need": "Sourced claims already on file about the topic (flag if none)", "type": "claim", "tags": [], "required": true},
+    {"need": "Facts already on file (flag any that have expired)", "type": "fact", "tags": [], "required": false},
+    {"need": "Symptom notes from earlier failures on the topic (flag if none)", "type": "memory-note", "tags": [], "required": false},
+    {"need": "The best-case-for-the-other-side lens (flag if missing)", "type": "lens", "tags": ["best-case-for-the-other-side"], "required": false},
+    {"need": "The first-principles lens (flag if missing)", "type": "lens", "tags": ["first-principles"], "required": false}
+  ]
+}

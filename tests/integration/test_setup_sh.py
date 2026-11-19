@@ -151,6 +151,63 @@ class HappyPathTests(SetupCase):
         self.assertEqual([p["id"] for p in pieces], ["pc_clients", "pc_business", "pc_outreach"])
         self.assertTrue(all(p["pending"] for p in pieces))
 
+    def test_installs_ctx_and_the_context_shop_for_a_plain_tab(self):
+        """Handoff group C item 7 (CR-22): one `./setup.sh` leaves `ctx` runnable, the open index built, and a generated project
+        settings file whose hook gives a PLAIN tab (no launcher) a context-shop basket. Nothing is written to a real home."""
+        r = self.setup("--yes", "--no-clone")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        ctx = self.root / "machinery" / "bin" / "ctx"
+        self.assertTrue(ctx.is_file() and ctx.stat().st_mode & 0o111)
+        idx = self.root / ".derived" / "ctx-free.json"
+        self.assertTrue(idx.is_file(), r.stdout)
+        out = support.run([ctx, "plan", "--need", "type=lens"], cwd=self.root, env=dict(self.env, PATH=""))
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn("BEGIN-FENCE-", out.stdout)
+        settings = self.root / ".claude" / "settings.json"
+        data = json.loads(settings.read_text())
+        self.assertEqual(set(data), {"hooks"})
+        cmd = data["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"]
+        self.assertIn(support.PYTHON, cmd)
+        self.assertIn(str(self.root / "machinery" / "hooks" / "prompt_ctx.py"), cmd)
+        ev = {"hook_event_name": "UserPromptSubmit", "session_id": "plain-1", "cwd": str(self.root), "permission_mode": "default",
+              "prompt": "who are our competitors?"}
+        run = lambda prompt: support.run(["/bin/sh", "-c", cmd], cwd=self.root, env=dict(self.env, PATH="/usr/bin:/bin"),   # noqa: E731
+                                         input=json.dumps(dict(ev, prompt=prompt)))
+        hit = run("who are our competitors?")
+        self.assertEqual(hit.returncode, 0, hit.stderr)
+        self.assertIn("BEGIN-FENCE-", json.loads(hit.stdout)["hookSpecificOutput"]["additionalContext"])
+        self.assertEqual(run("what is the capital of France?").stdout, "")
+        # no launcher record exists, and the hook wrote nothing into the state directory
+        self.assertFalse((self.state / "sessions").exists())
+        self.assertFalse((self.state / "hooks").exists())
+        self.assertIn("context shop", r.stdout)
+
+    def test_the_shop_install_is_idempotent_and_never_replaces_a_file_it_did_not_write(self):
+        self.assertEqual(self.setup("--yes", "--no-clone").returncode, 0)
+        settings = self.root / ".claude" / "settings.json"
+        before = (settings.read_bytes(), settings.stat().st_mtime_ns)
+        r = self.setup("--yes", "--no-clone")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual((settings.read_bytes(), settings.stat().st_mtime_ns), before)
+        settings.write_text('{"permissions": {"allow": ["Bash(ls:*)"]}}\n')
+        r = self.setup("--yes", "--no-clone")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)                     # a foreign file is a note, never a failure
+        self.assertEqual(json.loads(settings.read_text()), {"permissions": {"allow": ["Bash(ls:*)"]}})
+        self.assertIn("kept", r.stdout)
+
+    def test_a_cloned_open_piece_gets_the_shop_too_and_the_sealed_repo_never_does(self):
+        for name in ("bw-clients", "bw-business", "bw-outreach"):
+            self.make_remote(name)
+        r = self.setup("--yes", "--remote-base", str(self.remote_base))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        want = (self.root / ".claude" / "settings.json").read_text()
+        self.assertEqual((self.root / "pieces" / "business" / ".claude" / "settings.json").read_text(), want)
+        self.assertEqual((self.root / "pieces" / "outreach" / ".claude" / "settings.json").read_text(), want)
+        self.assertFalse((self.root / "pieces" / "clients" / ".claude").exists())
+        # the piece's own git never sees the generated file
+        st = support.git(self.root / "pieces" / "business", "status", "--porcelain", env=self.env).stdout
+        self.assertNotIn(".claude", st)
+
     def test_existing_broad_directories_are_tightened_to_700(self):
         self.cfg.mkdir(parents=True)
         self.state.mkdir(parents=True)

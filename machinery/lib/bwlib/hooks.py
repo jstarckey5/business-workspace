@@ -17,6 +17,11 @@ Spec 05a extends this, additively: UserPromptSubmit may also add a fenced first-
 `additionalContext` (bwlib/ctxhook.py; silent for a request that is not about the workspace, and a crash in the basket
 code is logged while the warning above still goes out). It adds no decision of any kind. (The `SessionStart` epoch hook and
 the ledger were removed in handoff WP4: no dedupe, no epoch.)
+The PLAIN-tab hook (handoff group C, D-E; `run_plain`, `machinery/hooks/prompt_ctx.py`, installed by the generated PROJECT settings
+file, `bwlib/projectsettings.py`): the same `UserPromptSubmit` event for a session nobody launched. It adds ONLY the shop's basket
+(no identifier warning, no permission-mode warning: outside a client room neither applies), takes its universe from the working
+folder (bwlib/ctxhook.plain_context), is silent for a launched session (the launcher's own hook serves it) and for a room or the
+sealed repo, and fails open on everything (log and continue, exit 0, no output). Its marker is `ContextShop fired`.
 Marker: when BW_HOOK_MARKER names a file, each hook appends "<event> fired" to it (what `eng doctor` proves the hook
 with). The marker changes nothing else.
 """
@@ -242,6 +247,51 @@ def run(event_name, stdin_text, *, state_dir=None, names_fn=None, problems_fn=No
         return 0, (json.dumps(out) + "\n") if out else ""
     except BaseException:
         return 0, ""
+
+
+PLAIN_EVENT = "ContextShop"
+
+
+def _plain_context(event, state):
+    from . import ctxhook, paths
+    return ctxhook.plain_context(event, state, paths.tool_root())
+
+
+def run_plain(stdin_text, *, state_dir=None, environ=None, context_fn=None):
+    """The whole of the plain-tab hook: returns (exit code, text to print). NEVER raises and NEVER returns 2; a crash is logged
+    (type name only) and the prompt goes on untouched."""
+    from . import paths
+    try:
+        mark(PLAIN_EVENT, environ)
+        state = state_dir if state_dir is not None else paths.state_dir()
+        try:
+            event = json.loads(stdin_text) if stdin_text and stdin_text.strip() else {}
+            if not isinstance(event, dict):
+                raise ValueError("event is not an object")
+            out = _with_context(None, event, state, context_fn or _plain_context)
+        except BaseException as e:
+            _append(state, "errors.jsonl", {"event": PLAIN_EVENT, "at": clock.now_iso(), "error": type(e).__name__})
+            return 0, ""
+        return 0, (json.dumps(out) + "\n") if out else ""
+    except BaseException:
+        return 0, ""
+
+
+def main_plain(stdin=None, stdout=None):
+    stdin = stdin if stdin is not None else sys.stdin
+    stdout = stdout if stdout is not None else sys.stdout
+    try:
+        text = stdin.read()
+    except BaseException:
+        text = ""
+    code, out = run_plain(text)
+    try:
+        if out:
+            stdout.write(out)
+            stdout.flush()
+    except BaseException:
+        pass
+    return code
 
 
 def main(event_name, stdin=None, stdout=None):
