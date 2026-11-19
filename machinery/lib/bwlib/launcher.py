@@ -36,10 +36,10 @@ from . import ctxindex
 
 EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_LAUNCH, EXIT_NO_TTY = 0, 1, 2, 3, 4
 GIT_FALLBACK = "/usr/bin/git"
-ROOM_PHASES = ("frame", "options", "price", "package", "retro")
-LATER_PHASES = {"attack": "05b (the reviewer panel, deferred)"}
-# the step the default route reaches once G3 and G5 pass, which is not built yet (spec 07c); asking for it by name still opens it
-DEFAULT_UNBUILT = {"package": "07c (the short proposal both developers sign)"}
+ROOM_PHASES = ("frame", "options", "price", "package", "attack", "implement", "retro")
+LATER_PHASES = {}
+# the step the default route reaches once both developers have signed the package (G8), which is not built (spec 07f, deferred)
+DEFAULT_UNBUILT = {"implement": "07f (Implement, deferred: a markdown playbook after one real client)"}
 # CR-9: research and options are ONE step, opened as `options`; `research` stays a name for its first half
 PHASE_ALIASES = {"research": "options"}
 PIECE_NAMES = {"business": ("pc_business", "crm"), "outreach": ("pc_outreach", "drafting")}
@@ -493,10 +493,18 @@ def _phase_for(explicit, facts, warn=None):
             warn("G0 (setup) has not passed: %s. Next: fix the room's registry entry in the sealed repo (registry/rooms; the "
                  "field is named above), then run eng open again" % gate["G0"]["note"])
         if phase in DEFAULT_UNBUILT:
-            raise UsageError("the frame, the options and the price all pass their gates, so the next phase is %s, which is built "
-                             "in spec %s. Next: eng open <alias> options to keep working on the options, or eng open <alias> "
-                             "price on the prices" % (phase, DEFAULT_UNBUILT[phase]))
+            raise UsageError("the room is build-ready (both developers signed the package), so the next phase is %s, which is built "
+                             "in spec %s. Next: eng status, or eng open <alias> package to change the proposal" % (phase, DEFAULT_UNBUILT[phase]))
         return phase
+    if explicit == "implement":
+        # IV-N5 (T33): no build starts before BOTH developers signed the same package. This is a refusal, not a warning (CR-10: the
+        # start of Implement is one of the three things a gate may block).
+        g8 = gate.get("G8")
+        if g8 is None or g8["state"] != "PASS":
+            raise Refusal("Implement does not start before both developers have signed the package (G8: %s). Next: eng open <alias> "
+                          "package, then each developer runs eng approve --pack package" % (g8["note"] if g8 else "no result"))
+        raise UsageError("both developers have signed, so the room is build-ready; Implement is built in spec %s. Next: eng status"
+                         % DEFAULT_UNBUILT["implement"])
     for g in roomgates.phase_needs(explicit):
         if states.get(g) != "PASS":
             warn("%s has not passed before the %s phase: %s. Next: eng open <alias> frame, finish that gate, then open %s "

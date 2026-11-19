@@ -74,6 +74,17 @@ def make(typ, n=1, **kw):
         "recommendation": {"revision": 1, "option": rid("option", 1), "criteria_revision": 0, "depends_on": []},
         "pricing": {"task_class": "integration", "hours": {"low": 8, "likely": 14, "bad_day": 26}, "quarter": "2026-Q4"},
         "fetch-allowlist": {"domains": ["vendor.invalid"], "provenance": _prov("eng approve --domains")},
+        # spec 07c
+        "package": {"revision": 1, "recommendation": rid("recommendation", 1), "recommendation_revision": 1,
+                    "built_from": {"requirements_digest": "sha256:" + "0" * 64, "options_digest": "sha256:" + "0" * 64,
+                                   "cost_digest": "sha256:" + "0" * 64},
+                    "summary": "A short plain summary.",
+                    "facts": [{"text": "The vendor publishes a flat monthly price.", "refs": [rid("source-claim", 1)]}],
+                    "judgements": [{"text": "We think this fits what you described."}]},
+        "internal-call": {"topic": "Which option do we recommend", "needed_by": "2099-01-01", "blocks_build": False,
+                          "positions": [{"person": "jacob", "stance": "for", "reason": "it is the cheapest"}]},
+        "sent": {"kind": "client-message", "message": rid("message", 1), "date": "2026-12-04",
+                 "inputs_digest": "sha256:" + "0" * 64, "provenance": _prov("eng approve --sent")},
     }[typ]
     d = {"id": i, "created": "2026-11-01"}
     d.update(base)
