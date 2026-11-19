@@ -63,6 +63,14 @@ class GenerateTests(unittest.TestCase):
         for phrase in ("as of", "overdue", "behind", "unpushed"):
             self.assertNotIn(phrase, text.lower())
 
+    def test_it_frames_the_repo_as_the_whole_business_with_client_rooms_as_the_sealed_case(self):
+        text = contextmd.generate(PIECES)
+        self.assertIn("This repo is the whole business.", text)
+        self.assertIn("open working context with no wall", text)
+        self.assertIn("Client rooms (`pieces/clients/<room>`) are the one special, sealed case", text)
+        self.assertIn("Context shopping (`ctx`) is for every tab", text)
+        self.assertNotIn("the sealed repo, personal data and credentials are unreadable", text)
+
     def test_it_says_it_is_generated(self):
         self.assertIn("generated", contextmd.generate(PIECES).splitlines()[0].lower())
 
