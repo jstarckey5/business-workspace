@@ -18,7 +18,7 @@
 05b, 07e (PDF renderer, handover guide), 07f Implement, 07g Support loop, 08b, 09b, 10, the command bridge binary, `eng admin relay-pricing`, `archive`, `migrate`, `adopt`, `storage: sibling-repo`, away delegation, WP7 (fewer profiles).
 
 ## Known failing or unverified
-- The combined run on the merged tree is recorded in `docs/final-report.md` (line `COMBINED RUN`); filled on 2026-11-18: unit 3952, integration 549, slow 74, all green. Earlier per-PR runs were green on their own trees.
+- The combined run on the merged tree is recorded in `docs/final-report.md` (line `COMBINED RUN`); re-run on 2026-11-18 night at 5bf4f63 (after the no-terminal change): unit 3960, integration 544, slow 74, all green. Earlier per-PR runs were green on their own trees.
 - In the owner's main checkout one audit test may fail until `eng brain skills --write` is run in each piece (the real `pieces/outreach` clone holds a stale generated `AGENTS.md`); this is an owner step, not a bug.
 - Three known test gaps: `T7` client-name scan (a stub), `T20` `raw_policy` not enforced, `W24` bridge allowlist untested (`specs/TESTS.md`).
 - Not run: the final cold review round (spec 12), the week-one guide update, a release tag. `docs/checklists/12.md` and `docs/reviews/round-4-brief.md` predate the client-only-security work: refresh them first.
@@ -31,7 +31,7 @@
 3. `./machinery/bin/eng admin room-baseline` per room (and `--to <room folder>` for the room `AGENTS.md`), commit, `eng close`.
 4. `./setup.sh --no-clone`, then `./machinery/bin/eng doctor` (writes `machinery/bin/ctx`, the plain-tab hook and the open index).
 5. Checklists, in this order: 01c, 01b, 04b, 05a, 07a, 07b (item 9 is the stop rule: one real client pack), 07c, 08a, 09a, 11, 12, OWNER-TODO-WP6, 07d (counsel, subprocessors, backup, week-one guide), CR-6 last. Write `rates.yaml` in the sealed repo for 07b first.
-6. The first real `eng approve` flows at a terminal: `--consent`, `--domains`, `--pack package` (both developers), `--sent`.
+6. The first real `eng approve` flows (an agent can run them on your say-so; no terminal needed since 2026-11-18): `--consent`, `--domains`, `--pack package` (both developers), `--sent`.
 7. The real-data gate: the last line of `docs/checklists/07d.md` written into `docs/decisions.md`; only then `eng doctor --install-wall`. Send the vendor questions in `docs/external-questions.md`. Decide O-3 (scripted headless use) before running `eng admin verify-claims` or `eng admin attack`.
 8. Optional: remove `expected_collaborators` from `~/.config/business-workspace/tools.json` (ignored now).
 
@@ -41,7 +41,7 @@
 - Pre-commit in a worktree needs `BW_CONFIG_DIR` set to a throwaway tools file (e.g. `/private/tmp/bw-07b-cfg`); regenerate skills only under an EMPTY `BW_CONFIG_DIR`, never against the real sealed checkout.
 
 ## How to resume
-1. Read this file, then `docs/final-report.md`. 2. In a terminal run `./machinery/bin/eng status` and `eng doctor`. 3. Work the owner steps above. 4. To build something deferred, pick its row in `specs/later.md`, confirm its trigger happened, write its tests first (`specs/TESTS.md` ids), one branch and one PR, tests through the limiter, merge when green. 5. To finish spec 12, run the cold review from `docs/reviews/` on the merged tree after refreshing the briefs, then update `design/DESIGN.md`, `docs/honest-limits.md` and the status block.
+1. Read this file, then `docs/final-report.md`. 2. Run `./machinery/bin/eng status` and `eng doctor` (any session; no terminal lock). 3. Work the owner steps above. 4. To build something deferred, pick its row in `specs/later.md`, confirm its trigger happened, write its tests first (`specs/TESTS.md` ids), one branch and one PR, tests through the limiter, merge when green. 5. To finish spec 12, run the cold review from `docs/reviews/` on the merged tree after refreshing the briefs, then update `design/DESIGN.md`, `docs/honest-limits.md` and the status block.
 
 ## History
 Earlier pause and resume notes (the first and second pause, the merge procedure, the incidents) are in git history of this file (`git log -p docs/progress.md`) and in `docs/decisions.md` sections 6 to 10. Incidents worth knowing: a merged branch deleted with a plain `git push --delete` once (decisions 7); a wall-fix agent wrote two generated files into the real sealed checkout and removed exactly those (checked clean 2026-11-18). Nothing was run against a real client, contact, mailbox or credential folder; no mail or message was sent; no collaborator was added or changed.
