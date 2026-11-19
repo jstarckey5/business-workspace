@@ -98,7 +98,8 @@ class OpenPolicyDataTests(OpenCase):
 
     def test_the_room_profile_keeps_its_commands_and_its_denied_names(self):
         d = policy.load_profile(self.c.root, "room")
-        self.assertEqual(d["commands"], ["ctx", "engctl new-id", "engctl validate", "engctl digest", "engctl quote-hash"])
+        for c in ("ctx", "engctl new-id", "engctl validate", "engctl digest", "engctl quote-hash"):     # other changes may add verbs, never drop these
+            self.assertIn(c, d["commands"], c)
         for n in ("cat", "grep", "sed", "head", "tail", "ls", "git", "gh", "gh auth", "ssh", "claude", "codex", "osascript"):
             self.assertIn(n, d["deny_commands"], n)
         self.assertIs(d["bash_auto_allow"], False)
