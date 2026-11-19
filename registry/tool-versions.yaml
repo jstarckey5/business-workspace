@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "note": "The tested range of each tool (JSON in a .yaml file). Claude Code 2.1.287 is the build every [V] fact in design/DESIGN.md was tested on; Codex 0.169.0 is the build of the adapter (bwlib/codex_adapter.py VERIFIED_BUILD); Python 3.13 is the interpreter the machinery runs on. No range is claimed for git, gh and jq (setup.sh records their path and sha256 and doctor warns when the file changes). To widen a range follow docs/runbooks/update-tools.md; the other operator approves the change.",
+  "tools": {
+    "python": {"min": "3.13.0", "max": "3.13.99"},
+    "claude": {"min": "2.1.287", "max": "2.1.287"},
+    "codex": {"min": "0.169.0", "max": "0.169.0"}
+  }
+}

@@ -79,10 +79,10 @@ class RefusalTests(GateMixin, Case):
     def test_the_room_launches_once_the_probes_pass_and_any_failure_closes_it_again(self):
         self.repin()
         self.open_gate()
-        p = self.plan(profile="room", room="rm_0001")
+        p = self.plan(profile="room", room="rm_0001", phase="retro")       # frame needs engctl: refused for Codex (tests/unit/test_wp6_review.py)
         self.assertEqual((p.agent, p.cwd, p.room), ("codex", self.c.sealed / "rm_0001", "rm_0001"))
         self.open_gate(**{"fs-other-rooms": agentprobes.FAIL})
-        self.assertIn("open-pieces-only", self.refused(profile="room", room="rm_0001"))
+        self.assertIn("open-pieces-only", self.refused(profile="room", room="rm_0001", phase="retro"))
 
     def test_a_planted_agents_json_that_says_room_ok_does_not_unlock_a_room_for_codex(self):
         """The verdict is recomputed from probe rows that match the current inputs: a planted verdict proves nothing."""

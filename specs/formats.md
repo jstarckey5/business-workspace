@@ -184,4 +184,89 @@ hours: {low: 8, likely: 14, bad_day: 26}
 actual_hours: 17              # from the retro, optional
 quarter: 2026-Q4
 ```
+**Options and price records, as built in spec 07b** (room records under `records/`; every id is `<prefix>_<8 hex>`; the class of a claim, every digest and every total are DERIVED by scripts and are never fields):
+```yaml
+# source-claim (sc_, records/claims/; a room's claim, separate from the prospect `claim` of 09a because one record type has one directory)
+id: sc_3a91c0de
+created: 2026-11-20
+statement: "The vendor charges 20 a month per team"
+source_type: opened-page      # opened-page | vendor-statement | second-hand | recall   (class A | B | C | D, derived)
+source_url: "https://vendor.invalid/pricing"     # opened-page and vendor-statement; https only
+quote: "Plans start at 20 a month per team"      # verbatim, at most 60 words; for class A at least 3 words and 12 characters
+retrieved: 2026-11-20
+snapshot: in_7b20ce41         # the filed page (an intake record of kind snapshot); class A needs it, a match and a current verifier verdict
+# option (op_, records/options/)
+id: op_51d4a2f9
+created: 2026-11-20
+label: "Use ready-made tools only"               # plain words a client reads: no id, no jargon, no typed figure
+summary: "A hosted tool configured for the export."
+kind: zero-custom-code        # status-quo | delete-the-step | zero-custom-code | off-the-shelf | custom-build | hybrid
+settings: {"who runs it": "we do", "where it lives": "a hosted tool"}   # equals one kept combination of options/dialbox.yaml
+built_from: {requirements_digest: "sha256:..."}  # CR-7: `engctl digest requirements`
+claims: [sc_3a91c0de]
+linchpins: [{what: "it costs about 20 a month", supports: [sc_3a91c0de]}]   # needs at least one class A claim among the supports
+exclusion: {basis: fact, reason: "It cannot export the file we need.", claim: sc_3a91c0de}   # optional; basis fact | preference (a preference needs `eng approve --attest G3`)
+# cost-line (cx_, records/cost-lines/); six lines per kept option: build-hours, client-time, licences, upkeep, exit, reserve
+id: cx_08c6e31a
+created: 2026-11-20
+option: op_51d4a2f9
+line: build-hours
+payee: us                     # us | vendor | client | third-party
+unit: hours                   # hours | currency-once | currency-per-month (build-hours and client-time are hours)
+low: 8
+likely: 14
+bad_day: 26                   # low <= likely <= bad_day
+rate: 50                      # build-hours only; inside rates.yaml's band when rate_source is rates:rate_band
+rate_source: "rates:rate_band"   # or the id of a claim (a vendor rate)
+kind: estimate                # claim | estimate; a claim names `claim` and `as_of` (not older than 30 days); an estimate names `reference_class`
+reference_class: integration  # a task class, or none
+priced_against: {option_digest: "sha256:..."}    # `engctl digest option <id>`: a changed option makes the line STALE
+income_kind: referral         # optional: money from a vendor to us; needs `eng approve --attest G5`
+# criteria (cr_, records/criteria/): revision 0 exists before any cost line
+id: cr_6e0a19b3
+created: 2026-11-20
+revision: 0
+criteria: [{name: cost, weight: 3}, {name: effort, weight: 2}]
+# recommendation stub (rc_, records/recommendations/); the package of 07c builds on it
+id: rc_2f7d5a60
+created: 2026-11-20
+revision: 1
+option: op_51d4a2f9
+criteria_revision: 0
+depends_on: [sc_3a91c0de, cx_08c6e31a]
+declared_lenses: [can-we-undo-it]                # the price playbook's reasoning output (T26), an obligation a person samples
+lens_answers: [{lens: can-we-undo-it, answer: "yes, in a day"}]
+falsification: [{claim_id: cx_08c6e31a, attempt: "looked for a cheaper rate", result: "none found"}]
+# fetch-allowlist (fa_, records/allowlists/; HUMAN-ACT, written only by `eng approve --domains`; the newest is in force)
+id: fa_90b1c7e2
+created: 2026-11-20
+domains: ["vendor.invalid"]   # each covers its subdomains; never a public suffix, an address or a path
+provenance: {verb: "eng approve --domains", person: jacob, at: "2026-11-20T09:00:00Z"}
+# a snapshot is an intake record (inputs/provenance/in_*.json) with kind snapshot
+id: in_7b20ce41
+created: 2026-11-20
+kind: snapshot
+source_url: "https://vendor.invalid/pricing"
+retrieved: 2026-11-20
+captured: script              # script (`engctl snapshot`) | human (`eng intake --snapshot`, terminal-only)
+# the verifier's stored verdict is a run record (HUMAN-ACT, verb runner) for gate G3V, one per source page
+id: rn_44c0aa17
+created: 2026-11-20
+gate: G3V
+subject: in_7b20ce41
+inputs_digest: "sha256:..."   # the page's hash and every (claim, quote, statement) on it: a change makes the verdict STALE
+result: pass                  # pass only when every claim on the page is supported
+verdicts: [{claim: sc_3a91c0de, supports: true}]
+```
+```yaml
+# options/dialbox.yaml (JSON in a .yaml file; a YAML tag or a duplicate key is refused)
+dimensions: [{name: "who runs it", settings: ["we do", "the client"]}, {name: "product", settings: ["none", "ToolX"], brand: true}]   # brand dimensions never count toward distance
+inconsistent: [[{dimension: "who runs it", setting: "the client"}, {dimension: "product", setting: "ToolX"}]]
+kept: [{"who runs it": "we do", "product": "none"}]      # every dimension one setting; each option equals one
+context_needs: [{dimension: "who runs it", setting: "we do", need: "the vendor price page", type: source-claim}]   # DATA ONLY (a type or tags)
+declared_lenses: [first-principles]
+lens_answers: [{lens: first-principles, answer: "..."}]
+falsification: [{claim_id: op_51d4a2f9, attempt: "...", result: "..."}]
+```
+Two options differ only if they differ on three or more non-brand dimensions. `pricing/pr_*.json` entries (the anonymous history of the format above) hold hours in quarter hours.
 **Support item and retainer** (07g, CR-15): see `specs/07g-support-loop.md`; **delivery pointer** (07f, CR-14): see `specs/07f-implement.md`.

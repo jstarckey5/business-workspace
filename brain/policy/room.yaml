@@ -31,7 +31,10 @@
     "engctl new-id",
     "engctl validate",
     "engctl digest",
-    "engctl quote-hash"
+    "engctl quote-hash",
+    "engctl snapshot",
+    "engctl rates",
+    "engctl reference"
   ],
   "deny_commands": [
     "cat",

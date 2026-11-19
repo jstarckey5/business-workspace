@@ -374,7 +374,7 @@ class OneStepFrameTests(GateCase):
     """CR-8 and CR-3: capture and frame are ONE step with ONE gate; the old G1 and its attestation do not exist."""
 
     def test_the_room_has_g0_g2_and_the_playback_gate_and_no_g1(self):
-        self.assertEqual(sorted(self.states()), ["G0", "G2", "G2P"])
+        self.assertEqual(sorted(self.states()), ["G0", "G2", "G2P", "G3", "G5", "G5P"])   # 07b adds G3, G5, G5P
 
     def test_no_attestation_is_needed_or_possible_for_the_frame_gate(self):
         self.good_capture()
@@ -658,8 +658,9 @@ class DefaultPhaseTests(unittest.TestCase):
     """CR-10 and CR-7: routing is by warnings, never a refusal. An unpassed gate (G0 too) still opens the frame step and says why;
     information that arrived after the frame means the frame step first."""
 
-    def phase(self, g0="PASS", g2="PASS", new_inputs=0, frame_stale=False):
-        return roomgates.default_phase({"G0": g0, "G2": g2}, {"new_inputs": new_inputs, "frame_stale": frame_stale})
+    def phase(self, g0="PASS", g2="PASS", new_inputs=0, frame_stale=False, g3="PASS", g5="PASS"):
+        return roomgates.default_phase({"G0": g0, "G2": g2, "G3": g3, "G5": g5},
+                                       {"new_inputs": new_inputs, "frame_stale": frame_stale})
 
     def test_g0_failing_warns_and_still_opens_the_frame_step(self):
         phase, reason = self.phase(g0="FAIL", g2="FAIL")
@@ -669,8 +670,11 @@ class DefaultPhaseTests(unittest.TestCase):
     def test_g2_unpassed_means_frame(self):
         self.assertEqual(self.phase(g2="FAIL")[0], "frame")
 
-    def test_all_passed_means_the_next_phase_which_is_research(self):
-        self.assertEqual(self.phase()[0], "research")
+    def test_g2_passed_means_options_then_price_then_package(self):
+        """07b (CR-9): research and options are one step, opened as `options`; then price; then the package (07c)."""
+        self.assertEqual(self.phase(g3="FAIL", g5="FAIL")[0], "options")
+        self.assertEqual(self.phase(g5="FAIL")[0], "price")
+        self.assertEqual(self.phase()[0], "package")
 
     def test_a_new_input_after_the_frame_offers_the_frame_step_first_even_when_g2_passes(self):
         phase, why = self.phase(new_inputs=2)
@@ -689,13 +693,13 @@ class DefaultPhaseTests(unittest.TestCase):
     def test_the_gates_a_phase_is_expected_to_have_passed(self):
         self.assertEqual(roomgates.phase_needs("frame"), ["G0"])
         self.assertEqual(roomgates.phase_needs("options"), ["G0", "G2"])
-        self.assertEqual(roomgates.phase_needs("price"), ["G0", "G2"])
+        self.assertEqual(roomgates.phase_needs("price"), ["G0", "G2", "G3"])
 
 
 class StatusIntegrationTests(GateCase):
     def test_the_room_board_and_status_show_the_real_gates_not_the_examples(self):
         f = status.collect(self.room, people=PEOPLE)
-        self.assertEqual([g["id"] for g in f["gates"]], ["G0", "G2", "G2P"])
+        self.assertEqual([g["id"] for g in f["gates"]], ["G0", "G2", "G2P", "G3", "G5", "G5P"])
         text = status.render(f)
         self.assertIn("G0 PASS", text)
         self.assertIn("G2 FAIL", text)
@@ -719,7 +723,7 @@ class StatusIntegrationTests(GateCase):
 
     def test_counts_carry_the_gate_states_for_the_board(self):
         c = status.counts(status.collect(self.room, people=PEOPLE))
-        self.assertEqual(set(c["gates"]), {"G0", "G2", "G2P"})
+        self.assertEqual(set(c["gates"]), {"G0", "G2", "G2P", "G3", "G5", "G5P"})
 
     def test_a_room_with_no_registry_beside_it_shows_g0_failing_not_crashing(self):
         loose = recfix.container(self.tmp / "loose repo" / "rm_0a1b2c3d", "room", "rm_0a1b2c3d")

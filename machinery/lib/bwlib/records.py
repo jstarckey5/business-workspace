@@ -19,7 +19,7 @@ import schemacheck
 from . import clock, container, crm
 
 MAX_RECORD_BYTES = 256 * 1024
-DATE_FIELDS = ("created", "due", "date", "retrieved")
+DATE_FIELDS = ("created", "due", "date", "retrieved", "as_of")
 QUOTE_WORD_CAP = 60
 QUOTE_SPAN_MAX_LINES = 20   # a personal-data requirement points at 1 to 20 lines of its input
 
@@ -53,6 +53,18 @@ TYPES = {
     "claim": dict(prefix="cl", dir="prospect-research/claims", kinds=("outreach",), human_act=False),
     "draft": dict(prefix="dr", dir="drafts", kinds=("outreach",), human_act=False, body_ext=(".md",)),
     "send-log": dict(prefix="sl", dir="send-log", kinds=("outreach",), human_act=True, verbs=("eng approve --sent",)),
+    # spec 07b: the options and price step. A room claim is a SEPARATE type from the prospect `claim` above (one directory per
+    # type here); both hold a source and a quote, and the room's class (A to D) is derived by `optionsmodel`, never stored.
+    "source-claim": dict(prefix="sc", dir="records/claims", kinds=("room",), human_act=False),
+    "option": dict(prefix="op", dir="records/options", kinds=("room",), human_act=False),
+    "cost-line": dict(prefix="cx", dir="records/cost-lines", kinds=("room",), human_act=False),
+    "criteria": dict(prefix="cr", dir="records/criteria", kinds=("room",), human_act=False),
+    "recommendation": dict(prefix="rc", dir="records/recommendations", kinds=("room",), human_act=False),
+    # the anonymous pricing history (CR-11): lives in bw-business, filled by hand until the relay verb is built (specs/later.md)
+    "pricing": dict(prefix="pr", dir="pricing", kinds=("crm",), human_act=False),
+    # the domains a research fetch may reach, confirmed by a person at a terminal (`eng approve --domains`)
+    "fetch-allowlist": dict(prefix="fa", dir="records/allowlists", kinds=("room",), human_act=True,
+                            verbs=("eng approve --domains",)),
 }
 PREFIXES = {t["prefix"] for t in TYPES.values()}
 SCHEMA_DIR = Path(__file__).resolve().parents[2] / "schemas" / "records"
@@ -332,10 +344,14 @@ def validate(root, kind, people=None, author_of=None, session_emails=None, loade
                     problems.append(Problem("error", where, "stored_as must be inputs/<this id>.<ext> (inputs/diagrams/ for a diagram)"))
     if kind == "crm":
         problems += _crm_problems(recs, problems, rel, root)
+        from . import optionsrec        # the anonymous pricing history (spec 07b)
+        problems += optionsrec.pricing_problems(recs, rel)
     if kind == "outreach":
         from . import outreach          # imported here: outreach reads the CRM through this module
         problems += outreach.assess(root, recs, people=people, crm_root=crm_root).problems
     if kind == "room":
+        from . import optionsrec        # the options and price records (spec 07b)
+        problems += optionsrec.room_problems(recs, rel)
         for rid, r in recs["requirement"].items():
             words = len((r.get("quote") or "").split())
             if words > QUOTE_WORD_CAP:

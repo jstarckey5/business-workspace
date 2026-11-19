@@ -60,5 +60,18 @@ See `docs/checklists/07d.md`: counsel and the open questions, the subprocessor r
 
 See `docs/checklists/07d.md`: counsel and the open questions, the subprocessor register (confirm each vendor's terms), the first real backup and the restore test, the secrets scan in a throwaway clone, the week-one guide on the practice client, the engagement letter, and the items that are NOT built (`install-wall`, seal conformance 02c, O-11). Real data stays out until the last line of that checklist is written in `docs/decisions.md`.
 
+## Spec 07b (options and prices; built, awaiting the owner; nothing marked done)
+See `docs/checklists/07b.md`: write `rates.yaml` in the sealed repo (the rate band), confirm a domain list with `eng approve --domains`, the first real page fetch with `engctl snapshot`, a page you save yourself with `eng intake --snapshot` (terminal-only), the verifier `eng admin verify-claims` (the first scripted headless call, O-3 first), the two attestations, reading the options pack, the late-information check, and **item 9: one real client pack, the owner's stop rule before 07c starts.** After the merge run `eng admin room-baseline` for each room, `eng brain skills --write` in each piece and `eng admin repin`.
+
 ## WP6 (Codex parity; built, owner-run items listed)
 See `docs/checklists/OWNER-TODO-WP6.md`: the first local probe run (`eng agents check codex`, no model), the first Codex room launch in the practice room, and the real-session confirmations mapped to `docs/checklists/01b.md` items 1, 2, 4, 7, 8 and 9. Codex room launches are gated by the local probes, not by those items; they stay listed as unconfirmed.
+
+## Group C: context shopping in every tab (handoff "security only for client rooms", items 7 to 9)
+In the main checkout after merging: `./setup.sh --no-clone` (writes `machinery/bin/ctx`, the generated `.claude/settings.json` hook at the root and in cloned open pieces, and the open index), then `./machinery/bin/eng doctor`. Then in a PLAIN `claude` tab started at the root, type "plan the week" and check that a fenced context-shop basket arrives (the hook is not proven live: ADR 0003); a general question must get nothing. Do not run `eng repin` for this PR unless the merge tells you to (control-plane files changed: `machinery/`).
+
+## CR-25 (client rules moved into client folders; root skills committed)
+- **C1. In the real sealed checkout:** run `./machinery/bin/eng brain skills --write` (rewrites the clients piece's generated `AGENTS.md` with the client invariants, and the other pieces' files without them), then `eng admin room-baseline --to <room folder>` for each existing room (adds the room's own `AGENTS.md` and `CLAUDE.md`; a room without them still launches), commit and `eng close`.
+- **C2. Re-pin:** `./machinery/bin/eng repin` at a terminal (AGENTS.md, skills, templates and the committed root skills changed).
+
+## Spec 11 (trimmed hardening; built, awaiting the owner; nothing marked done)
+See `docs/checklists/11.md`. **Owner only: sharing the repositories with the second operator** (the builder never does it), then that operator's first day, recording the editor and agent versions, the first quarterly drills for real (`eng drills`) and the deletion drill on a throwaway copy of your clones. The deferred parts of the full spec are in `specs/later.md` with their triggers.
