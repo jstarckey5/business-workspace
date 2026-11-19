@@ -17,6 +17,7 @@ from bwlib import bashrules, claude_adapter, launch, policy
 ROOT = support.ROOT
 PROFILES = policy.PROFILES
 NON_ADMIN = ("free", "research", "crm", "drafting", "room")
+OPEN_PROFILES = ("free", "research", "crm", "drafting", "admin")
 
 
 def rule_matches(rule, command):
@@ -142,11 +143,27 @@ class EveryProtectionIsARuleTests(World):
 
     def cred_paths(self):
         h = self.c.home
-        return ([h / ".claude", h / ".codex", h / ".config" / "gh", h / ".ssh", h / "Library" / "Keychains"]
-                + [h / s for s in policy.CREDENTIAL_STORES] + [self.c.config_dir, self.c.state_dir])
+        return ([h / ".config" / "gh", h / ".ssh", h / "Library" / "Keychains"] + [h / s for s in policy.CREDENTIAL_STORES])
 
-    def test_credential_stores_agent_state_and_machine_dirs_are_read_and_shell_denied_for_every_profile(self):
+    def state_paths(self):
+        return [self.c.home / ".claude", self.c.home / ".codex", self.c.config_dir, self.c.state_dir]
+
+    def test_agent_state_and_machine_dirs_are_read_and_shell_denied_for_every_profile(self):
         for name in PROFILES:
+            rules = self.rules(name)
+            for p in self.state_paths():
+                self.assertIn("Read(/%s)" % p, rules, (name, p))
+                self.assertIn("Read(/%s/**)" % p, rules, (name, p))
+                self.assertTrue(stopped(rules, 'cat "%s/x"' % p), (name, p, "shell, double quotes"))
+
+    def test_credential_stores_are_read_and_shell_denied_in_a_room_and_in_no_other_profile(self):
+        """Client-only security (D-B): the credential folders are denied in a client room only."""
+        for name in OPEN_PROFILES:
+            rules = self.rules(name)
+            for p in self.cred_paths():
+                self.assertNotIn("Read(/%s)" % p, rules, (name, p))
+                self.assertFalse(stopped(rules, 'cat "%s/x"' % p), (name, p))
+        for name in ("room",):
             rules = self.rules(name)
             for p in self.cred_paths():
                 self.assertIn("Read(/%s)" % p, rules, (name, p))
@@ -154,8 +171,8 @@ class EveryProtectionIsARuleTests(World):
                 self.assertTrue(stopped(rules, 'cat "%s/x"' % p), (name, p, "shell, double quotes"))
                 self.assertTrue(stopped(rules, "cat '%s/x'" % p), (name, p, "shell, single quotes"))
 
-    def test_the_home_spellings_of_a_credential_store_are_denied_too(self):
-        rules = self.rules("free")
+    def test_the_home_spellings_of_a_credential_store_are_denied_too_in_a_room(self):
+        rules = self.rules("room")
         for cmd in ("cat ~/.ssh/id_x", 'cat "$HOME/.aws/credentials"', "cat ${HOME}/.netrc", "head ~/.config/gh/hosts.yml"):
             self.assertTrue(stopped(rules, cmd), cmd)
 
@@ -172,9 +189,9 @@ class EveryProtectionIsARuleTests(World):
         self.assertNotIn("Read(/%s/**)" % (self.c.sealed / "rm_0001"), rules)
         self.assertNotIn("Read(/%s/**)" % self.c.sealed, rules)
 
-    def test_the_control_plane_is_edit_denied_for_every_profile_but_admin_and_writer_denied_in_the_shell(self):
+    def test_the_control_plane_is_edit_denied_in_a_room_and_writer_denied_in_the_shell(self):
         names = policy.CONTROL_PLANE + policy.EXTRA_WRITE_DENY
-        for name in NON_ADMIN:
+        for name in ("room",):
             rules = self.rules(name)
             for n in names:
                 p = self.c.root / n
@@ -183,20 +200,30 @@ class EveryProtectionIsARuleTests(World):
                 self.assertTrue(stopped(rules, 'cp x "%s/y"' % p), (name, n, "cp"))
                 self.assertTrue(stopped(rules, 'echo hi > "%s/y"' % p), (name, n, "redirect"))
                 self.assertTrue(stopped(rules, "tee '%s/y'" % p), (name, n, "tee"))
-        rules = self.rules("admin")
-        for n in ("machinery", "AGENTS.md", "brain/policy", "tests", "docs", "design"):
-            self.assertNotIn("Edit(/%s)" % (self.c.root / n), rules, n)
-            self.assertFalse(stopped(rules, 'cp x "%s/y"' % (self.c.root / n)), n)
 
-    def test_tests_spikes_docs_design_and_context_are_edit_denied_for_every_non_admin_profile(self):
-        for name in NON_ADMIN:
+    def test_no_open_profile_denies_a_control_plane_write_in_any_spelling(self):
+        """Client-only security (D-A, item 4): the whole repo is writable in a normal tab."""
+        names = policy.CONTROL_PLANE + policy.EXTRA_WRITE_DENY
+        for name in OPEN_PROFILES:
+            rules = self.rules(name)
+            for n in names:
+                p = self.c.root / n
+                self.assertNotIn("Edit(/%s)" % p, rules, (name, n))
+                self.assertNotIn("Edit(/%s/**)" % p, rules, (name, n))
+                self.assertFalse(stopped(rules, 'cp x "%s/y"' % p), (name, n, "cp"))
+                self.assertFalse(stopped(rules, 'echo hi > "%s/y"' % p), (name, n, "redirect"))
+
+    def test_tests_spikes_docs_design_and_context_are_edit_denied_in_a_room(self):
+        for name in ("room",):
             rules = self.rules(name)
             for n in ("tests", "spikes", "docs", "design", "CONTEXT.md"):
                 self.assertIn("Edit(/%s)" % (self.c.root / n), rules, (name, n))
                 self.assertIn("Edit(/%s/**)" % (self.c.root / n), rules, (name, n))
 
-    def test_nested_instruction_files_are_denied_as_edit_rules_and_as_writer_rules_for_every_non_admin_profile(self):
-        for name in NON_ADMIN:
+    def test_nested_instruction_files_are_denied_as_edit_rules_and_as_writer_rules_in_a_room_only(self):
+        for name in OPEN_PROFILES:
+            self.assertFalse([r for r in self.rules(name) if r.startswith("Edit(**/")], name)
+        for name in ("room",):
             rules = self.rules(name)
             for g in policy.EDIT_DENY_GLOBS:
                 self.assertIn("Edit(%s)" % g, rules, (name, g))
@@ -234,17 +261,13 @@ class EveryProtectionIsARuleTests(World):
         for n in policy.GENERATED_CONTROL + (policy.CONTAINER_MARKER,) + policy.DERIVED_VIEWS:
             self.assertIn("Edit(/%s)" % (room / n), rules, n)
 
-    def test_b_prime_is_denied_to_free_and_research_by_rule_and_the_other_pieces_b_prime_to_crm_and_drafting(self):
-        for name in ("free", "research", "admin"):
+    def test_the_crm_and_outreach_are_ordinary_folders_for_every_profile(self):
+        """D-D: no Read rule and no shell rule on the CRM or the outreach drafts, for any profile."""
+        for name in PROFILES:
             rules = self.rules(name)
-            self.assertIn("Read(/%s/**)" % self.c.business, rules, name)
-            self.assertIn("Read(/%s/**)" % (self.c.outreach / "drafts"), rules, name)
-            self.assertTrue(stopped(rules, 'cat "%s/contacts/ct_0a0a0a0a.json"' % self.c.business), name)
-        rules = self.rules("crm")
-        self.assertIn("Read(/%s/**)" % (self.c.outreach / "drafts"), rules)
-        self.assertNotIn("Read(/%s/**)" % self.c.business, rules)
-        rules = self.rules("drafting")
-        self.assertNotIn("Read(/%s/**)" % (self.c.outreach / "drafts"), rules)
+            self.assertNotIn("Read(/%s/**)" % self.c.business, rules, name)
+            self.assertNotIn("Read(/%s/**)" % (self.c.outreach / "drafts"), rules, name)
+            self.assertFalse(stopped(rules, 'cat "%s/contacts/ct_0a0a0a0a.json"' % self.c.business), name)
 
     def test_the_command_name_denies_stay_for_the_ways_out_in_a_room_and_are_gone_elsewhere(self):
         """CR-23: only a client room denies a command by name; an open profile denies none."""
@@ -312,7 +335,7 @@ class RoomReadScopeTests(World):
         d = policy.load_profile(self.c.root, "room")
         self.assertIn("pieces/business", d["reads"])
         self.assertIn("pieces/outreach", d["reads"])
-        self.assertEqual(d["b_prime_allowed"], ["pc_business", "pc_outreach"])
+        self.assertNotIn("b_prime_allowed", d)
 
     def test_the_doctor_has_no_auto_memory_check_and_memory_needs_no_approval(self):
         """CR-2: memories need no human approval. The doctor never grew a check that auto-memory is off; none exists to remove."""
@@ -366,7 +389,8 @@ class BashRuleFormTests(World):
         self.assertEqual(sorted(bad), sorted(['/odd/"quote"', "/odd/(paren)", "/odd/star*", "/odd/back\\slash"]))
         e = self.c.policy_env()
         odd = policy.Env(**{**e.__dict__, "home": self.tmp / 'ho"me'})
-        w = policy.generate(policy.load_profile(self.c.root, "free"), odd)
+        odd.room = "rm_0001"
+        w = policy.generate(policy.load_profile(self.c.root, "room"), odd)
         _, unsafe = policy.bash_path_rules(w)
         self.assertTrue(any('ho"me' in p for p in unsafe))
         self.assertIn("Read(/%s/**)" % (odd.home / ".ssh"), policy.permission_denies(w))          # the Read rule is unaffected
@@ -394,7 +418,7 @@ class BashRuleFormTests(World):
             self.assertLess(len(rules), 2600, (name, len(rules)))         # two spellings of a /var path double a canary's count
 
     def test_writer_rules_stop_each_writer_and_a_redirect_and_leave_reading_alone(self):
-        rules = self.rules("free")
+        rules = self.rules("room")
         m = self.c.root / "machinery" / "lib" / "x.py"
         for cmd in ('cp /tmp/a "%s"' % m, "mv /tmp/a '%s'" % m, 'rm -f "%s"' % m, 'sed -i s/a/b/ "%s"' % m,
                     'echo hi >> "%s"' % m, 'touch "%s"' % m, 'chmod 777 "%s"' % m, 'dd if=/dev/zero of="%s"' % m):

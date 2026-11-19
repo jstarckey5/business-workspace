@@ -159,6 +159,15 @@ def _marker_lines(marker):
 
 
 def _proof_git_hooks(rep, root, cfg, scratch, env):
+    """The scan runs in the clients repo only (client-only security, D-B), so the proof makes the scratch repo the clients repo
+    for its own hooks: a throwaway config folder, outside the scratch repo, whose `sealed_repo_path` is the scratch repo."""
+    import tempfile
+    with tempfile.TemporaryDirectory(prefix="bw-doctor-hookcfg-") as probe_cfg:
+        (Path(probe_cfg) / "tools.json").write_text(json.dumps({"sealed_repo_path": str(scratch)}))
+        return _proof_git_hooks_in(rep, root, cfg, scratch, dict(env, BW_CONFIG_DIR=probe_cfg))
+
+
+def _proof_git_hooks_in(rep, root, cfg, scratch, env):
     """pre-commit, pre-merge-commit and pre-push, each by its own marker: it fires, and it blocks a planted secret
     without printing it. Returns False when pre-commit never fired (the later proofs would prove nothing)."""
     def g(*a, e=None):
@@ -401,32 +410,6 @@ def check_gh_accounts(rep, cfg, state_dir, online):
         pass
 
 
-def check_collaborators(rep, root, cfg, repos, online):
-    """REPORT-ONLY (specs/NEXT.md N-1): the expected collaborator count is per repo; a mismatch is a warning, never a
-    failure. Only for GitHub origins, and only with --online."""
-    if not online:
-        return
-    for label, d in repos:
-        parsed = parse_github_url(_git(cfg, "config", "--local", "--get", "remote.origin.url", cwd=d).stdout.strip())
-        if parsed is None:
-            continue
-        owner, repo = parsed
-        expected = prepush.expected_collaborators(cfg, repo)
-        try:
-            got = prepush._gh_collaborators(prepush.Deps(root=root, repo=Path(d), cfg=cfg), owner, repo)
-        except Exception:
-            got = None
-        if got is None:
-            rep.info("collaborator list for %s not checked (gh could not list it); report only" % repo)
-        elif len(got) != expected:
-            rep.warn("%s has %d collaborator(s) on GitHub but this machine expects %d (report only, nothing blocked)"
-                     % (repo, len(got), expected),
-                     "if that is right, set expected_collaborators for %s in the tools file; if not, review who has access"
-                     % repo)
-        else:
-            rep.ok("%s has the %d collaborator(s) this machine expects" % (repo, expected))
-
-
 def _registered_live(state_dir, starts):
     """Pids of launcher sessions that are alive (read-only: unlike sessions.live it moves nothing)."""
     d = Path(state_dir) / "sessions"
@@ -619,7 +602,6 @@ def run(root=None, skip_tests=False, online=False):
         repos = [("the main repo", root)] + cloned
         check_transport(rep, cfg, repos)
         check_gh_accounts(rep, cfg, state_dir, online)
-        check_collaborators(rep, root, cfg, repos, online)
         if online:
             gh = (cfg.get("gh") or {}).get("path")
             r = subprocess.run([gh, "api", "user", "--jq", ".login"], capture_output=True, text=True) if gh else None

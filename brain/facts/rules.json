@@ -123,14 +123,14 @@
     {
       "id": "IV-N10",
       "kind": "invariant",
-      "line": "IV-N10: No lesson or platform change is approved by its author alone; both developers sign every package; a client message is a draft a person sends (DESIGN 3.2)",
+      "line": "IV-N10: Both developers sign every client package (`eng approve`); a client message is a draft a person sends (DESIGN 3.2)",
       "scope": "clients",
       "tags": [
         "approval",
         "lessons"
       ],
-      "cost_note": "One line; stops author-only approval of lessons and platform changes and requires both package signatures. Carried only in client folders (CR-25): free work pays nothing for it.",
-      "prune": "Delete when the pre-push check enforces a non-author approver everywhere and the package sign-off is a gate."
+      "cost_note": "One line; requires both package signatures and keeps client messages a person's draft. Carried only in client folders (CR-25): free work pays nothing for it.",
+      "prune": "Delete when the package sign-off is a gate and the draft rule is a check."
     },
     {
       "id": "IV-N15",
@@ -147,13 +147,13 @@
     {
       "id": "wr-1",
       "kind": "working",
-      "line": "Push only through `machinery/bin/bw-push`, and never as any GitHub account except `jstarckey5`.",
+      "line": "`machinery/bin/bw-push` is an optional push helper (never `main`, never forced); no GitHub account is refused.",
       "tags": [
         "git",
         "accounts"
       ],
-      "cost_note": "One line; a push as the wrong account or around the check cannot be undone.",
-      "prune": "Delete when the pre-push hook refuses any push not made through the guarded script."
+      "cost_note": "One line; says the push helper is optional and refuses no account.",
+      "prune": "Delete when the helper is removed."
     },
     {
       "id": "wr-2",
@@ -215,13 +215,13 @@
     {
       "id": "wr-6",
       "kind": "working",
-      "line": "Change the control plane (this file, `brain/policy`, `brain/skills`, `machinery/`) only on an admin branch the other operator approves (DESIGN 2.5).",
+      "line": "Changing the control plane (this file, `brain/policy`, `brain/skills`, `machinery/`) needs no second-person approval; only `eng approve` opens client phases (DESIGN 2.5).",
       "tags": [
         "control-plane",
         "approval"
       ],
-      "cost_note": "One line; the control plane is read-only to sessions, this tells the agent why an edit is refused.",
-      "prune": "Delete when the admin-branch flow is enforced by the pre-push check."
+      "cost_note": "One line; tells the agent that control-plane edits need no second approver.",
+      "prune": "Delete when the approval wording is no longer needed."
     },
     {
       "id": "out-1",

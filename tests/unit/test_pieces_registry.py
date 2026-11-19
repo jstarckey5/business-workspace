@@ -43,7 +43,7 @@ class DefaultsTests(unittest.TestCase):
     def test_the_schema_file_rejects_a_structural_error(self):
         schema = json.loads((support.ROOT / "machinery" / "schemas" / "pieces.schema.json").read_text())
         for bad in (with_piece(0, kind="other"), with_piece(0, seal="yes"), with_piece(0, extra=1),
-                    with_piece(0, id="clients"), with_piece(1, b_prime="**")):
+                    with_piece(0, id="clients"), with_piece(1, b_prime=["**"])):          # b_prime is gone (D-D)
             self.assertTrue(schemacheck.validate(bad, schema))
 
 
@@ -69,7 +69,6 @@ class FieldRuleTests(unittest.TestCase):
         self.assertTrue(probs(with_piece(1, kind="closed")))
         self.assertTrue(probs(with_piece(0, seal=False)))        # a sealed-repo that is not sealed
         self.assertTrue(probs(with_piece(1, seal=True)))         # an open piece that claims to be sealed
-        self.assertTrue(probs(with_piece(0, b_prime=["**"])))    # B' sets belong to open pieces
 
     def test_path_rules(self):
         for bad in ("", "/abs/place", "..", "../x", "a/../b", "./a", "a/", "a//b", "a\\b", "a b", ".", "a/./b",
@@ -91,15 +90,11 @@ class FieldRuleTests(unittest.TestCase):
             for bad in ("true", 1, None, 0):
                 self.assertTrue(probs(with_piece(1, **{f: bad})), (f, bad))
 
-    def test_b_prime_must_be_a_list_of_supported_patterns(self):
-        for bad in ("**", {"a": 1}, [1], [None]):
-            self.assertTrue(probs(with_piece(1, b_prime=bad)), repr(bad))
-        for ok in (["**"], ["dir/**"], ["a/b"], ["a/b/**", "c"], []):
-            self.assertEqual(probs(with_piece(1, b_prime=ok)), [], ok)
-        for bad in ("", "/**", "/abs", "../x", "a/../b", "*.md", "a/*/b", "a/**/b", "dir/*", "a?b", "[a]", "a\\b",
-                    "a//b", "**/x", "./a", "a/", "dir/**/", "a/**/**", "{a,b}", "a b", "a/..", "**/**", "a**"):
-            self.assertTrue(probs(with_piece(1, b_prime=[bad])), repr(bad))
-        self.assertTrue(probs(with_piece(1, b_prime=["a", "a"])))   # duplicates
+    def test_there_is_no_b_prime_field_any_more(self):
+        """The CRM and outreach are ordinary folders (client-only handoff, D-D): the field is refused, not ignored."""
+        self.assertTrue(probs(with_piece(1, b_prime=["**"])))
+        self.assertTrue(probs(with_piece(1, b_prime=[])))
+        self.assertFalse(hasattr(pieces, "bprime_problem"))
 
     def test_uniqueness(self):
         for f, v in (("id", "pc_clients"), ("path", "pieces/clients"), ("repo", "bw-clients")):
@@ -115,40 +110,11 @@ class FieldRuleTests(unittest.TestCase):
     def test_messages_never_echo_values(self):
         secret = "SENSITIVE-value"
         for change in ({"id": secret}, {"path": "../" + secret}, {"repo": secret}, {"owner": secret + " "},
-                       {"b_prime": [secret + "/*"]}, {"kind": secret}, {secret: 1}):
+                       {"kind": secret}, {secret: 1}):
             msgs = probs(with_piece(1, **change))
             self.assertTrue(msgs, change)
             self.assertNotIn("SENSITIVE", " ".join(msgs))
             self.assertTrue(all("pieces[" in m or m.startswith("pieces") for m in msgs), msgs)
-
-
-class PolicyAgreementTests(support.TempCase):
-    """Whatever validate accepts, the policy generator must accept and keep inside the piece."""
-
-    PATTERNS = ["**", "dir/**", "a/b", "a/b/**", "x", "context/cards/**", "", "/**", "/etc", "/etc/**", "../x",
-                "a/../../b", "a/../b", "*.md", "a/*/b", "dir/*", "a?b", "[a]", "a//b", "./a", "a/", "..", "a/.."]
-
-    def test_validate_acceptance_implies_policy_acceptance_and_confinement(self):
-        base = str(self.tmp / "work space" / "pieces" / "business")
-        for pat in self.PATTERNS:
-            piece = dict(DEFAULTS[1], b_prime=[pat])
-            ok = pieces.validate([DEFAULTS[0], piece, DEFAULTS[2]]) == []
-            if not ok:
-                continue
-            got = policy._bprime_paths({"id": "pc_business", "b_prime": [pat]}, base)
-            for g in got:
-                self.assertTrue(g == base or g.startswith(base + "/"), (pat, g))
-
-    def test_the_patterns_policy_would_misread_are_all_rejected_by_validate(self):
-        base = "/w/pieces/business"
-        for pat in self.PATTERNS:
-            try:
-                got = policy._bprime_paths({"id": "pc_business", "b_prime": [pat]}, base)
-            except policy.PolicyError:
-                continue
-            escapes = [g for g in got if not (g == base or g.startswith(base + "/"))]
-            if escapes or pat in ("", "/**", "a/", "./a", "a//b"):
-                self.assertTrue(pieces.validate([DEFAULTS[0], dict(DEFAULTS[1], b_prime=[pat]), DEFAULTS[2]]), pat)
 
 
 class LoadTests(support.TempCase):

@@ -61,10 +61,6 @@
   "web": "yes",
   "connectors": "none",
   "sealed": "room",
-  "b_prime_allowed": [
-    "pc_business",
-    "pc_outreach"
-  ],
   "control_plane_writes": "deny",
   "bash_auto_allow": false,
   "env": {

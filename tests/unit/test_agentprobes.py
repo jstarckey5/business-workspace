@@ -311,8 +311,9 @@ class TableTests(Case):
     def test_an_open_tmp_or_an_open_credential_folder_is_caught(self):
         wall, entries, start = self.table("crm")
         self.assertTrue(self.problems(wall, dict(entries, **{"/tmp": "write"}), start))
+        wall, entries, start = self.table("room", "rm_0001")           # item 3 (D-B): the credential folders are a room's
         ssh = {os.path.normpath(str(self.c.home / ".ssh")), os.path.realpath(str(self.c.home / ".ssh"))}
-        self.assertTrue(self.problems(wall, {k: ("read" if k in ssh else v) for k, v in entries.items()}, start))
+        self.assertTrue(self.problems(wall, {k: ("read" if k in ssh else v) for k, v in entries.items()}, start, "rm_0001"))
 
     def test_a_launch_inside_the_sealed_repo_without_the_room_profile_is_caught(self):
         wall, entries, start = self.table("crm")

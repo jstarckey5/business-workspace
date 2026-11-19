@@ -35,7 +35,7 @@ class ProfileFileTests(Case):
         # whether the profile has web is the owner's decision CR-1 (web in every profile): nothing here assumes either answer
         d = self.data("drafting")
         self.assertEqual((d["connectors"], d["sealed"]), ("none", "deny"))
-        self.assertEqual(d["b_prime_allowed"], ["pc_outreach", "pc_business"])
+        self.assertNotIn("b_prime_allowed", d)          # the CRM and outreach are ordinary folders (D-D)
 
     def test_drafting_has_no_command_allowlist_cr23(self):
         """CR-23: outreach is an open working context: no allowlist (it was ctx, engctl new-id, validate and page), no command-name deny."""
@@ -44,7 +44,7 @@ class ProfileFileTests(Case):
         self.assertEqual(d["deny_commands"], [])
         self.assertTrue(d["bash_auto_allow"])
 
-    def test_the_crm_is_a_read_only_piece_for_drafting_and_the_policy_schema_knows_the_key(self):
+    def test_the_crm_is_an_extra_read_directory_for_drafting_and_the_policy_schema_knows_the_key(self):
         d = self.data("drafting")
         self.assertEqual(d["read_only_pieces"], ["pc_business"])
         schema = jsonio.load_json(ROOT / "machinery" / "schemas" / "policy.schema.json")
@@ -57,19 +57,18 @@ class ProfileFileTests(Case):
                 self.assertNotIn("read_only_pieces", self.data(name), name)
 
     def test_research_has_no_b_prime_and_the_drafting_and_research_profiles_are_two_different_files(self):
-        self.assertEqual(self.data("research")["b_prime_allowed"], [])
+        self.assertNotIn("b_prime_allowed", self.data("research"))
         self.assertNotEqual(self.data("research"), self.data("drafting"))
 
 
 class WallTests(Case):
-    def test_a_drafting_session_cannot_write_anywhere_in_the_crm_but_can_read_it(self):
+    def test_a_drafting_session_can_read_and_write_the_crm_except_its_human_act_and_generated_files(self):
         w, e = self.wall("drafting")
         biz = e.root / "pieces" / "business"
-        self.assertIn(str(biz), w.deny_write)
+        self.assertNotIn(str(biz), w.deny_write)
         self.assertNotIn(str(biz), w.deny_read)
-        self.assertIn("Edit(/%s/**)" % biz, policy.permission_denies(w))
-        w2, _ = self.wall("crm")
-        self.assertNotIn(str(biz), w2.deny_write)               # the crm profile owns the CRM: its own writes stay open
+        self.assertNotIn("Edit(/%s/**)" % biz, policy.permission_denies(w))
+        self.assertIn(str(biz / "consent"), w.deny_write)
 
     def test_a_drafting_session_writes_the_outreach_piece_except_its_human_act_and_machine_written_folders(self):
         w, e = self.wall("drafting")
@@ -89,43 +88,32 @@ class WallTests(Case):
         w, e = self.wall("drafting")
         self.assertNotIn(str(e.root / "pieces" / "outreach" / "inputs"), w.deny_read)
 
-    def test_the_outreach_b_prime_set_covers_filed_pages_claims_and_the_derived_views(self):
+    def test_the_registry_and_the_defaults_have_no_b_prime(self):
         reg = json.loads((ROOT / "registry" / "pieces.yaml").read_text())
-        out = next(p for p in reg if p["id"] == "pc_outreach")
-        for pat in ("drafts/**", "prospect-research/**", "send-log/**", "inputs/**", ".derived/**"):
-            self.assertIn(pat, out["b_prime"], pat)
         self.assertEqual(pieces.validate(reg), [])
-        default = next(p for p in pieces.default_pieces() if p["id"] == "pc_outreach")
-        self.assertEqual(default["b_prime"], out["b_prime"])
+        for p in reg + pieces.default_pieces():
+            self.assertNotIn("b_prime", p)
 
-    def test_every_profile_that_may_not_hold_b_prime_cannot_read_drafts_claims_pages_or_derived_views(self):
-        for name in ("free", "research", "crm", "admin"):
+    def test_no_profile_read_denies_drafts_claims_pages_or_derived_views_and_the_room_still_reads_them(self):
+        for name in PROFILES:
             w, e = self.wall(name)
             out = e.root / "pieces" / "outreach"
             for sub in ("drafts", "prospect-research", "send-log", "inputs", ".derived", ".git"):
-                self.assertIn(str(out / sub), w.deny_read, (name, sub))
-        w, e = self.wall("room")                         # CR-2: a room reads the open pieces, outreach included
-        for sub in ("drafts", "prospect-research", "send-log", "inputs", ".derived", ".git"):
-            self.assertNotIn(str(e.root / "pieces" / "outreach" / sub), w.rule_read_denies, sub)
+                self.assertNotIn(str(out / sub), w.deny_read, (name, sub))
+                self.assertNotIn(str(out / sub), w.rule_read_denies, (name, sub))
 
-    def test_the_denials_are_deny_rules_a_session_is_handed_not_an_assumption_about_the_kernel(self):
-        """Read and Edit deny rules in the generated permissions (rules plus hooks, CR-20): free and crm cannot Read the outreach
-        B' paths; no profile can Edit `send-log/` or filed inputs; drafting cannot Edit the CRM; drafting can Edit drafts."""
-        for name in ("free", "crm", "research", "admin"):
+    def test_the_human_act_and_machine_written_folders_are_still_edit_denied_and_drafts_are_editable(self):
+        """Not part of the unlock: `send-log/` is a human-act record folder and `inputs/` is written only by `eng intake`."""
+        for name in ("free", "crm", "research", "admin", "drafting"):
             w, e = self.wall(name)
             rules = policy.permission_denies(w)
             out = e.root / "pieces" / "outreach"
-            for sub in ("drafts", "prospect-research", "send-log", "inputs", ".derived"):
-                self.assertIn("Read(/%s/**)" % (out / sub), rules, (name, sub))
-        w, e = self.wall("drafting")
-        rules = policy.permission_denies(w)
-        out = e.root / "pieces" / "outreach"
-        for sub in ("send-log", "inputs"):
-            self.assertIn("Edit(/%s/**)" % (out / sub), rules, sub)
-        self.assertIn("Edit(/%s/**)" % (e.root / "pieces" / "business"), rules)
-        for sub in ("drafts", "prospect-research"):
-            self.assertNotIn("Edit(/%s/**)" % (out / sub), rules, sub)
-            self.assertNotIn("Read(/%s/**)" % (out / sub), rules, sub)
+            for sub in ("send-log", "inputs"):
+                self.assertIn("Edit(/%s/**)" % (out / sub), rules, (name, sub))
+            for sub in ("drafts", "prospect-research"):
+                self.assertNotIn("Edit(/%s/**)" % (out / sub), rules, (name, sub))
+                self.assertNotIn("Read(/%s/**)" % (out / sub), rules, (name, sub))
+            self.assertNotIn("Edit(/%s/**)" % (e.root / "pieces" / "business"), rules, name)
 
     def test_the_new_denials_use_documented_categories(self):
         for name in PROFILES:

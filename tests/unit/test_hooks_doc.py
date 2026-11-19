@@ -104,13 +104,12 @@ class InventoryTests(unittest.TestCase):
                        "p_comm", "a copy of an agent binary under another name", "KERN_PROCARGS2"):
             self.assertIn(needle, flat)
 
-    def test_the_document_states_the_approval_rule_for_control_plane_changes(self):
-        """Cold review M1: judge the merge, not the commits; the approver made the merge and wrote none of the branch."""
+    def test_the_document_no_longer_describes_a_control_plane_approval_rule(self):
+        """Client-only handoff item 5 (D-C): the Approved-by rule and the collaborator count are gone from the pre-push hook."""
         flat = " ".join(DOC.read_text().split())
-        for needle in ("reviewed merge", "`eng approve <review-branch>`", "made the merge",
-                       "wrote none of the reviewed commits", "a trailer on a plain commit proves nothing",
-                       "sync merge", "evil merge"):
-            self.assertIn(needle, flat)
+        for needle in ("evil merge", "an `Approved-by` person who is registered", "once two collaborators are expected"):
+            self.assertNotIn(needle, flat)
+        self.assertIn("no second-person approval", flat)
 
     def test_the_pre_push_docstring_does_not_claim_an_identifier_scan_either(self):
         from bwlib import prepush

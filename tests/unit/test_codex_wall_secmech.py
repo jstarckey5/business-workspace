@@ -32,12 +32,16 @@ class DeeperEntryTests(base.Case):
                 for n, nm in e.items():
                     self.assertFalse(nm == "none" and n != ":minimal" and inside(p, n), (name, p, m, "inside", n))
 
-    def test_the_crm_consent_records_are_not_granted_to_a_free_session(self):
+    def test_the_crm_human_act_records_are_read_only_never_writable_for_a_free_session(self):
+        """D-D: the CRM is an ordinary folder, so a free session reads it; the human-act records and the generated files stay
+        read-only (never `write`), and the open folders are writable."""
         free = self.entries("free")
         for rel in ("consent", "approvals", "client-events", "runs", "send-log", "AGENTS.md", ".git/refs", ".derived/board.json"):
-            self.assertNotEqual(self.mode_of(free, self.c.business / rel), "read", rel)
-        for rel in ("send-log", "drafts"):                               # outreach B': none, and nothing deeper reopens it
-            self.assertEqual(self.mode_of(free, self.c.outreach / rel), "none", rel)
+            self.assertEqual(self.mode_of(free, self.c.business / rel), "read", rel)
+        for rel in ("send-log",):
+            self.assertEqual(self.mode_of(free, self.c.outreach / rel), "read", rel)
+        for rel in ("drafts", "contacts"):
+            self.assertIsNone(self.mode_of(free, (self.c.outreach if rel == "drafts" else self.c.business) / rel), rel)
 
     def test_a_piece_session_still_gets_its_own_protected_folders_as_read_only(self):
         crm = self.entries("crm")
@@ -48,10 +52,11 @@ class DeeperEntryTests(base.Case):
 class RuntimeCodeTests(base.Case):
     """B1 through the Codex wall: tests, spikes, docs, design and CONTEXT.md are read-only inside the writable root."""
 
-    def test_the_code_the_person_runs_is_read_only_for_a_free_session(self):
+    def test_the_code_the_person_runs_is_writable_for_a_free_session(self):
+        """Item 4 (D-A): the control plane and the runtime code are held in a client room only."""
         e = self.entries("free")
         for rel in policy.RUNTIME_CODE:
-            self.assertEqual(self.mode_of(e, self.c.root / rel), "read", rel)
+            self.assertIsNone(self.mode_of(e, self.c.root / rel), rel)
 
     def test_admin_keeps_the_ability_to_change_them(self):
         e = self.entries("admin")
@@ -71,35 +76,16 @@ class NestedInstructionFileTests(base.Case):
             for p in self.entries(name):
                 self.assertNotRegex(p, r"[*?\[\]{}]", (name, p))
 
-    def test_every_existing_directory_gets_its_instruction_names_as_read_only(self):
+    def test_an_open_session_gets_no_instruction_name_entries_at_all(self):
+        """Item 4 (D-A): nested instruction files are write-denied in a client room only."""
         self.tree()
-        e = self.entries("free")
-        for d in ("notes", "notes/sub", "notes/sub/deeper", "pieces/outreach/campaigns", "pieces/outreach/campaigns/q1",
-                  "pieces/outreach/notes", "plain", "pieces"):
-            for n in NAMES:
-                self.assertEqual(self.mode_of(e, self.c.root / d / n), "read", (d, n))
-
-    def test_directories_that_are_already_denied_or_read_only_are_not_walked(self):
-        self.tree()
-        e = self.entries("free")
-        self.assertIsNone(self.mode_of(e, self.c.business / "notes" / "CLAUDE.md"))        # inside a none region
-        self.assertIsNone(self.mode_of(e, self.c.root / "machinery" / "lib" / "CLAUDE.md"))  # inside a read-only one
-        self.assertIsNone(self.mode_of(e, self.c.root / "linkdir" / "CLAUDE.md"))            # a symlink is not a directory
-        self.assertFalse([p for p in e if "/.git/" in p and p.endswith(NAMES)])
-
-    def test_a_piece_session_gets_them_inside_its_own_tree_only(self):
-        self.tree()
-        (self.c.business / "notes" / "q").mkdir(parents=True)
-        e = self.entries("crm")
-        for n in NAMES:
-            self.assertEqual(self.mode_of(e, self.c.business / "notes" / "q" / n), "read", n)
-            self.assertIsNone(self.mode_of(e, self.c.root / "notes" / "CLAUDE.md"), n)
-
-    def test_the_admin_profile_gets_none(self):
-        self.tree()
-        e = self.entries("admin")
-        for n in NAMES:
-            self.assertIsNone(self.mode_of(e, self.c.root / "notes" / n), n)
+        for name in base.OPEN:
+            e = self.entries(name)
+            for d in ("notes", "notes/sub", "pieces/outreach/campaigns", "plain", "pieces"):
+                for n in NAMES:
+                    self.assertIsNone(self.mode_of(e, self.c.root / d / n), (name, d, n))
+            self.assertFalse([p for p in e if p.endswith(NAMES) and "/.git/" not in p and "/pieces/" not in p
+                                  and "/throwaway home/" not in p], name)
 
     def test_the_session_can_still_write_other_files_in_those_directories(self):
         self.tree()
@@ -107,12 +93,10 @@ class NestedInstructionFileTests(base.Case):
         self.assertEqual(self.mode_of(e, self.c.root), "write")
         self.assertIsNone(self.mode_of(e, self.c.root / "notes" / "scratch.txt"))
 
-    def test_a_tree_with_too_many_directories_is_refused_not_half_protected(self):
+    def test_a_tree_with_many_directories_is_no_longer_walked_for_an_open_session(self):
         for i in range(codex_adapter.MAX_NESTED_DIRS + 5):
             (self.c.root / "many" / ("d%04d" % i)).mkdir(parents=True)
-        with self.assertRaises(AdapterError) as cm:
-            self.entries("free")
-        self.assertIn("Next:", str(cm.exception))
+        self.entries("free")                                         # nothing to walk, so nothing to refuse
 
     def test_the_gap_that_remains_is_declared(self):
         _, wall, _ = self.parts("free")

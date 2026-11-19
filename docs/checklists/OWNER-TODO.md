@@ -70,6 +70,17 @@ See `docs/checklists/OWNER-TODO-WP6.md`: the first local probe run (`eng agents 
 1. `brain/facts/rules.json` (IV-A1), `machinery/templates/room/agents.tmpl` and `brain/policy/*.yaml` changed, so the control-plane pin no longer matches and the generated files are stale. In the main checkout, in a terminal: `./machinery/bin/eng repin` (read the listed paths, type the first 12 characters of the digest), then `./machinery/bin/eng brain skills --write` and commit what it regenerates. The builder did not run `eng repin`.
 2. After that, open one open session with decoy data only (`./machinery/bin/eng open --free`) and confirm: no permission prompt storm for ordinary commands (your own Claude settings decide), `ls`, `cat` and `git status` run, no Stop-hook block when you finish. Then open the practice room (`eng open`) and confirm the room is as before (a `cat` of a file is refused). If an open tab asks for a permission on every command, set your own mode in your user settings; `specs/NEXT.md` N-CR23-1 says why.
 
+## Client-only security, group D (handoff items 5, 3, 4, 1; built, owner-run items listed)
+1. `AGENTS.md`, `brain/facts/rules.json`, `brain/policy/*.yaml`, `registry/pieces.yaml` and the generated template-hash list changed, so the control-plane pin is stale. In the main checkout, in a terminal: `./machinery/bin/eng repin` (read the listed paths first). Nothing else is required.
+2. Optional: remove the unused `expected_collaborators` key from `~/.config/business-workspace/tools.json` (it is ignored now, not rejected).
+3. Optional live check: in a free tab, read `~/.ssh` is no longer stopped by a rule, `machinery/` and `AGENTS.md` are editable, and the CRM folder is readable and writable; in a client room all three are still stopped (use decoy data only).
+
+## Group C: context shopping in every tab (handoff "security only for client rooms", items 7 to 9)
+In the main checkout after merging: `./setup.sh --no-clone` (writes `machinery/bin/ctx`, the generated `.claude/settings.json` hook at the root and in cloned open pieces, and the open index), then `./machinery/bin/eng doctor`. Then in a PLAIN `claude` tab started at the root, type "plan the week" and check that a fenced context-shop basket arrives (the hook is not proven live: ADR 0003); a general question must get nothing. Do not run `eng repin` for this PR unless the merge tells you to (control-plane files changed: `machinery/`).
+
+
+
+
 ## Spec 07c (the trust step: attack, the package both developers sign, client messages; built, awaiting the owner; nothing marked done)
 See `docs/checklists/07c.md`: the first panel on the practice client (the first scripted headless call, O-3: decide before you run it), reading its findings, both of you signing the package at a real terminal, filing the client's approval email, the first real `eng approve --sent` of a client message, the interactive fallback, and reading the proposal in a browser. After the merge: `eng admin room-baseline` per room (the `package` and `attack` playbooks), `eng brain skills --write` in each piece, then `eng repin`.
 ## Group C: context shopping in every tab (handoff "security only for client rooms", items 7 to 9)

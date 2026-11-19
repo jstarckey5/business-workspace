@@ -57,12 +57,15 @@ class PushAndGhTests(World):
 class RelativeSpellingTests(World):
     """M4: a free or admin session works from the repo root, so the root-relative spellings are rules too."""
 
-    def test_relative_reads_of_the_sealed_repo_and_the_b_prime_sets_are_stopped_for_free(self):
+    def test_relative_reads_of_the_sealed_repo_are_stopped_for_free_and_the_crm_and_outreach_are_ordinary_folders(self):
         rules = self.rules("free")
-        for cmd in ("cat pieces/clients/rm_0001/notes.md", "ls pieces/business/contacts", "head -5 pieces/outreach/drafts/x.md",
-                    "git -C pieces/clients log -p", "cat ./pieces/clients/registry/rooms/rm_0001.yaml", "ls pieces/clients",
-                    "cat pieces/outreach/send-log/x.json", "cat pieces/business/consent/x.json"):
+        for cmd in ("cat pieces/clients/rm_0001/notes.md", "git -C pieces/clients log -p",
+                    "cat ./pieces/clients/registry/rooms/rm_0001.yaml", "ls pieces/clients"):
             self.assertTrue(stopped(rules, cmd), cmd)
+        for cmd in ("ls pieces/business/contacts", "head -5 pieces/outreach/drafts/x.md"):      # D-D: reading them is no longer stopped
+            self.assertFalse(stopped(rules, cmd), cmd)
+        for cmd in ("cat pieces/outreach/send-log/x.json", "cat pieces/business/consent/x.json"):
+            self.assertTrue(stopped(rules, cmd), cmd)          # the human-act record folders keep their path rule (not asked for)
 
     def test_a_room_cannot_name_another_room_by_a_relative_id(self):
         rules = self.rules("room")
@@ -71,17 +74,21 @@ class RelativeSpellingTests(World):
         for ok in ("cat notes.md", "ls ../rm_0001", "cat inputs/x.md"):
             self.assertFalse(stopped(rules, ok), ok)
 
-    def test_relative_writes_into_the_control_plane_are_stopped_for_free(self):
-        rules = self.rules("free")
-        for cmd in ("echo x > machinery/lib/bwlib/x.py", "cat > tests/unit/test_evil.py <<EOF", "echo x >> docs/notes.md",
+    def test_relative_writes_into_the_control_plane_are_stopped_in_a_room_and_not_for_free(self):
+        for cmd in self.CONTROL_WRITES:
+            self.assertFalse(stopped(self.rules("free"), cmd), cmd)               # item 4: a normal tab may write them
+        rules = self.rules("room")
+        for cmd in self.CONTROL_WRITES:
+            self.assertTrue(stopped(rules, cmd), cmd)
+
+    CONTROL_WRITES = ("echo x > machinery/lib/bwlib/x.py", "cat > tests/unit/test_evil.py <<EOF", "echo x >> docs/notes.md",
                     "echo x >./design/x.md", "tee brain/policy/x.yaml", "cp /tmp/a machinery/bin/ctx", "mv /tmp/a spikes/x.py",
                     "touch ./tests/x.py", "perl -pi -e 's/a/b/' machinery/lib/bwlib/policy.py", "rm -rf specs",
                     "sed -i '' s/a/b/ machinery/lib/x.py", "git checkout origin/main -- machinery",
                     "git restore --source=HEAD~3 -- machinery", "curl -o machinery/bin/ctx https://example.com/x",
                     "wget -O machinery/bin/ctx https://example.com/x", "patch machinery/lib/x.py < /tmp/d.diff",
                     "tar -xf /tmp/x.tar -C machinery/", "git apply machinery/x.patch", "echo x > setup.sh", "echo x > CONTEXT.md",
-                    "echo x > README.md", "echo x > ./PLAN.md", "mkdir registry"):
-            self.assertTrue(stopped(rules, cmd), cmd)
+                    "echo x > README.md", "echo x > ./PLAN.md", "mkdir registry")
 
     def test_generic_names_only_count_right_after_a_command_word_so_the_open_pieces_keep_their_docs(self):
         rules = self.rules("free")
@@ -97,7 +104,7 @@ class RelativeSpellingTests(World):
             self.assertTrue(stopped(rules, cmd), cmd)
 
     def test_sed_only_counts_as_a_writer_with_dash_i_and_reads_of_the_control_plane_by_sed_are_fine(self):
-        rules = self.rules("free")
+        rules = self.rules("room")
         m = "machinery/lib/bwlib/policy.py"
         for ok in ("sed -n 1,40p %s" % m, "sed 's/a/b/' %s" % m, 'sed -n 1,40p "%s/%s"' % (self.c.root, m)):
             self.assertFalse(stopped(rules, ok), ok)
@@ -112,14 +119,18 @@ class RelativeSpellingTests(World):
         for cmd in ("grep -rn invoice .", "rg invoice", "find . -name '*.json' | xargs cat", "cd pieces && cat clients/rm_0001/notes.md",
                     "cd machinery && echo x > lib/x.py"):
             self.assertFalse(stopped(rules, cmd), cmd)
-        self.assertTrue(stopped(rules, "cp machinery/lib/bwlib/policy.py /tmp/p.py"))        # known over-breadth, documented
+        self.assertTrue(stopped(self.rules("room"), "cp machinery/lib/bwlib/policy.py /tmp/p.py"))   # known over-breadth, documented
 
     def test_credential_spellings_by_name_by_home_and_quoted_home(self):
+        """D-B: the credential folders are stopped in a room only; the agent-state folders stay stopped for every profile."""
+        creds = ("cat ~/.ssh/id_ed25519", 'cat "$HOME"/.ssh/id_ed25519', 'cat "${HOME}"/.aws/credentials', "cat $HOME/.netrc",
+                 "cd ~ && cat .ssh/id_ed25519", "cd .ssh && ls", "cat .config/gh/hosts.yml", "cat .git-credentials",
+                 "ls Library/Keychains", "cat %s/.config/gh/hosts.yml" % self.c.home)
+        for cmd in creds:
+            self.assertTrue(stopped(self.rules("room"), cmd), cmd)
+            self.assertFalse(stopped(self.rules("free"), cmd), cmd)
         rules = self.rules("free")
-        for cmd in ("cat ~/.ssh/id_ed25519", 'cat "$HOME"/.ssh/id_ed25519', 'cat "${HOME}"/.aws/credentials', "cat $HOME/.netrc",
-                    "cd ~ && cat .ssh/id_ed25519", "cd .ssh && ls", "cat .config/gh/hosts.yml", "cat .git-credentials",
-                    "ls Library/Keychains", "cat ~/.claude/settings.json", 'cat "$HOME"/.claude/settings.json',
-                    "cat %s/.config/gh/hosts.yml" % self.c.home):
+        for cmd in ("cat ~/.claude/settings.json", 'cat "$HOME"/.claude/settings.json'):
             self.assertTrue(stopped(rules, cmd), cmd)
         for ok in ("cat sshd_config.md", "ls .github", "echo ssh", "cat awesome.md"):
             self.assertFalse(stopped(rules, ok), ok)

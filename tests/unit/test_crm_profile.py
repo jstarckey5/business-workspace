@@ -47,39 +47,26 @@ class WebAllowedTests(ProfileCase):
         self.assertNotIn("sandbox", settings)                      # CR-20: rules, not the OS sandbox
         self.assertNotIn("allow", settings["permissions"])         # CR-23: an open profile has no allow list; the tool list carries the web tools
 
-    def test_b_prime_readers_and_the_web_are_independent_in_every_policy_file(self):
-        """The earlier "rule of two" (no web-capable profile holds B') is dropped (CR-1, CR-20). What stays a property: `free`
-        and `research` keep the B' deny rules as accident catchers (RP-2 item 2), and the three profiles that hold B' hold
-        exactly the pieces their work needs."""
-        want = {"free": [], "research": [], "admin": [], "crm": ["pc_business"], "drafting": ["pc_outreach", "pc_business"],
-                "room": ["pc_business", "pc_outreach"]}
+    def test_no_policy_file_names_a_b_prime_set(self):
+        """The CRM and outreach are ordinary folders (client-only handoff, D-D): the allowlist of B' readers is gone."""
         for name in PROFILES:
-            self.assertEqual(self.data(name)["b_prime_allowed"], want[name], name)
+            self.assertNotIn("b_prime_allowed", self.data(name), name)
 
-    def test_the_crm_session_has_no_sealed_access_and_no_other_pieces_bprime(self):
+    def test_the_crm_session_has_no_sealed_access(self):
         d = self.data("crm")
         self.assertEqual(d["sealed"], "deny")
-        self.assertEqual(d["b_prime_allowed"], ["pc_business"])
+        self.assertNotIn("b_prime_allowed", d)
 
 
 class BPrimeReadersTests(ProfileCase):
-    def test_the_crm_folder_is_readable_by_crm_drafting_and_room_sessions(self):
-        """CR-2: a room reads the open pieces, the CRM and outreach included."""
+    def test_the_crm_folder_and_its_history_are_readable_by_every_session(self):
+        """D-D, and CR-2 for a room: no profile denies the CRM folder, its history or the outreach folders."""
         for name in PROFILES:
             w, e = self.wall(name)
-            readable = str(e.root / "pieces" / "business") not in w.rule_read_denies
-            self.assertEqual(readable, name in ("crm", "drafting", "room"), name)
-
-    def test_where_the_crm_folder_is_denied_its_history_is_denied_too(self):
-        for name in ("free", "research", "admin"):
-            w, e = self.wall(name)
-            self.assertIn(str(e.root / "pieces" / "business" / ".git"), w.deny_read, name)
-
-    def test_the_crm_session_may_read_its_own_history_and_nobody_elses_bprime(self):
-        w, e = self.wall("crm")
-        self.assertNotIn(str(e.root / "pieces" / "business" / ".git"), w.deny_read)
-        for p in ("drafts", "prospect-research", "send-log"):
-            self.assertIn(str(e.root / "pieces" / "outreach" / p), w.deny_read)
+            self.assertNotIn(str(e.root / "pieces" / "business"), w.rule_read_denies, name)
+            self.assertNotIn(str(e.root / "pieces" / "business" / ".git"), w.deny_read, name)
+            for p in ("drafts", "prospect-research", "send-log"):
+                self.assertNotIn(str(e.root / "pieces" / "outreach" / p), w.deny_read, (name, p))
 
 
 class WriteDenyTests(ProfileCase):

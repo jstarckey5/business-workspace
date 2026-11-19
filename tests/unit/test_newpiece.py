@@ -44,12 +44,12 @@ class Case(support.TempCase):
 class CreateOpenTests(Case):
     def test_happy_path_open_piece(self):
         self.answer = lambda expected: True
-        r = self.create(b_prime=["notes/**"])
+        r = self.create()
         self.assertEqual(r.piece["id"], "pc_research")
         self.assertEqual(r.piece["repo"], "bw-research")
         self.assertEqual(r.piece["kind"], "open")
         self.assertIs(r.piece["seal"], False)
-        self.assertEqual(r.piece["b_prime"], ["notes/**"])
+        self.assertNotIn("b_prime", r.piece)
         # the repo exists, was created private, the clone exists with the identity and a skeleton branch
         self.assertTrue((self.root / "pieces" / "research" / ".git").exists())
         self.assertIn(["repo", "create", "jstarckey5/bw-research", "--private", "--add-readme",
@@ -184,10 +184,6 @@ class RefusalTests(Case):
                 self.create(bad)
         with self.assertRaises(newpiece.NewPieceError):
             self.create("research", "weird")
-        with self.assertRaises(newpiece.NewPieceError):
-            self.create("research", "open", b_prime=["../x"])
-        with self.assertRaises(newpiece.NewPieceError):
-            self.create("research", "sealed", b_prime=["notes/**"])
 
     def test_repo_that_came_out_public_or_with_extra_collaborators_is_flagged_and_not_registered(self):
         self.answer = True

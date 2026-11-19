@@ -1,6 +1,6 @@
 {
   "profile": "drafting",
-  "description": "Outreach drafting: reads outreach and CRM contact and consent records (B'), the CRM read-only; web allowed (CR-1); a person sends. Open context (CR-23): no command allowlist, no command-name denies and no blocking hook; only a client room is held by rules.",
+  "description": "Outreach drafting: reads outreach and the CRM as ordinary folders (the CRM is an extra directory); web allowed (CR-1); a person sends. Open context (CR-23): no command allowlist, no command-name denies and no blocking hook; only a client room is held by rules.",
   "started": "pieces/outreach",
   "reads": [
     "the outreach piece",
@@ -23,14 +23,10 @@
   "web": "yes",
   "connectors": "none",
   "sealed": "deny",
-  "b_prime_allowed": [
-    "pc_outreach",
-    "pc_business"
-  ],
   "read_only_pieces": [
     "pc_business"
   ],
-  "control_plane_writes": "deny",
+  "control_plane_writes": "allow",
   "bash_auto_allow": true,
   "env": {
     "telemetry": "off"

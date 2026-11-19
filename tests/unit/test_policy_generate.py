@@ -18,10 +18,8 @@ def env(tmp, rooms=("rm_0001", "rm_0002"), room=None, sealed_outside=False):
     sealed = (tmp / "sealed outside" / "clients") if sealed_outside else root / "pieces" / "clients"
     pieces = [
         {"id": "pc_clients", "kind": "sealed-repo", "path": "pieces/clients", "repo": "bw-clients", "seal": True},
-        {"id": "pc_business", "kind": "open", "path": "pieces/business", "repo": "bw-business", "seal": False,
-         "b_prime": ["**"]},
-        {"id": "pc_outreach", "kind": "open", "path": "pieces/outreach", "repo": "bw-outreach", "seal": False,
-         "b_prime": ["drafts/**", "prospect-research/**", "send-log/**", "context/cards/**", "board/**"]},
+        {"id": "pc_business", "kind": "open", "path": "pieces/business", "repo": "bw-business", "seal": False},
+        {"id": "pc_outreach", "kind": "open", "path": "pieces/outreach", "repo": "bw-outreach", "seal": False},
     ]
     return policy.Env(root=root, home=tmp / "home dir", sealed=sealed, config_dir=tmp / "bw config",
                       state_dir=tmp / "bw state", pieces=pieces, rooms=list(rooms), room=room)
@@ -115,15 +113,14 @@ class DenyListTests(support.TempCase):
                     self.assertNotIn("/../", p)
                     self.assertFalse(p.endswith("/") and p != "/", p)
 
-    def test_free_denies_sealed_credentials_state_and_every_bprime_set(self):
+    def test_free_denies_sealed_and_agent_state_and_machine_dirs_only(self):
         w, e = self.wall("free")
-        want = [e.sealed, e.sealed / ".git", e.home / ".claude", e.home / ".codex", e.home / ".config" / "gh",
-                e.home / ".ssh", e.home / "Library" / "Keychains", e.config_dir, e.state_dir,
-                e.root / "pieces" / "business", e.root / "pieces" / "outreach" / "drafts",
-                e.root / "pieces" / "outreach" / "prospect-research", e.root / "pieces" / "outreach" / "send-log",
-                e.root / "pieces" / "outreach" / "context" / "cards", e.root / "pieces" / "outreach" / "board"]
-        for p in want:
+        for p in (e.sealed, e.sealed / ".git", e.home / ".claude", e.home / ".codex", e.config_dir, e.state_dir):
             self.assertIn(str(p), w.deny_read, p)
+        for p in (e.home / ".config" / "gh", e.home / ".ssh", e.home / "Library" / "Keychains",          # client-only security (D-B)
+                  e.root / "pieces" / "business", e.root / "pieces" / "outreach" / "drafts",              # D-D: ordinary folders
+                  e.root / "pieces" / "outreach" / "send-log", e.root / "pieces" / "business" / ".git"):
+            self.assertNotIn(str(p), w.deny_read, p)
 
     def test_free_can_still_read_open_non_bprime_files(self):
         w, e = self.wall("free")
@@ -131,24 +128,20 @@ class DenyListTests(support.TempCase):
         self.assertNotIn(str(e.root), w.deny_read)
         self.assertNotIn(str(e.root / "brain"), w.deny_read)
 
-    def test_crm_may_read_its_bprime_but_not_outreach_bprime_or_sealed(self):
-        w, e = self.wall("crm")
-        self.assertNotIn(str(e.root / "pieces" / "business"), w.deny_read)
-        self.assertIn(str(e.root / "pieces" / "outreach" / "drafts"), w.deny_read)
-        self.assertIn(str(e.sealed), w.deny_read)
+    def test_crm_and_drafting_deny_the_sealed_repo_and_nothing_of_the_open_pieces(self):
+        for name in ("crm", "drafting"):
+            w, e = self.wall(name)
+            self.assertNotIn(str(e.root / "pieces" / "business"), w.deny_read, name)
+            self.assertNotIn(str(e.root / "pieces" / "outreach" / "drafts"), w.deny_read, name)
+            self.assertIn(str(e.sealed), w.deny_read, name)
 
-    def test_drafting_may_read_outreach_and_crm_bprime(self):
-        w, e = self.wall("drafting")
-        self.assertNotIn(str(e.root / "pieces" / "business"), w.deny_read)
-        self.assertNotIn(str(e.root / "pieces" / "outreach" / "drafts"), w.deny_read)
-        self.assertIn(str(e.sealed), w.deny_read)
-
-    def test_every_profile_denies_credentials_agent_state_and_machine_dirs(self):
+    def test_every_profile_denies_agent_state_and_machine_dirs_and_only_the_room_denies_credentials(self):
         for name in PROFILES:
             w, e = self.wall(name, room="rm_0001" if name == "room" else None)
-            for p in (e.home / ".claude", e.home / ".codex", e.home / ".config" / "gh", e.home / ".ssh",
-                      e.home / "Library" / "Keychains", e.config_dir, e.state_dir):
+            for p in (e.home / ".claude", e.home / ".codex", e.config_dir, e.state_dir):
                 self.assertIn(str(p), w.deny_read, (name, p))
+            for p in (e.home / ".config" / "gh", e.home / ".ssh", e.home / "Library" / "Keychains"):
+                self.assertEqual(str(p) in w.deny_read, name == "room", (name, p))
 
     def test_room_profile_parent_deny_with_own_room_allow(self):
         """The `os` emission: a parent deny of the sealed repo with an allow of one room. CR-2: the open pieces (B' included) are
@@ -179,8 +172,8 @@ class DenyListTests(support.TempCase):
         with self.assertRaises(policy.PolicyError):
             policy.generate(policy.load_profile(ROOT, "free"), env(self.tmp, room="rm_0001"))
 
-    def test_write_denies_cover_control_plane_human_act_records_and_git_internals(self):
-        w, e = self.wall("free")
+    def test_write_denies_cover_control_plane_human_act_records_and_git_internals_in_a_room(self):
+        w, e = self.wall("room", room="rm_0001")
         r = e.root
         for p in (r / "AGENTS.md", r / "CLAUDE.md", r / "brain" / "policy", r / "brain" / "skills", r / "machinery",
                   r / "registry", r / ".claude", r / ".codex", r / ".agents", r / ".githooks", r / ".gitattributes",
@@ -191,6 +184,17 @@ class DenyListTests(support.TempCase):
                   r / "pieces" / "business" / "approvals", r / "pieces" / "outreach" / "runs",
                   r / "pieces" / "outreach" / "client-events"):
             self.assertIn(str(p), w.deny_write, p)
+
+    def test_an_open_profile_keeps_human_act_records_and_git_internals_but_not_the_control_plane(self):
+        for name in ("free", "crm", "drafting", "research", "admin"):
+            w, e = self.wall(name)
+            r = e.root
+            for p in (r / ".git" / "refs", r / ".git" / "objects", r / ".git" / "packed-refs",
+                      r / "pieces" / "business" / "consent", r / "pieces" / "outreach" / "send-log"):
+                self.assertIn(str(p), w.deny_write, (name, p))
+            for p in (r / "AGENTS.md", r / "brain" / "policy", r / "machinery", r / "registry", r / "design", r / "docs",
+                      r / "specs", r / "tests", r / "PLAN.md"):
+                self.assertNotIn(str(p), w.deny_write, (name, p))
 
     def test_generated_control_files_in_every_repo_include_the_other_agents_names(self):
         w, e = self.wall("free")
@@ -229,14 +233,9 @@ class DenyListTests(support.TempCase):
     def test_paths_with_spaces_and_quotes_are_preserved_verbatim(self):
         e = env(self.tmp)
         e = policy.Env(**{**e.__dict__, "home": self.tmp / "ho'me \"x\" dir"})
-        w = policy.generate(policy.load_profile(ROOT, "free"), e)
+        e.room = "rm_0001"
+        w = policy.generate(policy.load_profile(ROOT, "room"), e)
         self.assertIn(str(e.home / ".ssh"), w.deny_read)
-
-    def test_unsupported_bprime_glob_fails_closed(self):
-        e = env(self.tmp)
-        e.pieces[2]["b_prime"] = ["drafts/*/x"]
-        with self.assertRaises(policy.PolicyError):
-            policy.generate(policy.load_profile(ROOT, "free"), e)
 
     def test_piece_path_escaping_the_root_is_refused(self):
         e = env(self.tmp)
@@ -264,14 +263,16 @@ class DenyListTests(support.TempCase):
 
 class RulesTests(support.TempCase):
     def test_edit_and_read_rules_use_double_slash_absolute_form_for_file_and_tree(self):
-        w = policy.generate(policy.load_profile(ROOT, "free"), env(self.tmp))
+        w = policy.generate(policy.load_profile(ROOT, "room"), env(self.tmp, room="rm_0001"))
         e = env(self.tmp)
         rules = policy.permission_denies(w)
         agents = str(e.root / "AGENTS.md")
         self.assertIn("Edit(/%s)" % agents, rules)
         self.assertIn("Edit(/%s/**)" % agents, rules)
-        self.assertIn("Read(/%s/**)" % e.sealed, rules)
         self.assertTrue(all(r.startswith(("Edit(//", "Read(//", "Bash(", "Edit(**/")) for r in rules))
+        free = policy.permission_denies(policy.generate(policy.load_profile(ROOT, "free"), env(self.tmp)))
+        self.assertIn("Read(/%s/**)" % e.sealed, free)
+        self.assertNotIn("Edit(/%s)" % agents, free)                       # item 4: the control plane is a room's only
 
     def test_bash_allow_rules_are_quoted_absolute_and_deny_rules_are_bare_names(self):
         e = env(self.tmp)
@@ -340,35 +341,30 @@ class ReviewFixTests(support.TempCase):
             self.assertIn(str(e.sealed / "rm_0001" / "records" / n), w.deny_write)
             self.assertIn(str(e.sealed / "rm_0001" / n), w.deny_write)
 
-    def test_b2_a_pieces_git_dir_is_read_denied_unless_the_profile_may_hold_its_bprime(self):
-        for name in ("free", "research", "crm", "admin"):
+    def test_a_pieces_git_dir_is_not_read_denied_to_any_profile(self):
+        """D-D: the CRM and outreach are ordinary folders; their history is as readable as their files."""
+        for name in PROFILES:
             w, e = self.wall(name, room="rm_0001" if name == "room" else None)
-            self.assertIn(str(e.root / "pieces" / "outreach" / ".git"), w.deny_read, name)
-        for name in ("drafting", "room"):                      # a room reads the open pieces (CR-2)
-            w, e = self.wall(name, room="rm_0001" if name == "room" else None)
-            self.assertNotIn(str(e.root / "pieces" / "outreach" / ".git"), w.deny_read, name)
-        w, e = self.wall("drafting")
-        self.assertNotIn(str(e.root / "pieces" / "outreach" / ".git"), w.deny_read)
-        w, e = self.wall("crm")
-        self.assertNotIn(str(e.root / "pieces" / "business" / ".git"), w.deny_read)
-        self.assertIn(str(e.root / "pieces" / "outreach" / ".git"), w.deny_read)
+            for piece in ("outreach", "business"):
+                self.assertNotIn(str(e.root / "pieces" / piece / ".git"), w.deny_read, (name, piece))
 
-    def test_m4_other_credential_stores_are_denied_to_every_profile(self):
+    def test_m4_other_credential_stores_are_denied_in_a_room_only(self):
         for name in PROFILES:
             w, e = self.wall(name, room="rm_0001" if name == "room" else None)
             for sub in (".aws", ".netrc", ".npmrc", ".git-credentials", ".docker", ".kube", ".gnupg", ".zsh_history"):
-                self.assertIn(str(e.home / sub), w.deny_read, (name, sub))
+                self.assertEqual(str(e.home / sub) in w.deny_read, name == "room", (name, sub))
 
-    def test_m5_instruction_carrying_files_are_write_denied_and_nested_ones_edit_denied(self):
-        w, e = self.wall("free")
+    def test_m5_instruction_carrying_files_are_write_denied_and_nested_ones_edit_denied_in_a_room(self):
+        w, e = self.wall("room", room="rm_0001")
         for n in ("brain/lessons", "brain/memory", "brain/facts", "brain/maps", "brain/lenses", "PLAN.md", "specs",
                   ".gitignore", "README.md"):
             self.assertIn(str(e.root / n), w.deny_write, n)
         rules = policy.permission_denies(w)
         for g in ("Edit(**/CLAUDE.md)", "Edit(**/AGENTS.md)", "Edit(**/.claude/**)"):
             self.assertIn(g, rules)
-        wa, _ = self.wall("admin")
-        self.assertEqual(wa.edit_deny_globs, [])
+        for name in ("free", "crm", "drafting", "research", "admin"):
+            wa, _ = self.wall(name)
+            self.assertEqual(wa.edit_deny_globs, [], name)
 
     def test_m9_both_the_given_and_the_real_path_spelling_are_listed(self):
         import os

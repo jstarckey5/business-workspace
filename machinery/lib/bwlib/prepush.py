@@ -1,19 +1,17 @@
 """The git pre-push hook (spec 04b; blueprint 7; DESIGN 4.2): `.githooks/pre-push` runs `eng pre-push <remote> <url>` with the
 pushed refs on stdin (`<local ref> <local sha> <remote ref> <remote sha>` per line).
 
- - LEAK checks run over EVERY commit that would be sent, and block every ref, `wip/` and `review/` included. They are the
+ - LEAK checks (the clients repo ONLY: client-only security, D-B; no other repo is scanned) run over EVERY commit that would be
+   sent, and block every ref, `wip/` and `review/` included. They are the
    same scan as pre-commit (`bwlib/scan.py`): secret patterns (latin-1 and UTF-16, a token split over lines), instruction-named files in any directory, files
    over the size budget. The identifier check is a stub (`scan.identifier_scan_stub`, spec 07a): it compares no client name,
    alias, domain or canary with anything, and fails closed only when the sealed repo is expected but not readable. A client
    name in an open piece's file is therefore caught by no hook today (docs/hooks.md says so too).
  - INTEGRITY checks block only `refs/heads/main`: the records in the pushed tree validate (and the tree is the pushed
-   commit, with nothing uncommitted or untracked); and, once the repo is expected to have two collaborators, every NEW change
-   to the control plane arrived through a reviewed merge whose `Approved-by` person made the merge and wrote none of the
-   reviewed commits (see `approval_problems`). Nested registered pieces are skipped (their own hooks judge them); a `.git`
+   commit, with nothing uncommitted or untracked). Nested registered pieces are skipped (their own hooks judge them); a `.git`
    entry alone is not a reason to skip a folder.
- - The collaborator count is REPORT-ONLY (specs/NEXT.md N-1: the setting is per repo, and the main repo already has a second
-   collaborator): a mismatch is a note, never a block. It is looked up only for GitHub remotes; a file remote (a local bare
-   repository, which is what the two-clone tests use) skips every GitHub-only call.
+ - No second-person approval and no collaborator count (client-only handoff, D-C): a control-plane change reaches `main` like
+   any other change; the only approval either operator gives is `eng approve` (phase gates, --pack, --consent, --sent).
  - Crash policy: any internal error BLOCKS (exit 1, with `Next:`); a hook that cannot run must not wave a push through.
 The tombstone check (a push descending from a tombstoned commit is refused) arrives with 07d and 11.
 Findings name the path and rule, never a matched value.
@@ -24,16 +22,15 @@ import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Optional, TextIO
+from typing import Optional, TextIO
 
-from . import approvals, checks, container, people, pieces, policy, scan, status, tools
+from . import checks, container, people, pieces, scan, status, tools
 
 ZERO = "0" * 40
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 GIT_FALLBACK = "/usr/bin/git"
 MAX_COMMITS = 2000
 SHA = re.compile(r"[0-9a-f]{40}")
-GITHUB_URL = re.compile(r"(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+?)(?:\.git)?/?$")
 MAX_MARKER_DEPTH = 3
 
 
@@ -44,7 +41,6 @@ class Deps:
     git: str = GIT_FALLBACK
     env: Optional[dict] = None
     cfg: Optional[dict] = None
-    collaborators: Optional[Callable] = None     # (owner, repo) -> [logins] or None; None: the real `gh` (GitHub remotes only)
     out: TextIO = field(default_factory=lambda: sys.stdout)
     err: TextIO = field(default_factory=lambda: sys.stderr)
     # True when the push comes through `bw-push` (it sets BW_PUSH_VIA=bw-push for its `git push`). `main` is changed only by the
@@ -203,143 +199,6 @@ def integrity(deps, tip):
     return out
 
 
-def expected_collaborators(cfg, repo_name):
-    """The per-machine setting: a number (every repo) or a map {repo name: number}; default 1 (N-1 in specs/NEXT.md)."""
-    v = (cfg or {}).get("expected_collaborators", 1)
-    if isinstance(v, dict):
-        v = v.get(repo_name, v.get("*", 1))
-    return v if isinstance(v, int) and not isinstance(v, bool) and v >= 1 else 1
-
-
-def _commit_meta(deps, commits):
-    """{sha: (parent shas, author email)} for the commits, in one git call."""
-    r = _git(deps, "log", "--no-walk=unsorted", "--stdin", "--format=%H%x1f%P%x1f%ae", input=("\n".join(commits) + "\n").encode())
-    if r.returncode != 0:
-        raise Block("pre-push: could not read the commits to send. Next: eng doctor")
-    meta = {}
-    for line in r.stdout.decode("utf-8", "replace").splitlines():
-        sha, _, rest = line.partition("\x1f")
-        parents, _, email = rest.partition("\x1f")
-        meta[sha] = (parents.split(), email)
-    return meta
-
-
-def _control_paths(deps, commit):
-    """Control-plane paths `commit` changes relative to its FIRST parent (for a merge: everything the merged branch brought)."""
-    r = _git(deps, "diff-tree", "-r", "--name-only", "-z", "--no-commit-id", "--root", "-m", "--first-parent", commit)
-    if r.returncode != 0:
-        raise Block("pre-push: could not read commit %s. Next: eng doctor" % commit[:7])
-    return [n for n in r.stdout.decode("utf-8", "replace").split("\0") if n and approvals.is_control_plane_path(n)]
-
-
-def approval_problems(deps, commits, expected, tip=None):
-    """Once two collaborators are expected, every NEW change to the control plane that reaches `main` must come in through a
-    reviewed merge (`eng approve <review-branch>`, DESIGN 2.5). The rule judges the FIRST-PARENT line of the new commits:
-      - a first-parent commit that is not a merge and changes the control plane is refused (a trailer on it proves nothing);
-      - a first-parent MERGE that changes the control plane needs an `Approved-by: <person>` where that person is registered,
-        is the person who MADE the merge (its author: `eng approve` commits as the approver), and wrote none of the new
-        commits on the merged branch. The branch commits themselves are not judged one by one: the merge is the approval;
-      - a merge whose branch commits are all already on the remote (a sync merge, `eng open`'s merge-pull) is not a new
-        change: the changes it lists were pushed, and approved, before.
-    A trailer is still typed text; the control is who can write to the remote and the two-person review, and this check
-    catches the honest mistakes and the cheap forgeries (a self-typed trailer by the branch author, a trailer naming someone
-    who did not make the merge, an unregistered name or author, a trailer on a plain commit). Returns problems (strings)."""
-    if expected < 2 or not commits:
-        return []
-    registry = people.load(deps.root)
-    ids = {p["id"] for p in registry}
-    new = set(commits)
-    meta = _commit_meta(deps, commits)
-    tip = tip if tip in new else commits[-1]
-    chain, cur = [], tip
-    while cur in new and cur not in chain:
-        chain.append(cur)
-        parents = meta[cur][0]
-        cur = parents[0] if parents else None
-    bad = []
-    for c in chain:
-        touched = _control_paths(deps, c)
-        if not touched:
-            continue
-        parents, email = meta[c]
-        short = c[:7]
-        if len(parents) < 2:
-            bad.append("%s changes the control plane (%d path(s), first: %s) directly, not through a reviewed merge. Control-plane "
-                       "changes go in with `eng approve <review-branch>`; an Approved-by trailer on a plain commit proves nothing"
-                       % (short, len(touched), touched[0]))
-            continue
-        out = _git(deps, "rev-list", c, "--not", parents[0])
-        branch = [x for x in out.stdout.decode().split() if x != c and x in new] if out.returncode == 0 else None
-        if branch is None:
-            raise Block("pre-push: could not list the commits of merge %s. Next: eng doctor" % short)
-        if not branch:
-            continue                                    # a sync merge: nothing new came in through it
-        # an EVIL MERGE: control-plane paths the merge commit itself changes, that the reviewed branch never touched, would be
-        # approved by someone who is not a second pair of eyes (the approver wrote them). A conflict resolution in a path the
-        # branch touched is fine: it is part of what was reviewed.
-        reviewed = set()
-        for other in parents[1:]:
-            mb = _text(deps, "merge-base", parents[0], other)
-            d = _git(deps, "diff", "--name-only", "-z", "--no-renames", (mb or "").strip(), other)
-            if not (mb or "").strip() or d.returncode != 0:
-                raise Block("pre-push: could not compare merge %s with its branch. Next: eng doctor" % short)
-            reviewed |= {n for n in d.stdout.decode("utf-8", "replace").split("\0") if n}
-        extra = [t for t in touched if t not in reviewed]
-        if extra:
-            bad.append("merge %s changes %d control-plane path(s) the reviewed branch does not touch (first: %s), so nobody but "
-                       "its author wrote or saw them. Put them in a review branch of their own"
-                       % (short, len(extra), extra[0]))
-            continue
-        merger = people.person_for_email(registry, email)
-        authors = set()
-        unknown = False
-        for b in branch:
-            if b not in meta:
-                meta.update(_commit_meta(deps, [b]))
-            who = people.person_for_email(registry, meta[b][1])
-            unknown = unknown or who is None
-            authors.add(who)
-        trailer = _text(deps, "log", "-1", "--format=%(trailers:key=Approved-by,valueonly,separator=%x2c)", c) or ""
-        approvers = [t.strip() for t in trailer.split(",") if t.strip()]
-        if unknown:
-            bad.append("merge %s brings in control-plane changes from a commit whose author address is not in "
-                       "registry/people.yaml, so its approver cannot be judged. Approved-by needs registered people" % short)
-        elif not any(a in ids and a == merger and a not in authors for a in approvers):
-            bad.append("merge %s changes the control plane without an Approved-by from a registered person who made this merge "
-                       "and wrote none of the %d reviewed commit(s). Use `eng approve <review-branch>` (as the non-author)"
-                       % (short, len(branch)))
-    return bad
-
-
-def collaborator_note(deps, url):
-    """A note about the collaborator count, or None. REPORT-ONLY; GitHub remotes only (a file remote has no collaborators
-    and no GitHub call is made for it)."""
-    m = GITHUB_URL.match(url or "")
-    if not m:
-        return None
-    owner, repo = m.group(1), m.group(2)
-    expected = expected_collaborators(deps.cfg, repo)
-    try:
-        logins = deps.collaborators(owner, repo) if deps.collaborators else _gh_collaborators(deps, owner, repo)
-    except Exception:
-        return "collaborator list for %s not checked (could not ask GitHub); report only" % repo
-    if logins is None:
-        return "collaborator list for %s not checked (gh unavailable); report only" % repo
-    if len(logins) != expected:
-        return ("%s has %d collaborator(s) on GitHub but this machine expects %d (report only, nothing blocked). Next: eng "
-                "doctor --online" % (repo, len(logins), expected))
-    return None
-
-
-def _gh_collaborators(deps, owner, repo):
-    gh = ((deps.cfg or {}).get("gh") or {}).get("path")
-    if not gh or not os.access(gh, os.X_OK):
-        return None
-    r = subprocess.run([gh, "api", "repos/%s/%s/collaborators" % (owner, repo), "--jq", "[.[].login] | join(\" \")"],
-                       capture_output=True, text=True, timeout=10)
-    return r.stdout.split() if r.returncode == 0 else None
-
-
 def check(remote, url, stdin_text, deps):
     """Returns (exit code, [message lines])."""
     msgs, blocked = [], []
@@ -356,7 +215,11 @@ def check(remote, url, stdin_text, deps):
         if not SHA.fullmatch(local_sha):
             raise Block("pre-push: a pushed ref is not a commit. Next: eng doctor")
         commits = new_commits(deps, remote, local_sha, remote_sha)
-        findings, notices = leak_findings(deps, commit_entries(deps, commits))
+        # client-only security (D-B): the leak scan runs over the clients repo's commits and no other repo's
+        if checks.is_clients_repo(deps.root, checks.repo_top(deps.repo, git=deps.git) or deps.repo):
+            findings, notices = leak_findings(deps, commit_entries(deps, commits))
+        else:
+            findings, notices = [], []
         msgs += ["note: %s" % n for n in notices]
         if findings:
             msgs.append(scan.format_findings(findings))
@@ -365,15 +228,10 @@ def check(remote, url, stdin_text, deps):
             continue
         if remote_ref == "refs/heads/main":
             problems = integrity(deps, local_sha)
-            repo_name = (GITHUB_URL.match(url or "") or [None, None, None])[2] or deps.repo.name
-            problems += approval_problems(deps, commits, expected_collaborators(deps.cfg, repo_name), tip=local_sha)
             if problems:
                 msgs += ["integrity: %s" % p for p in problems[:20]]
                 blocked.append("%d integrity problem(s): they block main only. Next: eng close puts the work on "
                                "wip/<you>/<slug> instead; fix them, then push main" % len(problems))
-    note = collaborator_note(deps, url)
-    if note:
-        msgs.append("note: %s" % note)
     if blocked:
         return 1, msgs + ["pre-push: push refused. " + "; ".join(blocked)]
     return 0, msgs

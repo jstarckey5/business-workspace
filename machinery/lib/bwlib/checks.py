@@ -80,6 +80,40 @@ def sealed_state(root, config_dir=None):
     return "present" if (where / ".git").exists() else "missing"
 
 
+def clients_repo_path(root, config_dir=None):
+    """The clients repo: the tools file's `sealed_repo_path`, else the registered sealed piece's path under `root`. None when
+    there is no registered sealed piece (a registry that is missing or unreadable)."""
+    try:
+        cfg = jsonio.load_json((Path(config_dir) if config_dir else paths.config_dir()) / "tools.json")
+        if isinstance(cfg, dict) and cfg.get("sealed_repo_path"):
+            return Path(cfg["sealed_repo_path"])
+    except (OSError, ValueError):
+        pass
+    try:
+        sealed = [p for p in jsonio.load_json(Path(root) / "registry" / "pieces.yaml") if p.get("id") == "pc_clients"]
+    except (OSError, ValueError, AttributeError, TypeError):
+        return None
+    return Path(root) / sealed[0].get("path", "pieces/clients") if sealed else None
+
+
+def is_clients_repo(root, repo, config_dir=None):
+    """True when `repo` (the top of a working tree) is the clients repo. Client-only security (handoff D-B): the commit, merge and
+    push scan runs there and nowhere else."""
+    where = clients_repo_path(root, config_dir)
+    if where is None or repo is None:
+        return False
+    try:
+        return os.path.realpath(str(repo)) == os.path.realpath(str(where))
+    except (OSError, ValueError):
+        return False
+
+
+def repo_top(cwd=None, git=GIT_FALLBACK):
+    """The top of the working tree that holds `cwd` (the process directory when None), or None."""
+    r = _git(["rev-parse", "--show-toplevel"], cwd=cwd, text=True, git=git)
+    return r.stdout.strip() or None if r.returncode == 0 else None
+
+
 def load_allow(root):
     f = Path(root) / "machinery" / "templates" / "forbidden-allow.json"
     if not f.exists():
@@ -89,7 +123,10 @@ def load_allow(root):
 
 def leak_findings(repo, root, git=GIT_FALLBACK, state=None, pathspec=None):
     """(findings, notices) for what is STAGED in `repo` (or only under `pathspec`): the same scan the pre-commit hook
-    runs. Raises on an internal error: the caller must treat that as a block (fail closed), never as a pass."""
+    runs, and only in the clients repo (nothing is scanned anywhere else: D-B). Raises on an internal error: the caller must treat
+    that as a block (fail closed), never as a pass."""
+    if not is_clients_repo(root, repo_top(repo, git=git) or repo):
+        return [], []
     entries = staged_entries(repo, scan.DEFAULT_MAX_BYTES, git=git, pathspec=pathspec)
     findings = scan.scan_entries(entries, load_allow(root))
     id_findings, notices = scan.identifier_scan_stub(state if state is not None else sealed_state(root))

@@ -1,5 +1,5 @@
 """Spec 04b: the git pre-push hook (T4 part, leak failures block even wip, integrity failures block only main, W12: the
-collaborator check skips GitHub-only calls for file remotes). Real git, a local bare origin, the hook installed through
+no GitHub call for file remotes). Real git, a local bare origin, the hook installed through
 `core.hooksPath` exactly as setup.sh does it; the tool tree is a COPY so the wrapper runs this tree's code."""
 import json
 import os
@@ -37,6 +37,9 @@ class PushWorld(support.TempCase):
         self.commit("seed")
         self.cfg = Path(self.env["BW_CONFIG_DIR"])
         self.cfg.mkdir(parents=True, exist_ok=True)
+        # client-only security (D-B): the leak scan runs in the clients repo only, so this clone stands for it; the scope tests
+        # (tests/integration/test_scan_scope.py) point `sealed_repo_path` elsewhere
+        self.tools_json(sealed_repo_path=str(self.repo))
         self.marker = self.tmp / "marker file"
         # every push that is meant to happen comes through bw-push, which sets this marker (the main-push tests need it)
         self.base_env = dict(self.env, BW_HOOK_MARKER=str(self.marker), BW_PUSH_VIA="bw-push")
@@ -330,286 +333,72 @@ class MergeInheritedContentTests(PushWorld):
         self.assertNotEqual(self.push(to="feat").returncode, 0)
 
 
-class ApprovedByTests(PushWorld):
-    """Once two collaborators are expected, a control-plane change on main needs a non-author Approved-by (DESIGN 2.5)."""
+class ControlPlaneNeedsNoApprovalTests(PushWorld):
+    """Item 5 of the client-only handoff (D-C): the only approval either operator gives is `eng approve` (phase gates, --pack,
+    --consent, --sent). A control-plane change reaches main without an `Approved-by`, a reviewed merge or a collaborator count."""
 
-    def commit_plane(self, trailer=None, author_env=None):
-        (self.repo / "registry").mkdir(exist_ok=True)
-        (self.repo / "registry" / "note.txt").write_text("a control-plane file\n")
-        G(self.repo, "add", "-A", env=self.env)
-        msg = "change the registry" + ("\n\nApproved-by: %s\n" % trailer if trailer else "")
-        r = support.run([support.GIT, "commit", "-q", "-m", msg], cwd=self.repo, env=self.env)
-        self.assertEqual(r.returncode, 0, r.stderr)
-
-    def test_not_enforced_while_one_collaborator_is_expected(self):
-        self.tools_json(expected_collaborators=1)
-        self.commit_plane()
-        self.assertEqual(self.push().returncode, 0)
-
-    def test_enforced_at_two_without_a_trailer_with_a_self_approval_and_with_an_unregistered_approver(self):
-        self.assertEqual(self.push().returncode, 0)
-        self.tools_json(expected_collaborators=2)
-        self.commit_plane()
-        r = self.push()
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn("Approved-by", r.stderr)
-        G(self.repo, "reset", "-q", "--hard", "HEAD~1", env=self.env)
-        for who in ("jacob", "nobody"):
-            self.commit_plane(trailer=who)
-            self.assertNotEqual(self.push().returncode, 0, who)
-            G(self.repo, "reset", "-q", "--hard", "HEAD~1", env=self.env)
-
-    def test_a_trailer_on_a_plain_commit_never_approves_anything_and_wip_is_never_asked(self):
-        """The old rule passed a direct commit whose AUTHOR typed `Approved-by: <someone else>`: a forgeable trailer. A
-        control-plane change is approved only by a reviewed merge (eng approve); see ReviewMergeTests."""
-        self.assertEqual(self.push().returncode, 0)
-        self.tools_json(expected_collaborators=2)
-        self.commit_plane()
-        self.assertEqual(self.push(to="wip/jacob/rm_0001").returncode, 0)
-        G(self.repo, "reset", "-q", "--hard", "HEAD~1", env=self.env)
-        self.commit_plane(trailer="jake")
-        r = self.push()
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn("directly", r.stderr)
-
-    def test_the_setting_is_per_repo_with_a_default(self):
-        self.assertEqual(prepush.expected_collaborators({"expected_collaborators": 2}, "any"), 2)
-        cfg = {"expected_collaborators": {"business-workspace": 2, "*": 1}}
-        self.assertEqual(prepush.expected_collaborators(cfg, "business-workspace"), 2)
-        self.assertEqual(prepush.expected_collaborators(cfg, "bw-clients"), 1)
-        for junk in (None, {}, {"expected_collaborators": "two"}, {"expected_collaborators": 0},
-                     {"expected_collaborators": True}, {"expected_collaborators": {"x": "y"}}):
-            self.assertEqual(prepush.expected_collaborators(junk, "x"), 1, junk)
-
-
-class ReviewMergeTests(PushWorld):
-    """M1 of the cold review: the `Approved-by` rule judges the FIRST-PARENT MERGE commit that `eng approve <branch>` makes.
-    The approver (the merge commit's author, named in the trailer) must be a registered person who wrote none of the new
-    commits on the reviewed branch. A trailer on a plain commit, a self-typed trailer by the branch author, a trailer naming
-    a person who is not the merge's author, an unregistered person, or an unregistered merge author is refused."""
-
-    PLANE = {"machinery/lib/x.py": "print(1)\n"}
+    PLANE = {"registry/note.txt": "a control-plane file\n", "machinery/lib/x.py": "print(1)\n", "AGENTS.md": "# rules\n"}
 
     def setUp(self):
         super().setUp()
-        self.assertEqual(self.push().returncode, 0)          # the seed commit is on the remote
+        self.assertEqual(self.push().returncode, 0)
+
+    def test_a_direct_control_plane_commit_reaches_main_with_no_trailer_whatever_the_old_setting_says(self):
+        for setting in ({}, {"expected_collaborators": 2}, {"expected_collaborators": {"business-workspace": 2, "*": 2}}):
+            self.tools_json(**setting)
+            self.commit("change the plane %s" % len(setting), files=self.PLANE)
+            r = self.push()
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(self.remote("main"), G(self.repo, "rev-parse", "HEAD", env=self.env).stdout.strip())
+            self.PLANE = {k: v + "x" for k, v in self.PLANE.items()}
+
+    def test_a_trailer_naming_anyone_is_never_read(self):
         self.tools_json(expected_collaborators=2)
+        self.commit("change the plane\n\nApproved-by: nobody", files=self.PLANE)
+        self.assertEqual(self.push().returncode, 0)
 
-    def env_of(self, who):
-        email = {"jacob": fx.ME, "jake": fx.OTHER}.get(who, who)
-        return dict(self.env, GIT_AUTHOR_NAME=who, GIT_AUTHOR_EMAIL=email, GIT_COMMITTER_NAME=who, GIT_COMMITTER_EMAIL=email)
+    def test_the_approval_rule_and_the_collaborator_count_are_gone_from_the_module(self):
+        for name in ("approval_problems", "expected_collaborators", "collaborator_note", "_gh_collaborators", "_control_paths",
+                     "_commit_meta"):
+            self.assertFalse(hasattr(prepush, name), name)
+        self.assertNotIn("collaborators", prepush.Deps.__dataclass_fields__)
 
-    def commit_as(self, who, msg, files, repo=None):
-        repo = repo or self.repo
-        for rel, text in files.items():
-            (repo / rel).parent.mkdir(parents=True, exist_ok=True)
-            (repo / rel).write_text(text)
-        G(repo, "add", "-A", env=self.env)
-        r = support.run([support.GIT, "commit", "-q", "-m", msg], cwd=repo, env=self.env_of(who))
+    def test_a_real_eng_approve_review_merge_still_works_and_pushes(self):
+        """`eng approve <branch>` itself is kept; it is simply not required."""
+        G(self.repo, "checkout", "-q", "-b", "review/jake/x", "main", env=self.env)
+        env = dict(self.env, GIT_AUTHOR_NAME="jake", GIT_AUTHOR_EMAIL=fx.OTHER, GIT_COMMITTER_NAME="jake", GIT_COMMITTER_EMAIL=fx.OTHER)
+        (self.repo / "machinery" / "lib").mkdir(parents=True, exist_ok=True)
+        (self.repo / "machinery" / "lib" / "x.py").write_text("print(1)\n")
+        G(self.repo, "add", "-A", env=self.env)
+        r = support.run([support.GIT, "commit", "-q", "-m", "jake: change"], cwd=self.repo, env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
-
-    def branch_by(self, who, name="review/jake/x", files=None, repo=None):
-        repo = repo or self.repo
-        G(repo, "checkout", "-q", "-b", name, "main", env=self.env)
-        self.commit_as(who, "%s: change" % who, files or self.PLANE, repo)
-        G(repo, "checkout", "-q", "main", env=self.env)
-        return name
-
-    def merge_as(self, who, branch, trailer=None, repo=None):
-        """What `do_review` does, by hand, so the forged variants can say anything."""
-        repo = repo or self.repo
-        r = support.run([support.GIT, "merge", "--no-ff", "--no-commit", branch], cwd=repo, env=self.env_of(who))
-        self.assertEqual(r.returncode, 0, r.stderr)
-        msg = "Merge review branch %s" % branch + ("\n\nApproved-by: %s\n" % trailer if trailer else "")
-        r = support.run([support.GIT, "commit", "-q", "-m", msg], cwd=repo, env=self.env_of(who))
-        self.assertEqual(r.returncode, 0, r.stderr)
-
-    def real_approve(self, branch, repo=None):
+        G(self.repo, "checkout", "-q", "main", env=self.env)
         a = fx.World(self.tmp / "aux")
         deps = a.deps(answers=[fx.digest_prefix()])
         deps.root, deps.env = self.tool, self.env
-        rc = approve.run(["--to", str(repo or self.repo), branch], deps)
-        self.assertEqual(rc, 0, a.err.getvalue())
-
-    def refused(self, repo=None, needle="Approved-by"):
-        r = self.push(repo=repo)
-        self.assertNotEqual(r.returncode, 0, r.stderr)
-        self.assertIn("integrity", r.stderr.lower())
-        self.assertIn(needle, r.stderr)
-        self.assertIn("Next:", r.stderr)
-        return r
-
-    def test_a_real_eng_approve_review_merge_passes(self):
-        """jake's branch commit, jacob's `eng approve` merge: the honest flow the old rule refused."""
-        self.branch_by("jake")
-        self.real_approve("review/jake/x")
-        trailers = G(self.repo, "log", "-1", "--format=%(trailers:key=Approved-by,valueonly)", env=self.env).stdout.strip()
-        self.assertEqual(trailers, "jacob")
+        self.assertEqual(approve.run(["--to", str(self.repo), "review/jake/x"], deps), 0, a.err.getvalue())
         r = self.push()
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self.remote("main"), G(self.repo, "rev-parse", "HEAD", env=self.env).stdout.strip())
-
-    def test_the_same_change_without_the_merge_is_refused_as_a_direct_commit(self):
-        self.commit_as("jake", "jake: change", self.PLANE)
-        self.refused(needle="directly")
-
-    def test_a_self_typed_trailer_by_the_branch_author_is_refused(self):
-        self.branch_by("jake")
-        self.merge_as("jake", "review/jake/x", trailer="jake")            # approving his own work
-        self.refused()
-
-    def test_the_branch_author_typing_the_other_persons_name_is_refused_because_the_merge_is_his_own(self):
-        self.branch_by("jake")
-        self.merge_as("jake", "review/jake/x", trailer="jacob")           # jacob never made this merge
-        self.refused()
-
-    def test_a_trailer_naming_an_unregistered_person_is_refused(self):
-        self.branch_by("jake")
-        self.merge_as("jacob", "review/jake/x", trailer="nobody")
-        self.refused()
-
-    def test_the_branch_author_merging_his_own_branch_and_naming_the_other_person_is_refused(self):
-        self.branch_by("jacob", name="review/jacob/x")
-        self.merge_as("jacob", "review/jacob/x", trailer="jake")          # the trailer is not the merge's author
-        self.refused()
-
-    def test_a_trailer_on_a_non_merge_commit_is_refused(self):
-        self.commit_as("jake", "jake: change\n\nApproved-by: jacob\n", self.PLANE)
-        self.refused(needle="directly")
-
-    def test_a_merge_made_by_an_unregistered_identity_is_refused(self):
-        self.branch_by("jake")
-        self.merge_as("stranger@example.invalid", "review/jake/x", trailer="jacob")
-        self.refused()
-
-    def test_a_reviewed_branch_with_commits_by_both_people_cannot_be_approved_by_either(self):
-        G(self.repo, "checkout", "-q", "-b", "review/jake/mixed", "main", env=self.env)
-        self.commit_as("jake", "jake: change", self.PLANE)
-        self.commit_as("jacob", "jacob: more", {"machinery/lib/y.py": "print(2)\n"})
-        G(self.repo, "checkout", "-q", "main", env=self.env)
-        self.merge_as("jacob", "review/jake/mixed", trailer="jacob")
-        self.refused()
-
-    def test_an_evil_merge_that_slips_in_its_own_control_plane_change_is_refused(self):
-        """Falsification of my own rule: the approver merges the other person's branch with --no-commit, adds a control-plane
-        change of their own in the merge commit, and types their own name. The merge's diff includes it; the reviewed branch
-        does not touch it, so no second person ever saw or wrote it."""
-        self.branch_by("jake")
-        r = support.run([support.GIT, "merge", "--no-ff", "--no-commit", "review/jake/x"], cwd=self.repo, env=self.env_of("jacob"))
-        self.assertEqual(r.returncode, 0, r.stderr)
-        (self.repo / "registry").mkdir(exist_ok=True)
-        (self.repo / "registry" / "evil.txt").write_text("slipped in by the approver\n")
-        G(self.repo, "add", "-A", env=self.env)
-        r = support.run([support.GIT, "commit", "-q", "-m", "Merge review branch review/jake/x\n\nApproved-by: jacob\n"],
-                        cwd=self.repo, env=self.env_of("jacob"))
-        self.assertEqual(r.returncode, 0, r.stderr)
-        r = self.refused(needle="does not touch")
-        self.assertIn("registry/evil.txt", r.stderr)
-
-    def test_a_conflict_resolution_inside_a_reviewed_merge_is_not_an_evil_merge(self):
-        """The path was touched by the reviewed branch, so resolving a conflict in it is part of what was reviewed."""
-        self.branch_by("jake", files={"registry/shared.txt": "jake's version\n"})
-        self.tools_json(expected_collaborators=1)                      # B reaches main first, by a person, before reviews matter
-        self.commit_as("jacob", "jacob: shared", {"registry/shared.txt": "jacob's version\n"})
-        self.assertEqual(self.push().returncode, 0)
-        self.tools_json(expected_collaborators=2)
-        r = support.run([support.GIT, "merge", "--no-ff", "--no-commit", "review/jake/x"], cwd=self.repo, env=self.env_of("jacob"))
-        self.assertNotEqual(r.returncode, 0)                           # add/add conflict
-        (self.repo / "registry" / "shared.txt").write_text("resolved by the approver\n")
-        G(self.repo, "add", "-A", env=self.env)
-        r = support.run([support.GIT, "commit", "-q", "-m", "Merge review branch review/jake/x\n\nApproved-by: jacob\n"],
-                        cwd=self.repo, env=self.env_of("jacob"))
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self.push().returncode, 0)
-
-    def test_a_merge_that_changes_no_control_plane_path_needs_no_trailer(self):
-        self.branch_by("jake", files={"rm_0001/notes.md": "notes\n"})
-        self.merge_as("jacob", "review/jake/x")
-        self.assertEqual(self.push().returncode, 0)
-
-    def test_an_unapproved_direct_commit_next_to_an_approved_merge_is_still_refused(self):
-        self.branch_by("jake")
-        self.real_approve("review/jake/x")
-        self.commit_as("jacob", "jacob: sneaks one in", {"registry/sneak.txt": "x\n"})
-        self.refused(needle="directly")
-
-    def test_wip_and_review_branches_are_never_asked_for_an_approval(self):
-        self.commit_as("jake", "jake: change", self.PLANE)
-        self.assertEqual(self.push(to="wip/jake/rm_0001").returncode, 0)
-        self.assertEqual(self.push(to="review/jake/x").returncode, 0)
-
-    def test_a_sync_merge_that_only_brings_in_commits_already_on_the_remote_needs_no_trailer(self):
-        """`eng open` merge-pulls the remote main into the local one: its first-parent diff lists control-plane paths that
-        other people already pushed (approved). Only NEW commits are judged."""
-        other = self.clone("second clone", "jacob", fx.ME)
-        G(other, "fetch", "-q", "origin", env=self.env)
-        G(other, "checkout", "-q", "-b", "main", "origin/main", env=self.env)
-        self.commit_as("jacob", "jacob: local work", {"rm_0001/local.md": "local\n"}, repo=other)
-        self.branch_by("jake")
-        self.real_approve("review/jake/x")
-        self.assertEqual(self.push().returncode, 0)                      # the approved change is now on the remote
-        G(other, "pull", "-q", "--no-rebase", "--no-edit", "origin", "main", env=self.env)
-        parents = G(other, "rev-list", "--parents", "-n", "1", "HEAD", env=self.env).stdout.split()
-        self.assertEqual(len(parents), 3)                                # a real merge commit, no trailer
-        r = self.push(repo=other)
-        self.assertEqual(r.returncode, 0, r.stderr)
-
-    def test_a_direct_control_plane_commit_made_before_a_sync_merge_is_still_judged(self):
-        other = self.clone("second clone", "jacob", fx.ME)
-        G(other, "fetch", "-q", "origin", "main", env=self.env)
-        G(other, "checkout", "-q", "-b", "main", "origin/main", env=self.env)
-        self.commit_as("jacob", "jacob: direct", {"registry/direct.txt": "x\n"}, repo=other)
-        self.commit_as("jake", "jake: elsewhere", {"rm_0001/e.md": "e\n"})
-        self.assertEqual(self.push().returncode, 0)
-        G(other, "pull", "-q", "--no-rebase", "--no-edit", "origin", "main", env=self.env)
-        self.refused(repo=other, needle="directly")
-
-    def test_the_message_names_the_commit_and_the_way_in_never_a_matched_value(self):
-        self.commit_as("jake", "jake: change", self.PLANE)
-        r = self.push()
-        sha = G(self.repo, "rev-parse", "--short=7", "HEAD", env=self.env).stdout.strip()
-        self.assertIn(sha, r.stderr)
-        self.assertIn("eng approve", r.stderr)
 
 
-class CollaboratorCheckTests(PushWorld):
-    """W12 part: report-only, and no GitHub-only call for a file remote."""
+class PushCrashTests(PushWorld):
+    """A hook that cannot run blocks; a push to a file remote makes no GitHub call at all."""
 
     def deps(self, **kw):
         import io
-        base = dict(root=self.tool, repo=self.repo, env=self.env, cfg={"expected_collaborators": 2}, out=io.StringIO(),
+        base = dict(root=self.tool, repo=self.repo, env=self.env, cfg={}, out=io.StringIO(),
                     err=io.StringIO())
         base.update(kw)
         return prepush.Deps(**base)
-
-    def test_a_file_remote_makes_no_github_call_at_all(self):
-        calls = []
-        d = self.deps(collaborators=lambda o, r: calls.append((o, r)) or ["a"])
-        for url in (str(self.origin), "file://%s" % self.origin, "/some/path.git", "", None):
-            self.assertIsNone(prepush.collaborator_note(d, url), url)
-        self.assertEqual(calls, [])
 
     def test_the_real_hook_on_a_file_remote_never_runs_gh(self):
         log = self.tmp / "gh calls"
         fake = self.tmp / "fake gh"
         fake.write_text("#!/bin/sh\necho called >> '%s'\nexit 1\n" % log)
         fake.chmod(0o755)
-        self.tools_json(gh={"path": str(fake)}, expected_collaborators=2)
+        self.tools_json(gh={"path": str(fake)})
         self.assertEqual(self.push().returncode, 0)
         self.assertFalse(log.exists())
-
-    def test_on_a_github_remote_a_mismatch_is_a_note_never_a_block_and_a_failure_is_a_note_too(self):
-        url = "https://github.com/jstarckey5/bw-clients.git"
-        d = self.deps(collaborators=lambda o, r: ["jstarckey5", "someone"], cfg={"expected_collaborators": {"bw-clients": 1}})
-        note = prepush.collaborator_note(d, url)
-        self.assertIn("2 collaborator", note)
-        self.assertIn("report only", note)
-        d = self.deps(collaborators=lambda o, r: ["jstarckey5"], cfg={"expected_collaborators": {"bw-clients": 1}})
-        self.assertIsNone(prepush.collaborator_note(d, url))
-        d = self.deps(collaborators=lambda o, r: (_ for _ in ()).throw(RuntimeError("down")))
-        self.assertIn("not checked", prepush.collaborator_note(d, url))
-        d = self.deps(collaborators=lambda o, r: None)
-        self.assertIn("not checked", prepush.collaborator_note(d, url))
 
     def test_a_crash_inside_the_hook_blocks_with_a_next_line(self):
         d = self.deps(git="/nonexistent/git")

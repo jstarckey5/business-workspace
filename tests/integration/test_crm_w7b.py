@@ -120,11 +120,10 @@ class NonVacuityTests(W7bCase):
 
     def test_the_comparison_sees_a_changed_registry_for_the_free_profile(self):
         before = self.artifacts("free")
-        pieces = json.loads((self.c.root / "registry" / "pieces.yaml").read_text())
-        for p in pieces:
-            if p["id"] == "pc_outreach":
-                p["b_prime"] = p["b_prime"] + ["notes/**"]
-        (self.c.root / "registry" / "pieces.yaml").write_text(json.dumps(pieces, indent=2) + "\n")
+        pcs = json.loads((self.c.root / "registry" / "pieces.yaml").read_text())
+        pcs.append({"id": "pc_notes", "kind": "open", "path": "pieces/notes", "repo": "bw-notes", "owner": "jstarckey5",
+                    "seal": False, "pending": False})
+        (self.c.root / "registry" / "pieces.yaml").write_text(json.dumps(pcs, indent=2) + "\n")
         self.assertNotEqual(before, self.artifacts("free"))
 
 

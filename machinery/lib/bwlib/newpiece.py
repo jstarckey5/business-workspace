@@ -227,7 +227,7 @@ def _provision(root, svc, repo, purpose, sealed, piece, kind):
     return dest
 
 
-def create(root, name, kind, svc, purpose, b_prime=()):
+def create(root, name, kind, svc, purpose):
     root = Path(root)
     if not isinstance(name, str) or not NAME.fullmatch(name) or name in RESERVED or "--" in name:
         raise NewPieceError("the name must be 3 to 23 lowercase letters, digits or hyphens, starting with a letter")
@@ -235,13 +235,6 @@ def create(root, name, kind, svc, purpose, b_prime=()):
         raise NewPieceError("kind must be open or sealed")
     if not isinstance(purpose, str) or not purpose.strip() or "\n" in purpose or len(purpose) > 120:
         raise NewPieceError("give a one-line purpose of at most 120 characters")
-    b_prime = list(b_prime)
-    if kind == "sealed" and b_prime:
-        raise NewPieceError("only open pieces have a B' path set")
-    for pat in b_prime:
-        problem = pieces.bprime_problem(pat)
-        if problem:
-            raise NewPieceError("bad b_prime pattern: %s" % problem)
     _check_names_against_clients(svc, name, purpose)
     pid, repo, rel = "pc_" + name.replace("-", "_"), "bw-" + name, "pieces/" + name
     reg = _load_registry(root)
@@ -259,8 +252,6 @@ def create(root, name, kind, svc, purpose, b_prime=()):
                    "The skeleton goes on a branch for review; main is never pushed."], "create " + repo)
     piece = {"id": pid, "kind": "sealed-repo" if sealed else "open", "path": rel, "repo": repo, "owner": svc.owner,
              "seal": sealed, "pending": False}
-    if b_prime:
-        piece["b_prime"] = b_prime
     _provision(root, svc, repo, purpose, sealed, piece, kind)
     _register(root, piece, sealed, purpose)
     if svc.doctor:

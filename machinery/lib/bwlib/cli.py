@@ -26,6 +26,8 @@ _load_allow = checks.load_allow
 def cmd_check_staged(argv):
     root = paths.tool_root()
     try:
+        if not checks.is_clients_repo(root, checks.repo_top()):      # client-only security (D-B): scan the clients repo only
+            return 0
         entries = staged_entries(None, scan.DEFAULT_MAX_BYTES)
         findings = scan.scan_entries(entries, _load_allow(root))
         id_findings, notices = scan.identifier_scan_stub(sealed_state(root))

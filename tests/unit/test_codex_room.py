@@ -89,7 +89,7 @@ class RoomWallTests(Case):
                                             extra_read=[str(self.c.sealed / "rm_0001"), str(self.c.business / "contacts")])
         self.assertEqual(self.mode(e, self.c.sealed), "none")
         self.assertEqual(self.mode(e, self.c.sealed / "rm_0001"), None)
-        self.assertEqual(self.mode(e, self.c.business / "contacts"), None)
+        self.assertEqual(self.mode(e, self.c.business / "contacts"), "read")          # D-D: an ordinary folder, an extra read is granted
 
     def test_credentials_state_and_config_are_none_in_the_room_too(self):
         e = self.entries()

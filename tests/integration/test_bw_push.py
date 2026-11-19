@@ -89,77 +89,40 @@ class RefusalTests(PushCase):
         self.assertRefused(self.push("master"))
         self.assertIsNone(self.remote_has("spec/00-x"))
 
-    def test_refuses_wrong_github_account(self):
-        r = self.push(env={"FAKE_GH_LOGIN": "jstarcke5"})
-        self.assertRefused(r, "jstarckey5")
-        self.assertIsNone(self.remote_has("spec/00-x"))
+    def test_no_account_is_refused_whatever_gh_says_or_is_missing(self):
+        """Client-only handoff D-B: the push never depends on which GitHub account is active."""
+        for i, env in enumerate(({"FAKE_GH_LOGIN": "jstarcke5"}, {"FAKE_GH_FAIL": "1"}, {"FAKE_GH_LOGIN": ""})):
+            support.git(self.repo, "checkout", "-q", "-b", "wip/a%d" % i, env=self.env)
+            r = self.push(env=env)
+            self.assertEqual(r.returncode, 0, (env, r.stdout + r.stderr))
+            self.assertIsNotNone(self.remote_has("wip/a%d" % i))
 
-    def test_refuses_when_gh_fails_or_answers_nothing(self):
-        self.assertRefused(self.push(env={"FAKE_GH_FAIL": "1"}))
-        self.assertRefused(self.push(env={"FAKE_GH_LOGIN": ""}))
-
-    def test_refuses_wrong_remote_owner(self):
-        support.git(self.repo, "remote", "set-url", "origin", "https://github.com/jstarcke5/bw-test.git", env=self.env)
-        self.assertRefused(self.push(), "owner")
-
-    def test_refuses_non_github_and_credentialed_and_lookalike_urls(self):
-        for url in (str(self.bare), "https://example.com/jstarckey5/bw-test.git",
-                    "https://token:x@github.com/jstarckey5/bw-test.git",
-                    "https://github.com/jstarckey5/bw-test/../../jstarcke5/x.git",
-                    "https://github.com/jstarckey5/", "https://github.com/jstarckey5",
-                    "https://github.com.evil.example/jstarckey5/x.git"):
+    def test_any_remote_owner_url_and_a_plain_path_remote_are_pushed_to(self):
+        n = 0
+        for url in ("https://github.com/someone-else/bw-test.git", "git@github.com:someone-else/bw-test.git", str(self.bare)):
+            n += 1
+            support.git(self.repo, "checkout", "-q", "-b", "wip/u%d" % n, env=self.env)
             support.git(self.repo, "remote", "set-url", "origin", url, env=self.env)
+            if url != str(self.bare):
+                support.git(self.repo, "config", "--local", "url.%s.insteadOf" % self.bare, url, env=self.env)
             r = self.push()
-            self.assertNotEqual(r.returncode, 0, url)
+            self.assertEqual(r.returncode, 0, (url, r.stdout + r.stderr))
+            self.assertIsNotNone(self.remote_has("wip/u%d" % n), url)
 
-    def test_accepts_ssh_style_owner_urls_for_the_check_only(self):
-        # owner parsing accepts these forms; the push itself then fails to connect, which is fine here
-        for url in ("git@github.com:jstarckey5/bw-test.git", "ssh://git@github.com/jstarckey5/bw-test.git"):
-            support.git(self.repo, "remote", "set-url", "origin", url, env=self.env)
-            r = self.push(env={"GIT_SSH_COMMAND": "/usr/bin/false"})  # never touch the network
-            self.assertNotIn("owner", r.stdout + r.stderr, url)
-
-    def test_refuses_url_rewrite_unless_machine_allows_it(self):
+    def test_a_rewritten_push_url_needs_no_machine_permission(self):
         self.write_tools(rewrite_ok=False)
-        self.assertRefused(self.push(), "rewrite")
-        self.assertIsNone(self.remote_has("spec/00-x"))
-
-    def test_refuses_wrong_local_identity(self):
-        support.git(self.repo, "config", "--local", "user.email", "jstarcke5@gmail.com", env=self.env)
-        self.assertRefused(self.push(), "identity")
-        support.git(self.repo, "config", "--local", "user.email", EMAIL, env=self.env)
-        support.git(self.repo, "config", "--local", "user.name", "someone else", env=self.env)
-        self.assertRefused(self.push(), "identity")
-
-    def test_refuses_unpushed_commit_with_other_author_email(self):
-        (self.repo / "c.txt").write_text("c\n")
-        support.git(self.repo, "add", "-A", env=self.env)
-        env = dict(self.env, GIT_AUTHOR_EMAIL="jstarcke5@gmail.com")
-        support.git(self.repo, "commit", "-q", "-m", "wrong author", env=env)
-        self.assertRefused(self.push(), "author")
-        self.assertIsNone(self.remote_has("spec/00-x"))
-
-    def test_refuses_unpushed_commit_with_other_committer_email(self):
-        (self.repo / "c.txt").write_text("c\n")
-        support.git(self.repo, "add", "-A", env=self.env)
-        env = dict(self.env, GIT_COMMITTER_EMAIL="jstarcke5@gmail.com")
-        support.git(self.repo, "commit", "-q", "-m", "wrong committer", env=env)
-        self.assertRefused(self.push(), "committer")
-
-    def test_previously_pushed_history_with_old_email_is_not_rechecked(self):
-        # history already on origin (like the two pre-existing commits) must not block new pushes
-        support.git(self.repo, "checkout", "-q", "main", env=self.env)
-        (self.repo / "old.txt").write_text("old\n")
-        support.git(self.repo, "add", "-A", env=self.env)
-        support.git(self.repo, "commit", "-q", "-m", "old", env=dict(self.env, GIT_AUTHOR_EMAIL="jstarcke5@gmail.com",
-                                                                     GIT_COMMITTER_EMAIL="jstarcke5@gmail.com"))
-        support.git(self.repo, "push", "-q", "origin", "HEAD:refs/heads/main", env=self.env)
-        support.git(self.repo, "fetch", "-q", "origin", env=self.env)
-        support.git(self.repo, "checkout", "-q", "-b", "spec/01-y", env=self.env)
-        (self.repo / "n.txt").write_text("n\n")
-        support.git(self.repo, "add", "-A", env=self.env)
-        support.git(self.repo, "commit", "-q", "-m", "new", env=self.env)
         self.assertEqual(self.push().returncode, 0)
+        self.assertIsNotNone(self.remote_has("spec/00-x"))
+
+    def test_the_local_identity_and_the_commit_emails_are_not_checked(self):
+        support.git(self.repo, "config", "--local", "user.email", "jstarcke5@gmail.com", env=self.env)
+        support.git(self.repo, "config", "--local", "user.name", "someone else", env=self.env)
+        (self.repo / "c.txt").write_text("c\n")
+        support.git(self.repo, "add", "-A", env=self.env)
+        support.git(self.repo, "commit", "-q", "-m", "other identity", env=self.env)
+        r = self.push()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.remote_has("spec/00-x"), self.head())
 
     def test_refuses_other_branch_than_current_detached_head_and_bad_names(self):
         self.assertRefused(self.push("spec/other"), "current")
@@ -210,30 +173,26 @@ class RefusalTests(PushCase):
         self.assertTrue(any(a.startswith("credential.helper=!") and "auth git-credential" in a for a in args), args)
         self.assertIn("push", args)
 
-    def _env_logging_gh(self, log):
-        d = self.tmp / "logging bin"
-        d.mkdir()
-        g = d / "gh"
-        g.write_text('#!/bin/bash\nprintf "GH_CONFIG_DIR=%s\\n" "${GH_CONFIG_DIR:-}" >> "' + str(log) + '"\n'
-                     'if [ "$1 $2" = "api user" ]; then echo jstarckey5; exit 0; fi\nexit 1\n')
-        g.chmod(0o755)
-        return g
-
-    def test_the_machines_isolated_gh_config_folder_is_used_for_the_account_check_and_the_credential_helper(self):
-        """The owner's setup: this project has its own gh config folder (tools file key `gh_config_dir`), so a machine-wide
-        `gh auth switch` in another window cannot change which account the check or the push credentials use."""
-        log = self.tmp / "gh-env.txt"
+    def _spy_git(self):
+        spy = self.tmp / "git spy"
+        log = self.tmp / "git-env.txt"
+        spy.write_text('#!/bin/bash\nfor a in "$@"; do if [ "$a" = push ]; then printf "GH_CONFIG_DIR=%s\\n" "${GH_CONFIG_DIR:-}" >> "'
+                       + str(log) + '"; exit 0; fi; done\nexec ' + support.GIT + ' "$@"\n')
+        spy.chmod(0o755)
         data = json.loads((self.cfg / "tools.json").read_text())
-        data["gh"] = {"path": str(self._env_logging_gh(log))}
+        data["git"] = {"path": str(spy)}
+        return data, log
+
+    def test_the_machines_isolated_gh_config_folder_is_used_for_the_credential_helper(self):
+        """The owner's setup: this project has its own gh config folder (tools file key `gh_config_dir`)."""
+        data, log = self._spy_git()
         data["gh_config_dir"] = str(self.tmp / "isolated gh")
         (self.cfg / "tools.json").write_text(json.dumps(data))
         self.assertEqual(self.push().returncode, 0)
         self.assertIn("GH_CONFIG_DIR=%s" % (self.tmp / "isolated gh"), log.read_text())
 
     def test_without_the_key_gh_gets_no_config_folder_override(self):
-        log = self.tmp / "gh-env.txt"
-        data = json.loads((self.cfg / "tools.json").read_text())
-        data["gh"] = {"path": str(self._env_logging_gh(log))}
+        data, log = self._spy_git()
         (self.cfg / "tools.json").write_text(json.dumps(data))
         env = {k: v for k, v in self.env.items() if k != "GH_CONFIG_DIR"}
         r = support.run(["/bin/bash", BW_PUSH], cwd=self.repo, env=env)
@@ -249,9 +208,11 @@ class RefusalTests(PushCase):
         (self.cfg / "tools.json").unlink()
         self.assertRefused(self.push(), "Next:")
 
-    def test_refuses_when_tools_file_lacks_gh_or_email(self):
-        (self.cfg / "tools.json").write_text(json.dumps({"git": {"path": support.GIT}}))
+    def test_refuses_when_the_tools_file_lacks_git_but_not_when_it_lacks_gh_or_the_email(self):
+        (self.cfg / "tools.json").write_text(json.dumps({"gh": {"path": str(self.fakebin / "gh")}}))
         self.assertRefused(self.push(), "Next:")
+        (self.cfg / "tools.json").write_text(json.dumps({"git": {"path": support.GIT}, "push_url_rewrite_ok": True}))
+        self.assertEqual(self.push().returncode, 0)
 
     def test_refuses_when_origin_missing(self):
         support.git(self.repo, "remote", "remove", "origin", env=self.env)

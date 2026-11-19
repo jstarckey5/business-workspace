@@ -116,7 +116,7 @@ class HappyPathTests(SetupCase):
         t = self.tools()
         self.assertEqual(t["commit_email"], NOREPLY)
         self.assertEqual(t["github_owner"], "jstarckey5")
-        self.assertEqual(t["expected_collaborators"], 1)
+        self.assertNotIn("expected_collaborators", t)
         self.assertEqual(t["model_pin"], "claude-sonnet-5-5")
         self.assertEqual(t["python"]["path"], support.PYTHON)
         real = os.path.realpath(support.PYTHON)
@@ -243,13 +243,12 @@ class HappyPathTests(SetupCase):
         self.setup("--yes", "--no-clone", "--model-pin", "m1")
         t = self.tools()
         t["sealed_repo_path"] = "/somewhere else/clients"
-        t["expected_collaborators"] = 2
         t["effort"] = "high"
         (self.cfg / "tools.json").write_text(json.dumps(t))
         self.setup("--yes", "--no-clone")
         t2 = self.tools()
-        self.assertEqual((t2["sealed_repo_path"], t2["expected_collaborators"], t2["effort"], t2["model_pin"]),
-                         ("/somewhere else/clients", 2, "high", "m1"))
+        self.assertEqual((t2["sealed_repo_path"], t2["effort"], t2["model_pin"]),
+                         ("/somewhere else/clients", "high", "m1"))
 
     def test_rerun_after_tool_change_updates_the_recorded_hash(self):
         self.setup("--yes", "--no-clone")

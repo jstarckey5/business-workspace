@@ -71,10 +71,6 @@
  },
  "note": "The room profile's neutral policy, its generated Claude settings (rules and os), its hooks and its argv in a fixed fake world, as they were BEFORE CR-23 (security only in client rooms). tests/unit/test_open_profiles.py checks that the room output equals this byte for byte; rewrite it only on purpose (BW_WRITE_GOLDEN=1).",
  "policy": {
-  "b_prime_allowed": [
-   "pc_business",
-   "pc_outreach"
-  ],
   "bash_auto_allow": false,
   "commands": [
    "ctx",

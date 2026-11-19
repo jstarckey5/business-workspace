@@ -144,14 +144,12 @@ class PermissionTests(Case):
             allowed = self.spellings(start) | self.spellings(self.tmp_dir)
             self.assertEqual(writes - allowed, set(), name)
 
-    def test_the_control_plane_and_human_act_records_are_read_only_inside_the_writable_tree(self):
+    def test_the_human_act_records_are_read_only_inside_the_writable_tree_and_the_control_plane_is_writable(self):
         e = self.entries("free")                                           # cwd = the root: the whole tree is writable
         for rel in ("machinery", "brain/policy", "AGENTS.md", ".githooks", "registry", "specs"):
-            self.assertEqual(self.mode_of(e, self.c.root / rel), "read", rel)
-        # the CRM piece is `none` for a free session: a `read` entry under it would REOPEN the folder (a deeper entry wins in
-        # Codex), which is how the consent records became readable (tests/unit/test_codex_wall_secmech.py)
+            self.assertIsNone(self.mode_of(e, self.c.root / rel), rel)         # item 4 (D-A): not held outside a room
         for rel in ("approvals", "consent", "send-log", "AGENTS.md", "CLAUDE.md", ".git/refs", ".git/objects"):
-            self.assertNotEqual(self.mode_of(e, self.c.business / rel), "read", rel)
+            self.assertEqual(self.mode_of(e, self.c.business / rel), "read", rel)
         crm = self.entries("crm")                                        # cwd = the CRM piece
         for rel in ("approvals", "client-events", "runs", "consent", "send-log", "AGENTS.md", "CLAUDE.md", ".git/refs", ".git/objects"):
             self.assertEqual(self.mode_of(crm, self.c.business / rel), "read", rel)
@@ -173,26 +171,27 @@ class PermissionTests(Case):
         self.assertEqual(self.mode_of(e, self.c.root), "write")
         self.assertIsNone(self.mode_of(e, self.c.root / "machinery"))
 
-    def test_sealed_repo_and_b_prime_follow_the_profile(self):
+    def test_sealed_repo_is_none_and_the_crm_and_outreach_are_ordinary_folders_for_every_profile(self):
         free = self.entries("free")
         self.assertEqual(self.mode_of(free, self.c.sealed), "none")
-        self.assertEqual(self.mode_of(free, self.c.business), "none")                    # B' is `**` for the CRM
-        self.assertEqual(self.mode_of(free, self.c.outreach / "drafts"), "none")
+        self.assertNotEqual(self.mode_of(free, self.c.business), "none")                 # D-D: not protected
+        self.assertNotEqual(self.mode_of(free, self.c.outreach / "drafts"), "none")
         crm = self.entries("crm")
         self.assertEqual(self.mode_of(crm, self.c.sealed), "none")
-        self.assertEqual(self.mode_of(crm, self.c.outreach / "drafts"), "none")
+        self.assertNotEqual(self.mode_of(crm, self.c.outreach / "drafts"), "none")
         self.assertNotEqual(self.mode_of(crm, self.c.business), "none")
         drafting = self.entries("drafting")
         self.assertEqual(self.mode_of(drafting, self.c.sealed), "none")
         self.assertNotEqual(self.mode_of(drafting, self.c.business), "none")
         self.assertNotEqual(self.mode_of(drafting, self.c.outreach / "drafts"), "none")
 
-    def test_credentials_state_and_config_directories_are_none_in_every_profile(self):
+    def test_state_and_config_directories_are_none_in_every_profile_and_the_credential_folders_are_not_denied_outside_a_room(self):
         for name in OPEN:
             e = self.entries(name)
-            for p in (self.c.home / ".codex", self.c.home / ".claude", self.c.home / ".ssh", self.c.home / ".config" / "gh",
-                      self.c.home / "Library" / "Keychains", self.c.config_dir, self.c.state_dir):
+            for p in (self.c.home / ".codex", self.c.home / ".claude", self.c.config_dir, self.c.state_dir):
                 self.assertEqual(self.mode_of(e, p), "none", (name, p))
+            for p in (self.c.home / ".ssh", self.c.home / ".config" / "gh", self.c.home / "Library" / "Keychains"):
+                self.assertNotEqual(self.mode_of(e, p), "none", (name, p))             # item 3 (D-B): a room keeps them
 
     def test_tmp_is_denied_everywhere_and_a_per_launch_tmp_is_writable(self):
         for name in OPEN:

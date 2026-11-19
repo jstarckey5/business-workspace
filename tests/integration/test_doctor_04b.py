@@ -330,9 +330,8 @@ class GhAccountTests(DoctorBase):
         self.assertIn("GitHub accounts were not read (run eng doctor --online)", out)
 
 
-class CollaboratorTests(DoctorBase):
-    """REPORT-ONLY for collaborators (specs/NEXT.md N-1): a mismatch is a WARN, never a FAIL, and file remotes make no
-    GitHub call."""
+class NoCollaboratorCheckTests(DoctorBase):
+    """Client-only handoff item 5: the expected collaborator count is gone; doctor asks GitHub nothing about collaborators."""
 
     def setUp(self):
         super().setUp()
@@ -340,42 +339,15 @@ class CollaboratorTests(DoctorBase):
         gh = make_gh(self.tmp / "gh bin")
         t = json.loads((self.cfg / "tools.json").read_text())
         t["gh"]["path"] = str(gh)
-        self.t = t
+        (self.cfg / "tools.json").write_text(json.dumps(t))
         self.log = self.tmp / "gh log"
         support.git(self.root, "remote", "add", "origin", "https://github.com/jstarckey5/business-workspace.git", env=self.env)
 
-    def save(self, **kw):
-        self.t.update(kw)
-        (self.cfg / "tools.json").write_text(json.dumps(self.t))
-
-    def test_a_second_collaborator_where_one_is_expected_is_reported_not_failed(self):
-        self.save(expected_collaborators=1)
+    def test_online_doctor_reports_no_collaborator_line_and_makes_no_collaborator_call(self):
         r, out = self.doctor_out("--online", env={"FAKE_GH_COLLABS": "jstarckey5 jakepilly", "FAKE_GH_LOG": str(self.log)})
-        self.assertEqual(r.returncode, 0, out)
-        self.assertIn("WARN business-workspace has 2 collaborator(s) on GitHub but this machine expects 1 (report only, nothing blocked)", out)
-
-    def test_the_per_repo_map_makes_the_main_repo_two_and_the_same_list_is_fine(self):
-        self.save(expected_collaborators={"business-workspace": 2, "*": 1})
-        r, out = self.doctor_out("--online", env={"FAKE_GH_COLLABS": "jstarckey5 jakepilly"})
-        self.assertEqual(r.returncode, 0, out)
-        self.assertIn("OK   business-workspace has the 2 collaborator(s) this machine expects", out)
-
-    def test_without_online_nothing_is_asked_and_a_file_remote_is_skipped(self):
-        r, out = self.doctor_out(env={"FAKE_GH_LOG": str(self.log)})
-        self.assertFalse(self.log.exists())
-        support.git(self.root, "remote", "set-url", "origin", str(self.tmp / "local.git"), env=self.env)
-        r, out = self.doctor_out("--online", env={"FAKE_GH_LOG": str(self.log)})
+        self.assertNotIn("collaborator", out)
         self.assertNotIn("collaborators", self.log.read_text() if self.log.exists() else "")
 
-    def test_a_gh_that_cannot_list_them_is_a_note_not_a_failure(self):
-        gh = self.tmp / "silent gh"
-        gh.write_text("#!/bin/bash\n[ \"$1 $2\" = \"api user\" ] && { echo jstarckey5; exit 0; }\nexit 1\n")
-        gh.chmod(0o755)
-        self.t["gh"]["path"] = str(gh)
-        self.save()
-        r, out = self.doctor_out("--online")
-        self.assertEqual(r.returncode, 0, out)
-        self.assertIn("collaborator list for business-workspace not checked", out)
 
 
 class SessionsAndMaintenanceTests(DoctorBase):

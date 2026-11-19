@@ -2,7 +2,9 @@
 commit, push to main only if the integrity checks pass else to wip/<person>/<slug>; leak failures block even wip.
 A LOCAL BARE REMOTE and an injected push seam: nothing here can reach GitHub."""
 import json
+import os
 import unittest
+from unittest import mock
 
 from tests import support, recfix, approvefix as fx
 from tests.closefix import CloseWorld, SECRET
@@ -15,6 +17,16 @@ class CloseBase(support.TempCase):
     def setUp(self):
         super().setUp()
         self.w = CloseWorld(self.tmp)
+
+    def clients_repo(self, who="jacob"):
+        """Client-only security (D-B): the leak scan runs in the clients repo only, so these tests make this clone the clients repo
+        (the tools file's `sealed_repo_path` in a throwaway config folder, for this process)."""
+        cfg = self.tmp / "clients cfg"
+        cfg.mkdir(exist_ok=True)
+        (cfg / "tools.json").write_text(json.dumps({"sealed_repo_path": str(self.w.clones[who])}))
+        patch = mock.patch.dict(os.environ, {"BW_CONFIG_DIR": str(cfg)})
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def handoff(self, who="jacob", n=-1):
         return json.loads(self.w.handoffs(who)[n].read_text())
@@ -159,6 +171,7 @@ class WhereItGoesTests(CloseBase):
         self.assertIn("wip/jacob/rm_0001", self.w.out.getvalue())
 
     def test_a_leak_failure_blocks_even_wip_and_commits_nothing(self):
+        self.clients_repo()
         (self.w.room() / "inputs").mkdir()
         (self.w.room() / "inputs" / "notes.md").write_text("api key = %s\n" % SECRET)
         before_head = self.w.head()
@@ -173,9 +186,18 @@ class WhereItGoesTests(CloseBase):
         self.assertEqual(G(self.w.clones["jacob"], "diff", "--cached", "--name-only", env=self.w.env).stdout, "")
 
     def test_a_leak_failure_blocks_a_checkpoint_too(self):
+        self.clients_repo()
         (self.w.room() / "n.md").write_text("token = %s\n" % SECRET)
         self.assertEqual(self.w.close(["--checkpoint"]), close.EXIT_LEAK)
         self.assertEqual(self.w.pushed, [])
+
+    def test_a_leak_outside_the_clients_repo_does_not_block_a_close(self):
+        (self.w.room() / "n.md").write_text("token = %s\n" % SECRET)
+        cfg = self.tmp / "other cfg"
+        cfg.mkdir()
+        (cfg / "tools.json").write_text(json.dumps({"sealed_repo_path": str(self.tmp / "elsewhere")}))
+        with mock.patch.dict(os.environ, {"BW_CONFIG_DIR": str(cfg)}):
+            self.assertEqual(self.w.close(["--checkpoint"]), 0, self.w.err.getvalue())
 
     def test_a_scanner_that_crashes_blocks_everything(self):
         def boom(repo, root, **kw):

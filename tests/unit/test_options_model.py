@@ -207,7 +207,7 @@ class PricingHistoryTests(support.TempCase):
         (root / "registry" / "pieces.yaml").write_text(json.dumps([
             {"id": "pc_clients", "kind": "sealed-repo", "path": "pieces/clients", "repo": "bw-clients", "owner": "x", "seal": True, "pending": False},
             {"id": "pc_business", "kind": "open", "path": "pieces/elsewhere", "repo": "bw-business", "owner": "x", "seal": False,
-             "b_prime": ["**"], "pending": False}]))
+             "pending": False}]))
         self.assertEqual(pricing.business_dir(root, {"sealed_repo_path": str(self.tmp / "sealed here")}), root / "pieces" / "elsewhere")
         with self.assertRaises(pricing.PricingError):
             pricing.business_dir(self.tmp / "no root", {})

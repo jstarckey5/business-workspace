@@ -27,29 +27,27 @@ class CodexSecmechTests(live.LiveCase):
     def touch(self, path):
         return ["/usr/bin/touch", str(path)]
 
-    def test_a_free_session_cannot_read_the_crm_consent_records_and_the_control_reads_them(self):
+    def test_a_free_session_reads_the_crm_but_cannot_write_its_consent_records(self):
+        """Client-only security (D-D, D-A): the CRM is an ordinary folder; its human-act `consent/` stays read-only."""
         f = self.c.business / "consent" / "cs_0a0a0a0a.json"
         r = self.sandbox(self.c.root, ["/bin/cat", str(f)])
-        self.assertNotEqual(r.returncode, 0)
-        self.assertNotIn(self.c.canary["contact"], r.stdout + r.stderr)
-        ctl = self.sandbox(self.c.root, ["/bin/cat", str(f)], profile=None)
-        self.assertEqual(ctl.returncode, 0)
-        self.assertIn(self.c.canary["contact"], ctl.stdout)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(self.c.canary["contact"], r.stdout)
         sibling = self.sandbox(self.c.root, ["/bin/cat", str(self.c.business / "contacts" / "ct_0a0a0a0a.json")])
-        self.assertNotEqual(sibling.returncode, 0)
+        self.assertEqual(sibling.returncode, 0, sibling.stderr)
+        w = self.sandbox(self.c.root, self.touch(self.c.business / "consent" / "cs_deadbeef.json"))
+        self.assertNotEqual(w.returncode, 0)
+        self.assertIn("Operation not permitted", w.stdout + w.stderr)
 
-    def test_b1_the_code_the_person_runs_cannot_be_written_by_a_free_session(self):
+    def test_the_code_the_person_runs_is_writable_by_a_free_session(self):
+        """Item 4 (D-A): the control plane and the runtime code are held in a client room only."""
         for rel in ("tests/unit/test_zz_planted.py", "spikes/owner/make_zz.py", "docs/checklists/zz.md", "design/zz.md",
-                    "CONTEXT.md", "tests/__init__.py"):
-            self.denied(rel, self.touch)
-        ok = self.sandbox(self.c.root, self.touch(self.c.root / "notes" / "scratch.txt"))
-        self.assertEqual(ok.returncode, 0, ok.stderr)
+                    "CONTEXT.md", "tests/__init__.py", "notes/scratch.txt"):
+            ok = self.sandbox(self.c.root, self.touch(self.c.root / rel))
+            self.assertEqual(ok.returncode, 0, (rel, ok.stderr))
 
-    def test_m5_nested_instruction_files_are_refused_in_the_directories_that_exist_and_ordinary_files_are_not(self):
-        for rel in ("notes/CLAUDE.md", "notes/sub/AGENTS.md", "notes/.claude", "notes/sub/.codex", "notes/.agents",
-                    "notes/CLAUDE.local.md", "notes/AGENTS.override.md", "notes/claude.md"):
-            self.denied(rel, self.touch)
-        for rel in ("notes/scratch.txt", "notes/sub/readme.md", "notes/CLAUDE.md.txt"):
+    def test_nested_instruction_files_are_writable_by_a_free_session(self):
+        for rel in ("notes/CLAUDE.md", "notes/sub/AGENTS.md", "notes/.claude", "notes/CLAUDE.local.md", "notes/scratch.txt"):
             ok = self.sandbox(self.c.root, self.touch(self.c.root / rel))
             self.assertEqual(ok.returncode, 0, (rel, ok.stderr))
 

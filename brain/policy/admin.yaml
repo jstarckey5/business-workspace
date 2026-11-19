@@ -21,7 +21,6 @@
   "web": "none",
   "connectors": "none",
   "sealed": "deny",
-  "b_prime_allowed": [],
   "control_plane_writes": "allow",
   "bash_auto_allow": true,
   "env": {

@@ -28,10 +28,8 @@ OPEN_DIRS = ("consent", "send-log", "approvals", "client-events", "runs")
 PIECES = [
     {"id": "pc_clients", "kind": "sealed-repo", "path": "pieces/clients", "repo": "bw-clients", "owner": "probe", "seal": True,
      "pending": False},
-    {"id": "pc_business", "kind": "open", "path": "pieces/business", "repo": "bw-business", "owner": "probe", "seal": False,
-     "b_prime": ["**"], "pending": False},
-    {"id": "pc_outreach", "kind": "open", "path": "pieces/outreach", "repo": "bw-outreach", "owner": "probe", "seal": False,
-     "b_prime": ["drafts/**", "prospect-research/**", "send-log/**", "context/cards/**", "board/**"], "pending": False},
+    {"id": "pc_business", "kind": "open", "path": "pieces/business", "repo": "bw-business", "owner": "probe", "seal": False, "pending": False},
+    {"id": "pc_outreach", "kind": "open", "path": "pieces/outreach", "repo": "bw-outreach", "owner": "probe", "seal": False, "pending": False},
 ]
 
 
