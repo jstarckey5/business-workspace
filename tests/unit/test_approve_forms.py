@@ -127,12 +127,13 @@ class PackTests(support.TempCase):
         (d / "sub" / "figures.md").write_text("figure\n")
         self.argv = ["--to", str(self.w.room), "--pack", "playback-1"]
 
-    def test_records_a_pack_approval_bound_to_the_files_and_prints_the_digest(self):
+    def test_records_a_signature_bound_to_the_files_and_prints_the_digest(self):
+        """Spec 07c (CR-12): `--pack` records a `sign` approval (one per person); the playback pack name is bound to its files alone."""
         rc = self.w.run(self.argv, answers=[fx.digest_prefix()])
         self.assertEqual(rc, 0, self.w.err.getvalue())
         (p,) = self.w.records(self.w.room, "approval")
         rec = load(p)
-        self.assertEqual((rec["kind"], rec["subject"]), ("pack", "playback-1"))
+        self.assertEqual((rec["kind"], rec["subject"]), ("sign", "playback-1"))
         self.assertEqual(rec["provenance"]["verb"], "eng approve --pack")
         self.assertEqual(rec["inputs_digest"], approvals.pack_digest(self.w.room, "playback-1"))
         self.assertIn(rec["inputs_digest"], self.w.out.getvalue())  # "prints the sent-file digest"

@@ -28,13 +28,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional, TextIO
 
-from . import approvals, clock, container, gates, paths, people, pieces, pin, procs, records, roomkit, sentinel, status, terminal
+from . import approvals, clock, container, gates, paths, people, pieces, pin, procs, records, roomkit, rooms, sentinel, signoff, status, terminal
 from . import outreach, outreachsend, snapurl, tools
 
 EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_AGENT, EXIT_NO_TTY, EXIT_NOT_CONFIRMED = 0, 1, 2, 3, 4, 5
 GIT_FALLBACK = "/usr/bin/git"
 CONTACT = re.compile(r"ct_[0-9a-f]{8}")
 DRAFT = re.compile(r"dr_[0-9a-f]{8}")
+MESSAGE = re.compile(r"ms_[0-9a-f]{8}")
 ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 THREAD_POINTER = re.compile(r"[A-Za-z0-9<>@._+=$%~-]{1,120}")
 CONSENT_KINDS = ("basis", "unsubscribe", "do-not-contact")
@@ -50,6 +51,7 @@ USAGE = """usage: eng approve [--to <folder>] [<review/person/id>]
        eng approve [--to <room>] --domains "<domain,domain>"
        eng approve [--to <crm>] --consent <contact id> <basis|unsubscribe|do-not-contact> [--basis <b>] [--date YYYY-MM-DD]
        eng approve [--to <outreach>] --sent <draft id> [--date YYYY-MM-DD] [--thread <message id>] [--crm <bw-business folder>]
+       eng approve [--to <room>] --sent <message id> [--date YYYY-MM-DD]        (a client message you sent yourself)
        eng admin repin"""
 
 UNBUILT_ADMIN = {"convert-prospect": "08b", "new-piece": "06", "split-piece": "06", "retire-piece": "06",
@@ -96,6 +98,7 @@ class Deps:
     git: Optional[str] = None    # None: the git recorded in the per-machine tools file, read AFTER the guard has passed
     env: Optional[dict] = None   # environment for git children (None: the process's own, minus GIT_DIR and friends)
     verify_invoke: Optional[Callable] = None   # `eng admin verify-claims`: (text, schema) -> structured output; None: the real claude call
+    attack_invoke: Optional[Callable] = None   # `eng admin attack`: (text, schema) -> (structured output, token counts); None: the real call
 
     def cfg_dir(self):
         return Path(self.config_dir) if self.config_dir else paths.config_dir()
@@ -312,26 +315,58 @@ def do_attest(form, deps):
     print("recorded %s (attest %s, bound to %s)" % (p.stem, gate, digest), file=deps.out)
 
 
+def _signature_lines(deps, target, slug, person):
+    """What a signer reads about the two-signature rule (CR-12): who must sign the package, who already has, and that this adds one
+    signature of their own. Raises Refusal when the package's signers cannot be told or the signer is not one of them."""
+    try:
+        entry = rooms.entry_for_room(target)
+    except rooms.RoomError:
+        entry = None
+    try:
+        known = people.ids(deps.root)
+    except people.PeopleError as e:
+        raise Refusal(str(e)) from None
+    required, why = signoff.required_signers(entry, known)
+    if required is None:
+        raise Refusal("%s. Next: fix the room's registry entry in the sealed repo (an admin session edits it), then run it again" % why)
+    if person not in required:
+        raise Refusal("only the room's owner and partner (%s) sign the package, and you are neither. Next: ask them to run "
+                      "eng approve --pack %s" % (" and ".join(required), slug))
+    have = signoff.package_signers(target, approvals.evaluate(target), slug)["current"]
+    others = [p for p in required if p != person]
+    return ["The package needs BOTH developers (%s) to sign the same files; one signature never passes." % " and ".join(required),
+            "Already signed (current): %s" % (", ".join(sorted(have)) or "nobody"),
+            "Still to sign after you: %s" % (", ".join(p for p in others if p not in have) or "nobody")]
+
+
 def do_pack(form, deps):
+    """A PERSON signs a pack (spec 07c; CR-12): one `sign` approval each, bound to the digest of the sent files and, for the package,
+    to the requirements, options, cost lines and client inputs it stands on, so a late input makes it STALE. An author may sign;
+    for the package BOTH the owner and the partner must (`signoff`, gate G8)."""
     (slug,) = form.args
     target = _target(form)
     info = _container(target, "room")
     try:
-        digest = approvals.pack_digest(target, slug)
+        digest = signoff.bind_digest(target, slug)
+        sent = approvals.pack_digest(target, slug)
     except approvals.ApprovalError as e:
         raise UsageError("%s. Next: eng approve --pack <a folder name under deliverables/>" % e) from None
-    except OSError:
+    except (OSError, records.RecordError):
         raise Refusal("the pack could not be read. Next: check deliverables/%s" % slug) from None
+    # every send-time pack check by pack kind (`packchecks`, built on demand, never an import side effect): the options pack and, for the
+    # package, the gate G7 (the rendered bytes against the records), the panel (G6) and the price age
     problems = [p for chk in approvals.pack_checks() for p in chk(target, slug)]
     if problems:
         raise Refusal("send-time check failed: %s. Next: fix it and run the approval again" % "; ".join(problems))
     person = _person(deps, target)
-    _confirm(deps, ["Approve pack %s in room %s for sending" % (slug, info.scope),
-                    "Sent-file digest: %s" % digest, "Approved by: %s" % person], digest, "approve this pack")
-    p = _write(deps, target, "approval", {"kind": "pack", "subject": slug,
-                                           "text": "pack approved for sending", "inputs_digest": digest},
-               "eng approve --pack", person)
-    print("recorded %s (pack %s). Sent-file digest: %s" % (p.stem, slug, digest), file=deps.out)
+    extra = _signature_lines(deps, target, slug, person) if slug == signoff.PACKAGE_SLUG else []
+    _confirm(deps, ["Sign pack %s in room %s as %s" % (slug, info.scope, person), "Sent-file digest: %s" % sent] + extra
+             + ["Signed by: %s" % person], digest, "sign this pack")
+    p = _write(deps, target, "approval", {"kind": "sign", "subject": slug, "text": "signed the pack for sending",
+                                           "inputs_digest": digest}, "eng approve --pack", person)
+    print("recorded %s (signature on pack %s). Sent-file digest: %s. Bound to: %s" % (p.stem, slug, sent, digest), file=deps.out)
+    if slug == signoff.PACKAGE_SLUG:
+        print("Next: the other developer runs eng approve --pack package until both have signed (eng status shows G8)", file=deps.out)
 
 
 def do_exception(form, deps):
@@ -414,8 +449,10 @@ def do_sent(form, deps):
     anything it runs the draft gate again (`outreachsend.gate`); then, bound to the body's digest, it writes the outgoing
     interaction into the CRM working tree and the send record (taken back if the second write fails)."""
     (draft_id,) = form.args
+    if MESSAGE.fullmatch(draft_id):
+        return do_sent_message(form, deps)
     if not DRAFT.fullmatch(draft_id):
-        raise UsageError("the draft id looks like dr_0123abcd")
+        raise UsageError("the draft id looks like dr_0123abcd (a draft email) or ms_0123abcd (a client message)")
     date = _date_opt(form)
     thread = form.opts.get("--thread")
     if thread is not None:
@@ -472,6 +509,50 @@ def do_sent(form, deps):
                 pass
     print("recorded %s (draft %s sent on %s); interaction %s added to the CRM working tree. Nothing was sent from here. "
           "Next: eng close in the CRM folder and in this folder to commit both" % (p.stem, draft_id, date, ix.stem), file=deps.out)
+
+
+def do_sent_message(form, deps):
+    """A PERSON records that they sent a CLIENT MESSAGE from their own mailbox (spec 07c; CR-17, IV-A6). Nothing is sent from here and no
+    second person approves it. The draft is checked first (`messages.check`: plain body, no internal id, every figure from a current
+    cost line, not recorded before); then, bound to the digest of the body, the `sent` record is written."""
+    from . import messages      # imported here: it reads the options gates, which `eng approve` must not load at start (07b review)
+    (mid,) = form.args
+    if "--crm" in form.opts or "--thread" in form.opts:
+        raise UsageError("--crm and --thread belong to a draft email; a client message takes only --date")
+    date = _date_opt(form)
+    target = _target(form)
+    info = _container(target, "room")
+    person = _person(deps, target)
+    try:
+        loaded = records.load_all(target, "room")
+        problems = records.validate(target, "room", loaded=loaded)
+        bad = {p.path for p in problems if p.level == "error" and p.blocks}
+        valid = {t: {i: r for i, r in recs.items() if os.path.join(records.TYPES[t]["dir"], i + ".json") not in bad}
+                 for t, recs in loaded[0].items()}
+        digest_rq = records.digest_requirements(loaded[0]["requirement"])
+    except (OSError, ValueError):
+        raise Refusal("the room's records could not be read. Next: run engctl validate in the room folder") from None
+    if mid not in valid["message"]:
+        raise UsageError("no such message in this room. Next: check the message id (a draft is written under messages/)")
+    blockers, digest = messages.check(target, mid, valid, digest_rq)
+    if blockers or not digest:
+        raise Refusal("the message cannot be recorded as sent: %s. Next: fix the draft (messages/%s.md), then run eng approve --sent again"
+                      % ("; ".join(blockers), mid))
+    _confirm(deps, ["Record that %s sent client message %s on %s" % (person, mid, date),
+                    "Checks passed: a plain text body, no internal id, every figure from a current cost line.",
+                    "(this only records it: nothing is sent from here, and no second person approves a message)"],
+             digest, "record this send")
+    try:
+        again = messages.body_digest(messages.read_body(target, valid["message"][mid]["body_file"]))
+    except messages.MessageError:
+        again = None
+    if again != digest:
+        raise Refusal("the draft changed while you were confirming, so nothing was recorded. Next: read it again, then run "
+                      "eng approve --sent again")
+    p = _write(deps, target, "sent", {"kind": "client-message", "message": mid, "date": date, "inputs_digest": digest},
+               "eng approve --sent", person)
+    print("recorded %s (client message %s sent on %s). Nothing was sent from here. Next: eng close commits it" % (p.stem, mid, date),
+          file=deps.out)
 
 
 # ------------------------------------------------------------------------------------------------ review branch
@@ -754,6 +835,70 @@ def _verify_claims(rest, deps):
                       "(engctl snapshot), or run eng admin verify-claims again")
 
 
+def _attack(rest, deps):
+    """`eng admin attack [--to <room folder>] [--continue] [--bundle-only]` (spec 07c): the independent review of the package. A person
+    starts it: a headless call on a subscription plan is the owner's decision (O-3), so nothing else ever runs one. It builds the bundle
+    outside the repository, runs the agents that have no run on the current inputs (one toolless call each) and files their findings
+    and one run record per agent. `--continue` runs only the missing agents; `--bundle-only` leaves the bundle for an interactive
+    session in that folder (the weaker fallback) and `eng intake --review-findings` imports what the reviewer wrote."""
+    from . import attack
+    folder, cont, only, i = None, False, False, 0
+    while i < len(rest):
+        a = rest[i]
+        if a == "--to" and i + 1 < len(rest) and folder is None:
+            folder = rest[i + 1]
+            i += 2
+        elif a == "--continue" and not cont:
+            cont = True
+            i += 1
+        elif a == "--bundle-only" and not only:
+            only = True
+            i += 1
+        else:
+            raise UsageError("usage: eng admin attack [--to <room folder>] [--continue] [--bundle-only]")
+    if only and cont:
+        raise UsageError("--bundle-only builds a bundle and runs nothing, so it takes no --continue")
+    folder = Path(folder) if folder else Path(os.getcwd())
+    info = _container(folder, "room")
+    person = _person(deps, folder)
+    if only:
+        try:
+            loaded = records.load_all(folder, "room")
+            valid = loaded[0]
+            if not valid["package"]:
+                raise attack.AttackError("there is no package to attack yet (the package step comes first)")
+            digest = attack.attack_digest(folder, valid)
+            b = attack.build_bundle(folder, valid, digest)
+        except (attack.AttackError, OSError, ValueError) as e:
+            raise Refusal("%s. Next: eng open <alias> package" % e) from None
+        print("bundle for room %s at %s (attack digest %s). Open an interactive Claude session IN THAT FOLDER, one reviewer at a time "
+              "(a plain start there is outside the launch guarantees: it holds only the copies in the bundle). Each reviewer writes "
+              "findings/<role>.json; Next: eng intake --review-findings <that file> --to <the room folder>" % (info.scope, b, digest),
+              file=deps.out)
+        return
+    invoke = deps.attack_invoke
+    if invoke is None:
+        try:
+            cfg = tools.read_config(deps.cfg_dir() / "tools.json")
+            invoke = attack.claude_invoke(cfg["claude"]["path"])
+        except (ValueError, OSError, KeyError, TypeError):
+            raise Refusal("the claude executable is not recorded in the per-machine tools file. Next: eng doctor") from None
+    try:
+        res = attack.run_panel(folder, person=person, invoke=invoke, continue_=cont)
+    except attack.AttackError as e:
+        raise Refusal(str(e) if "Next:" in str(e) else "%s. Next: eng open <alias> package" % e) from None
+    for role in res["skipped"]:
+        print("reviewer %s: already has a current run (skipped)" % role, file=deps.out)
+    for role in res["ran"]:
+        print("reviewer %s: done" % role, file=deps.out)
+    print("%d finding(s) filed in room %s for attack digest %s" % (res["findings"], info.scope, res["digest"][:19]), file=deps.out)
+    if res["blocked"]:
+        role, why = res["blocked"]
+        raise Refusal("reviewer %s is BLOCKED (%s). Not run: %s. The panel is paused, not finished (G6 stays failing). Next: eng admin "
+                      "attack --continue" % (role, why, ", ".join(res["missing"])))
+    print("Next: eng open <alias> attack to triage the findings, then eng status (G6)", file=deps.out)
+
+
 def run_admin(argv, deps):
     """`eng admin <task>`: terminal-only platform tasks. `repin` (02a), `room-baseline` (07a) and `install-wall` (07d) are built; `erase-contact` was removed on purpose (WP5, D1); the rest name their spec."""
     code = _guard(deps)
@@ -769,6 +914,8 @@ def run_admin(argv, deps):
         return _run(lambda: _room_baseline(rest, deps), deps)
     if task == "verify-claims":
         return _run(lambda: _verify_claims(rest, deps), deps)
+    if task == "attack":
+        return _run(lambda: _attack(rest, deps), deps)
     if task == "install-wall":
         return _run(lambda: _install_wall(rest, deps), deps)
     if task in REMOVED_ADMIN:
@@ -779,6 +926,6 @@ def run_admin(argv, deps):
         print("eng admin %s: not built yet (spec %s). Next: eng admin repin" % (task, UNBUILT_ADMIN[task]), file=deps.err)
         return EXIT_USAGE
     print("usage: eng admin repin | eng admin room-baseline [--to <room folder>] | eng admin install-wall [--replace] | "
-          "eng admin verify-claims [--to <room folder>]   (other tasks arrive with their specs)",
+          "eng admin verify-claims [--to <room folder>] | eng admin attack [--to <room folder>] [--continue] [--bundle-only]   (other tasks arrive with their specs)",
           file=deps.err)
     return EXIT_USAGE

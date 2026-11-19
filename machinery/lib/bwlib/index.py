@@ -66,17 +66,21 @@ TYPED_FIELDS = {
     "recommendation": ("revision", "criteria_revision"),
     "pricing": ("task_class", "quarter"),
     "fetch-allowlist": (),
+    # spec 07c: typed fields only (the summary, sentences, reasons and positions never reach a card)
+    "package": ("revision", "recommendation_revision"),
+    "internal-call": ("needed_by", "blocks_build"),
+    "sent": ("kind", "message", "date"),
 }
 COUNTED = {"handoff": ("human_lines",), "meeting-prep": ("participants",), "draft": ("claims",), "message": ("gaps",),
            "frame": ("stakeholders", "dimensions", "assumptions"), "fetch-allowlist": ("domains",),
-           "criteria": ("criteria",)}
+           "criteria": ("criteria",), "package": ("facts", "judgements"), "internal-call": ("positions",)}
 TAG_FIELDS = {
     "requirement": ("kind",), "task": ("status",), "meeting-prep": ("capture_method",), "approval": ("kind",),
     "finding": ("severity",), "triage": ("disposition",), "run": ("result",), "intake": ("kind",),
     "contact": ("stage",), "organisation": ("stage",), "interaction": ("direction", "channel"),
     "next-action": ("kind",), "consent": ("kind",), "claim": ("source_type",), "draft": ("state",),
     "message": ("purpose", "state"), "source-claim": ("source_type",), "option": ("kind",),
-    "cost-line": ("line", "payee", "kind"), "pricing": ("task_class",),
+    "cost-line": ("line", "payee", "kind"), "pricing": ("task_class",), "sent": ("kind",),
 }
 # fields that hold ids of other records (arrays of id patterns, or one id pattern)
 REQUIRES = {
@@ -84,7 +88,7 @@ REQUIRES = {
     "interaction": ("contact",), "next-action": ("contact",), "consent": ("contact",),
     "draft": ("contact", "claims"), "send-log": ("draft",), "claim": ("source_input",),
     "source-claim": ("snapshot", "depends_on"), "option": ("claims",), "cost-line": ("option", "claim"),
-    "recommendation": ("option", "depends_on"),
+    "recommendation": ("option", "depends_on"), "package": ("recommendation",), "sent": ("message",),
 }
 _SAFE_TOKEN = re.compile(r"[A-Za-z0-9_.:+-]{1,40}")
 _ID = re.compile(r"[a-z]{2}_[0-9a-f]{8}")
@@ -173,6 +177,13 @@ def summarize(typ, rec):
         s = "Pricing history: %s, %s" % (t["task_class"], t["quarter"])
     elif typ == "fetch-allowlist":
         s = "Fetch allowlist: %d domain(s)" % n["domains"]
+    elif typ == "package":
+        s = "Package: revision %s, %d fact(s), %d judgement(s)" % (t["revision"], n["facts"], n["judgements"])
+    elif typ == "internal-call":
+        s = "Internal call: needed by %s, %d position(s), %s the build" % (t["needed_by"], n["positions"],
+                                                                         "blocks" if rec.get("blocks_build") is True else "does not block")
+    elif typ == "sent":
+        s = "Sent: %s on %s" % (t["kind"], t["date"])
     else:  # send-log
         s = "Send log: %s on %s" % (t["draft"], t["date"])
     return clip(s)

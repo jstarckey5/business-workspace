@@ -287,3 +287,30 @@ def paste_into(container_root, data, *, person, aliases_provider, max_bytes=DEFA
         raise _refuse("the content mentions an alias of another room (%s)" % room,
                       "file it from that room instead, or remove the mention and try again")
     return _file(Path(os.path.realpath(container_root)), info, data, "(paste)", "paste", person, "txt")
+
+
+def file_client_approval(container_root, src, *, person, aliases_provider, max_bytes=DEFAULT_MAX_BYTES):
+    """File the CLIENT'S APPROVAL EMAIL as a plain file of kind `client-approval` (spec 07c; CR-13: there is no recorded client decision,
+    the email is attached to the room as a file). Same guards as any file; a room only. It is filed evidence, never a new client input
+    (it does not make anything STALE) and it only clears a WARNING of the build-ready gate."""
+    info = _prepare(container_root, person)
+    if info.kind != "room":
+        raise _refuse("the client's approval belongs in a client room", "run it from the room folder or pass --to <room>")
+    data, name = _read_file(src, container_root, max_bytes)
+    text = _text_of(data)
+    room = _misfiled_room(info, name + "\n" + text, aliases_provider)
+    if room:
+        raise _refuse("the content or file name mentions an alias of another room (%s)" % room,
+                      "file it from that room instead, or remove the mention and try again")
+    return _file(Path(os.path.realpath(container_root)), info, data, name, "client-approval", person, "txt")
+
+
+def checked_text_file(container_root, src, *, aliases_provider, max_bytes=DEFAULT_MAX_BYTES):
+    """The bytes of a plain text file that passed the file and misfile guards (for a form that parses the file itself)."""
+    info = container.read(container_root)
+    data, name = _read_file(src, container_root, max_bytes)
+    text = _text_of(data)
+    room = _misfiled_room(info, name + "\n" + text, aliases_provider)
+    if room:
+        raise _refuse("the file mentions an alias of another room (%s)" % room, "remove the mention and try again")
+    return data

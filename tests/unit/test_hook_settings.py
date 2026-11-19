@@ -127,10 +127,11 @@ class LaunchWiringTests(support.TempCase):
     def settings(self, plan):
         return json.loads(plan.files[0].text)
 
-    def test_the_per_launch_settings_file_carries_the_hooks_for_every_profile(self):
+    def test_the_per_launch_settings_file_carries_the_prompt_hook_for_every_profile_and_the_stop_hook_for_a_room(self):
         for profile, room in (("free", None), ("room", "rm_0001"), ("crm", None), ("drafting", None)):
             s = self.settings(self.plan(profile, room))
-            self.assertEqual(sorted(s["hooks"]), ["Stop", "UserPromptSubmit"], profile)
+            # CR-23: the blocking Stop hook is a client room's alone; every launched session gets the warn-only prompt hook
+            self.assertEqual(sorted(s["hooks"]), ["Stop", "UserPromptSubmit"] if profile == "room" else ["UserPromptSubmit"], profile)
             self.assertEqual(prelaunch.check_settings(s, approved_hooks=s["hooks"]), [], profile)
 
     def test_the_hook_scripts_named_are_the_ones_in_this_tree_and_inside_the_pinned_control_plane(self):
@@ -144,7 +145,13 @@ class LaunchWiringTests(support.TempCase):
         (self.c.root / "machinery" / "hooks" / "stop_guard.py").unlink()
         pin.repin(self.c.root, self.c.policy_env().pieces, self.c.config_dir, pin.interpreter_sha(self.cfg), lambda d, s: d[:12])
         with self.assertRaises(launch.LaunchError) as cm:
-            self.plan()
+            self.plan("room", "rm_0001")                  # CR-23: the Stop hook is a room's, so only a room needs its script
+        self.assertIn("Next:", str(cm.exception))
+        self.assertEqual(self.plan("free").profile, "free")
+        (self.c.root / "machinery" / "hooks" / "prompt_warn.py").unlink()
+        pin.repin(self.c.root, self.c.policy_env().pieces, self.c.config_dir, pin.interpreter_sha(self.cfg), lambda d, s: d[:12])
+        with self.assertRaises(launch.LaunchError) as cm:
+            self.plan("free")                             # every launched session gets the prompt hook
         self.assertIn("Next:", str(cm.exception))
 
     def test_without_a_recorded_interpreter_there_are_no_hooks_and_the_plan_says_so(self):
@@ -156,7 +163,9 @@ class LaunchWiringTests(support.TempCase):
     def test_the_hook_command_runs_under_a_shell_exactly_as_claude_would_run_it(self):
         s = self.settings(self.plan())
         cmd = s["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"]
-        r = subprocess.run(["/bin/sh", "-c", cmd], input=json.dumps({"prompt": "hi", "permission_mode": "default"}),
+        from tests import recfix
+        room = recfix.container(self.tmp / "a room" / "rm_0001", "room")      # CR-23: the mode warning is a client room's
+        r = subprocess.run(["/bin/sh", "-c", cmd], input=json.dumps({"prompt": "hi", "permission_mode": "default", "cwd": str(room)}),
                            capture_output=True, text=True,
                            env={"PATH": "/usr/bin:/bin", "BW_STATE_DIR": str(self.tmp / "st"), "BW_CONFIG_DIR": str(self.tmp / "cfg"),
                                 "HOME": str(self.tmp)})

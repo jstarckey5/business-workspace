@@ -45,7 +45,7 @@ class WebAllowedTests(ProfileCase):
         settings = claude_adapter.build_settings(w, cwd=e.root / "pieces" / "business", root=e.root)
         self.assertTrue(settings["disableClaudeAiConnectors"])
         self.assertNotIn("sandbox", settings)                      # CR-20: rules, not the OS sandbox
-        self.assertIn("WebFetch", settings["permissions"]["allow"])
+        self.assertNotIn("allow", settings["permissions"])         # CR-23: an open profile has no allow list; the tool list carries the web tools
 
     def test_b_prime_readers_and_the_web_are_independent_in_every_policy_file(self):
         """The earlier "rule of two" (no web-capable profile holds B') is dropped (CR-1, CR-20). What stays a property: `free`
@@ -123,24 +123,21 @@ class DerivedBoardTests(ProfileCase):
 
 
 class CommandTests(ProfileCase):
-    def test_a_crm_session_may_run_ctx_and_engctl_only(self):
+    def test_a_crm_session_has_no_command_allowlist_and_runs_any_command_cr23(self):
+        """CR-23: the CRM is an open working context: no allowlist (it was ctx and engctl only), so the allow rules are empty and the
+        policy file says "any command"; the human-act and intake verbs stay out of reach by their own gates (sentinel, ancestry)."""
         d = self.data("crm")
-        self.assertEqual(sorted(d["commands"]), ["ctx", "engctl new-id", "engctl validate"])
-        self.assertFalse(d["bash_auto_allow"])
+        self.assertEqual(d["commands"], [])
+        self.assertTrue(d["bash_auto_allow"])
         w, e = self.wall("crm")
-        self.assertEqual(w.allow_commands, sorted(str(e.root / "machinery" / "bin" / b) for b in ("ctx", "engctl")))
-        rules = policy.bash_allow_rules(w)
-        self.assertEqual(len(rules), 2)
-        for r in rules:
-            self.assertTrue(r.startswith('Bash("%s' % (e.root / "machinery" / "bin")), r)
-        for forbidden in ("eng", "eng-approve"):                  # the human-act and intake verbs are never allowlisted
-            self.assertFalse([r for r in rules if r.endswith("/%s\":*)" % forbidden)], forbidden)
+        self.assertEqual(w.allow_commands, [])
+        self.assertEqual(policy.bash_allow_rules(w), [])
 
-    def test_crm_denies_the_ways_out_and_the_content_printing_shortcuts_by_name(self):
+    def test_crm_denies_no_command_by_name_cr23(self):
         d = self.data("crm")
-        for c in ("osascript", "open", "security", "gh auth", "ssh", "claude", "codex", "launchctl", "mail", "sendmail",
-                  "cat", "grep", "git"):
-            self.assertIn(c, d["deny_commands"], c)
+        self.assertEqual(d["deny_commands"], [])
+        w, e = self.wall("crm")
+        self.assertEqual(policy.bash_deny_rules(w), [])
 
 
 if __name__ == "__main__":
