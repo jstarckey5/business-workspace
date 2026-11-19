@@ -107,14 +107,14 @@ class NoDanglingReferenceTests(unittest.TestCase):
 
 
 class DesignIsOneTextTests(unittest.TestCase):
-    """DESIGN draft 8: one current text, no override table, no W4, sections numbered without a hole."""
+    """DESIGN draft 9: one current text, no override table, no W4, sections numbered without a hole."""
 
     @classmethod
     def setUpClass(cls):
         cls.text = (ROOT / "design" / "DESIGN.md").read_text()
 
-    def test_it_is_draft_8(self):
-        self.assertTrue(self.text.startswith("# Business Workspace: design (draft 8"))
+    def test_it_is_draft_9(self):
+        self.assertTrue(self.text.startswith("# Business Workspace: design (draft 9"))
 
     def test_there_is_no_override_table_and_no_overrides_section(self):
         self.assertNotRegex(self.text, r"(?m)^## \d+\. Overrides")

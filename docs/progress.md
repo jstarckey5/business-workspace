@@ -21,7 +21,7 @@
 - The combined run on the merged tree is recorded in `docs/final-report.md` (line `COMBINED RUN`); filled on 2026-11-18: unit 3952, integration 549, slow 74, all green. Earlier per-PR runs were green on their own trees.
 - In the owner's main checkout one audit test may fail until `eng brain skills --write` is run in each piece (the real `pieces/outreach` clone holds a stale generated `AGENTS.md`); this is an owner step, not a bug.
 - Three known test gaps: `T7` client-name scan (a stub), `T20` `raw_policy` not enforced, `W24` bridge allowlist untested (`specs/TESTS.md`).
-- Not run: the final cold review round (spec 12), `design/DESIGN.md` reconciliation with the built system, the week-one guide update, a release tag. `docs/checklists/12.md` and `docs/reviews/round-4-brief.md` predate the client-only-security work: refresh them first.
+- Not run: the final cold review round (spec 12), the week-one guide update, a release tag. `docs/checklists/12.md` and `docs/reviews/round-4-brief.md` predate the client-only-security work: refresh them first.
 - `AGENTS.md` line 4 still calls `CONTEXT.md` "piece ids and fixed text" although the piece map is in `AGENTS.md`; a control-plane edit left for the owner's next `AGENTS.md` change.
 - Open questions with defaults: `specs/NEXT.md` RP-2, N-07a-R1 to R4, N-07b "To confirm", N-07c "To confirm", N-CR23-1, the Codex bridge, raw-mail intake into the CRM (not built).
 
